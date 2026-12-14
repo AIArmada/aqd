@@ -127,7 +127,11 @@ final class Show extends Component
 
     public string $writeOffAmount = '';
 
+    #[Locked]
     public string $shareUrl = '';
+
+    #[Locked]
+    public ?string $createdShareId = null;
 
     public string $quantityReturn = '';
 
@@ -169,7 +173,7 @@ final class Show extends Component
 
     public string $reminderChannel = 'database';
 
-    public string $messageTemplate = 'gentle_reminder';
+    public string $messageTemplate = 'balance_update';
 
     public string $messageLocale = 'en';
 
@@ -236,6 +240,7 @@ final class Show extends Component
         abort_unless($record->profile_id === $profile->getKey() && Gate::allows('view', $record), 404);
         $this->profile = $profile;
         $this->record = $record;
+        $this->messageLocale = app()->getLocale() === 'ms' ? 'ms' : 'en';
         $requestedPart = request()->query('part');
         abort_unless($requestedPart === null || (is_string($requestedPart) && Str::isUuid($requestedPart)), 404);
         $this->selectedObligationId = (string) ($requestedPart === null
@@ -244,7 +249,7 @@ final class Show extends Component
         $this->recordNote = (string) ($record->note ?? '');
         $this->visibility = $record->visibility;
         $this->promiseTitle = $record->title;
-        $this->promiseDueOn = $this->primaryObligation()->due_on?->toDateString();
+        $this->promiseDueOn = $this->selectedObligation()->due_on?->toDateString();
         $this->paymentOccurredOn = today($profile->timezone)->toDateString();
         $this->quantityReturnedOn = today($this->profile->timezone)->toDateString();
         $this->reminderDate = today($this->profile->timezone)->addDay()->toDateString();
@@ -369,6 +374,7 @@ final class Show extends Component
     {
         $result = $createRecordShare->handle($this->user(), $this->record, CreateRecordShareData::fromInput([]));
         $this->shareUrl = route('shares.show', ['token' => $result['token']]);
+        $this->createdShareId = (string) $result['share']->getKey();
         $this->record->refresh();
     }
 
@@ -440,7 +446,7 @@ final class Show extends Component
     {
         Gate::authorize('update', $this->record);
         $this->promiseTitle = $this->record->title;
-        $this->promiseDueOn = $this->primaryObligation()->due_on?->toDateString();
+        $this->promiseDueOn = $this->selectedObligation()->due_on?->toDateString();
         $this->editingDetails = true;
     }
 
@@ -450,7 +456,7 @@ final class Show extends Component
         abort_unless($user instanceof User, 401);
         $this->record = $updatePromiseDetails->handle($user, $this->record, UpdatePromiseDetailsData::fromInput([
             'recordId' => $this->record->getKey(),
-            'obligationId' => $this->primaryObligation()->getKey(),
+            'obligationId' => $this->selectedObligation()->getKey(),
             'title' => $this->promiseTitle,
             'dueOn' => $this->promiseDueOn,
         ]));
@@ -730,7 +736,7 @@ final class Show extends Component
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $scheduleReminder->handle($user, $this->primaryObligation(), ScheduleReminderData::fromInput([
+        $scheduleReminder->handle($user, $this->selectedObligation(), ScheduleReminderData::fromInput([
             'remindOn' => $this->reminderDate,
             'channel' => $this->reminderChannel,
         ]));
@@ -757,7 +763,7 @@ final class Show extends Component
 
     public function dismissReminder(string $reminderId, DismissReminder $dismissReminder): void
     {
-        $reminder = $this->primaryObligation()->reminders()->whereKey($reminderId)->firstOrFail();
+        $reminder = $this->selectedObligation()->reminders()->whereKey($reminderId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $dismissReminder->handle($user, $reminder);
@@ -766,7 +772,7 @@ final class Show extends Component
 
     public function snoozeReminder(string $reminderId, SnoozeReminder $snoozeReminder): void
     {
-        $reminder = $this->primaryObligation()->reminders()->whereKey($reminderId)->firstOrFail();
+        $reminder = $this->selectedObligation()->reminders()->whereKey($reminderId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $snoozeReminder->handle($user, $reminder, SnoozeReminderData::fromInput(['until' => $this->reminderDate]));
@@ -843,8 +849,10 @@ final class Show extends Component
         $chargeTermsGuardedPenalty = false;
         $chargePreview = [];
         $proposedCharges = collect();
-        $messagePreview = '';
-        $whatsAppUrl = null;
+        $message = ['templates' => [], 'selected' => '', 'message' => '', 'whatsAppUrl' => null];
+        if ($this->createdShareId !== null && (! Gate::allows('createShare', $this->record) || ! $this->record->shares()->active()->whereKey($this->createdShareId)->exists())) {
+            $this->reset(['shareUrl', 'createdShareId']);
+        }
         $instalments = $chargeObligation instanceof Obligation
             ? $chargeObligation->instalments()->with('allocations')->get()
             : collect();
@@ -855,24 +863,15 @@ final class Show extends Component
             && $instalments->every(static fn ($instalment): bool => $instalment->paid_minor === 0 && $instalment->allocations->isEmpty());
 
         if ($chargeObligation instanceof Obligation && $chargeObligation->moneySubject !== null) {
-            $messagePreview = $messageTemplates->renderFor(
-                $this->messageLocale,
-                $this->messageTemplate,
-                $this->record,
-                $chargeObligation,
-                $this->shareUrl === '' ? null : $this->shareUrl,
-            );
-            $primaryParty = $this->record->partyLinks()
-                ->where('role', PartyRole::Counterparty->value)
-                ->where('is_primary', true)
-                ->with('party.contacts')
-                ->first()?->party;
-            $primaryContact = $primaryParty?->contacts->first(fn ($contact): bool => $contact->is_primary);
-            if ($primaryContact !== null) {
-                $phone = $this->whatsAppNumber((string) $primaryContact->value);
-                if ($phone !== null) {
-                    $whatsAppUrl = 'https://wa.me/'.$phone.'?text='.rawurlencode($messagePreview);
-                }
+            if (Gate::allows('update', $this->record)) {
+                $message = $messageTemplates->preview(
+                    $this->messageLocale,
+                    $this->messageTemplate,
+                    $this->record,
+                    $chargeObligation,
+                    $this->shareUrl === '' ? null : $this->shareUrl,
+                );
+                $this->messageTemplate = $message['selected'] === '' ? 'balance_update' : $message['selected'];
             }
 
             $chargeTermsGuardedAccrual = $this->profile->interest_free_mode
@@ -951,9 +950,9 @@ final class Show extends Component
             'recordStatus' => $recordStatus->fromStatuses($obligations->pluck('status')),
             'shares' => $this->record->shares()->latest('created_at')->get(),
             'canDeleteRecord' => $this->record->canBeDeleted(),
-            'messagePreview' => $messagePreview,
-            'whatsAppUrl' => $whatsAppUrl,
-            'messageTemplates' => MessageTemplates::KEYS,
+            'messagePreview' => $message['message'],
+            'whatsAppUrl' => $message['whatsAppUrl'],
+            'messageTemplates' => $message['templates'],
             'reminderChannels' => ReminderChannel::cases(),
             'instalments' => $instalments,
             'instalmentTotal' => $instalmentTotal,
@@ -974,24 +973,6 @@ final class Show extends Component
             'firstDueOn' => $this->instalmentFirstDueOn,
             'payDayOfMonth' => $this->instalmentPayDayOfMonth,
         ]);
-    }
-
-    private function whatsAppNumber(string $value): ?string
-    {
-        $trimmed = trim($value);
-        if (preg_match('/^\\+?[0-9\\s().-]+$/D', $trimmed) !== 1) {
-            return null;
-        }
-        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
-        if ($this->profile->base_currency === 'MYR' && str_starts_with($digits, '0')) {
-            $digits = '60'.substr($digits, 1);
-        } elseif ($this->profile->base_currency !== 'MYR' && ! str_starts_with($trimmed, '+')) {
-            if (! preg_match('/^[1-9]/', $digits) || strlen($digits) < 11) {
-                return null;
-            }
-        }
-
-        return preg_match('/^[1-9][0-9]{7,14}$/D', $digits) === 1 ? $digits : null;
     }
 
     private function moneyObligation(): Obligation
@@ -1078,7 +1059,7 @@ final class Show extends Component
         return $user;
     }
 
-    private function primaryObligation(): Obligation
+    private function selectedObligation(): Obligation
     {
         return $this->obligationForRecord($this->selectedObligationId);
     }

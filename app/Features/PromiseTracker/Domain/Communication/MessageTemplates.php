@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Communication;
 
+use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -13,68 +17,107 @@ use Illuminate\Support\Carbon;
 
 final readonly class MessageTemplates
 {
-    /** @var list<string> */
-    public const array KEYS = [
-        'gentle_reminder',
-        'firm_reminder',
-        'receipt_thanks',
-        'hardship_request',
-        'forgiveness_notice',
-        'share_invite',
-    ];
-
     public function __construct(private OutstandingBalance $outstandingBalance) {}
 
-    public function renderFor(
-        string $locale,
-        string $template,
-        Record $record,
-        Obligation $obligation,
-        ?string $shareUrl = null,
-        ?string $destination = null,
-    ): string {
+    /** @return array{templates: list<string>, selected: string, message: string, whatsAppUrl: ?string} */
+    public function preview(string $locale, string $template, Record $record, Obligation $obligation, ?string $shareUrl = null): array
+    {
         $locale = in_array($locale, ['en', 'ms'], true) ? $locale : 'en';
-        if (! in_array($template, self::KEYS, true)) {
-            $template = 'gentle_reminder';
+        $empty = ['templates' => [], 'selected' => '', 'message' => '', 'whatsAppUrl' => null];
+        $obligation->loadMissing(['moneySubject', 'instalments', 'shares']);
+        if ($obligation->record_id !== $record->getKey() || $obligation->moneySubject === null || $obligation->shares->isNotEmpty()) {
+            return $empty;
         }
 
-        $obligation->loadMissing(['moneySubject', 'instalments']);
-        $party = $record->partyLinks()
-            ->where('role', PartyRole::Counterparty->value)
-            ->where('is_primary', true)
-            ->with('party')
-            ->first()?->party;
-        $currency = (string) ($obligation->moneySubject->currency ?? $record->profile->base_currency);
+        $counterparties = $record->partyLinks()->where('role', PartyRole::Counterparty->value)->with('party.contacts')->get();
+        $party = $counterparties->count() === 1 ? $counterparties->first()?->party : null;
+        if ($party === null) {
+            return $empty;
+        }
+
+        $currency = $obligation->moneySubject->currency;
         $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
-        $nextDue = $obligation->instalments
-            ->first(fn ($instalment): bool => $instalment->paid_minor < $instalment->amount_minor)?->due_on;
-        $dueDate = $nextDue ?? $obligation->due_on;
-        if ($dueDate === null) {
-            $formattedDue = (string) __('templates.no_due_date', [], $locale);
-        } else {
-            $date = Carbon::parse($dueDate);
-            $date->locale($locale);
-            $formattedDue = $date->translatedFormat('d M Y');
+        $direction = $obligation->direction->forBalance($balance);
+        $due = $obligation->due_on;
+        $today = today($record->profile->timezone)->toDateString();
+        $templates = ['balance_update'];
+        if (! $record->is_archived && $obligation->status === ObligationStatus::Open && $balance !== 0) {
+            if ($direction === Direction::Receivable) {
+                $templates[] = 'gentle_reminder';
+                if ($due !== null && $due->toDateString() < $today) {
+                    $templates[] = 'firm_reminder';
+                }
+            } else {
+                $templates[] = 'hardship_request';
+            }
         }
-        $destination ??= (string) ($party === null ? '' : ($party->paymentDestinations()->orderBy('label')->value('label') ?? ''));
 
-        $message = trim((string) __('templates.'.$template, [
-            'name' => $party->display_name ?? $record->title,
-            'purpose' => $record->title,
-            'amount' => Money::display(abs($balance), $currency),
-            'due' => $formattedDue,
+        $movements = $obligation->moneyMovements()->where('status', MovementStatus::Confirmed->value)
+            ->where('currency', $currency)->whereIn('entry', [MoneyEntry::Collection->value, MoneyEntry::Forgiveness->value])->get();
+        $receipt = $movements->firstWhere('entry', MoneyEntry::Collection);
+        $forgiveness = $movements->firstWhere('entry', MoneyEntry::Forgiveness);
+        if ($receipt !== null) {
+            $templates[] = 'receipt_thanks';
+        }
+        if ($forgiveness !== null) {
+            $templates[] = 'forgiveness_notice';
+        }
+        if ($shareUrl !== null && $shareUrl !== '') {
+            $templates[] = 'share_invite';
+        }
+
+        $template = in_array($template, $templates, true) ? $template : 'balance_update';
+        $movement = match ($template) {
+            'receipt_thanks' => $receipt,
+            'forgiveness_notice' => $forgiveness,
+            default => null,
+        };
+        $formattedBalance = Money::display(abs($balance), $currency);
+        $position = match (true) {
+            $balance === 0 => (string) __('templates.zero_balance', [], $locale),
+            $direction === Direction::Payable => (string) __('templates.payable_balance', ['amount' => $formattedBalance], $locale),
+            default => (string) __('templates.receivable_balance', ['amount' => $formattedBalance], $locale),
+        };
+        $message = (string) __('templates.'.$template, [
+            'name' => $party->display_name,
+            'purpose' => $record->title.' — '.$obligation->title,
+            'amount' => $movement === null ? $formattedBalance : Money::display($movement->amount_minor, $movement->currency),
+            'position' => $position,
+            'due' => $due === null ? (string) __('templates.no_due_date', [], $locale) : $this->date($due, $locale),
+            'date' => $movement === null ? '' : $this->date($movement->occurred_on, $locale),
             'share_url' => $shareUrl ?? '',
-            'destination' => $destination,
-        ], $locale));
+        ], $locale);
 
-        if ($destination === '') {
-            $message = preg_replace('/\s+[^.!?]+:\s*$/u', '', $message) ?? $message;
+        $contact = $party->contacts->first(fn ($contact): bool => $contact->is_primary);
+        $phone = $contact === null ? null : $this->whatsAppNumber((string) $contact->value, $record->profile->country_code);
+
+        return [
+            'templates' => $templates,
+            'selected' => $template,
+            'message' => $message,
+            'whatsAppUrl' => $phone === null ? null : 'https://wa.me/'.$phone.'?text='.rawurlencode($message),
+        ];
+    }
+
+    private function date(Carbon $date, string $locale): string
+    {
+        return $date->copy()->locale($locale)->translatedFormat('d M Y');
+    }
+
+    private function whatsAppNumber(string $value, ?string $country): ?string
+    {
+        $trimmed = trim($value);
+        if (preg_match('/^\+?[0-9\s().-]+$/D', $trimmed) !== 1) {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
+        if (! str_starts_with($trimmed, '+')) {
+            if ($country !== 'MY' || preg_match('/^01[0-9]{8,9}$/D', $digits) !== 1) {
+                return null;
+            }
+            $digits = '60'.substr($digits, 1);
         }
 
-        if ($shareUrl !== null && $shareUrl !== '' && ! str_contains($message, $shareUrl)) {
-            $message .= ' '.$shareUrl;
-        }
-
-        return $message;
+        return preg_match('/^[1-9][0-9]{7,14}$/D', $digits) === 1 ? $digits : null;
     }
 }
