@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\Reminder;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -77,6 +78,38 @@ final class DueDateQuery
                         });
                     });
             });
+    }
+
+    /**
+     * @param  Builder<Record>  $records
+     * @return Builder<Record>
+     */
+    public function orderByAttentionDate(Builder $records, FinancialProfile $profile, bool $includeReminders = false): Builder
+    {
+        $nextInstalment = Instalment::query()->select('due_on')
+            ->whereColumn('instalments.obligation_id', 'obligations.id')
+            ->whereColumn('paid_minor', '<', 'amount_minor')
+            ->oldest('sequence')
+            ->limit(1);
+        $dueExpression = 'CASE WHEN EXISTS (SELECT 1 FROM instalments WHERE instalments.obligation_id = obligations.id) THEN ('.$nextInstalment->toSql().') ELSE obligations.due_on END';
+        $bindings = $nextInstalment->getBindings();
+
+        if ($includeReminders) {
+            $today = today($profile->timezone);
+            $reminders = Reminder::query()->selectRaw('MIN(COALESCE(snoozed_until, remind_on))')
+                ->whereColumn('reminders.obligation_id', 'obligations.id')
+                ->whereIn('status', [ReminderStatus::Pending->value, ReminderStatus::Snoozed->value])
+                ->whereRaw('COALESCE(snoozed_until, remind_on) BETWEEN ? AND ?', [$today->toDateString(), $today->addDays(7)->toDateString()]);
+            $dueExpression = 'LEAST('.$dueExpression.', ('.$reminders->toSql().'))';
+            $bindings = [...$bindings, ...$reminders->getBindings()];
+        }
+
+        $attentionDate = Obligation::query()
+            ->selectRaw('MIN('.$dueExpression.')', $bindings)
+            ->whereColumn('obligations.record_id', 'records.id')
+            ->where('obligations.status', ObligationStatus::Open->value);
+
+        return $records->orderBy($attentionDate)->oldest('records.created_at')->oldest('records.id');
     }
 
     public function recordIsOverdue(Record $record): bool

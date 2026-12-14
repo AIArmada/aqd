@@ -7,6 +7,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
@@ -21,6 +22,7 @@ use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -268,4 +270,37 @@ test('today separates disputed and paused portions without double counting or di
         ->set('showBalances', false)
         ->assertDontSee(Money::display(2500, 'MYR'))
         ->assertDontSee(__('today.included_disputed'));
+});
+
+test('today orders overdue and upcoming records by actionable dates instead of creation order', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $today = today($profile->timezone);
+
+    foreach ([
+        ['Recently overdue', -1],
+        ['More overdue', -10],
+        ['Later upcoming', 6],
+        ['Earlier upcoming', 2],
+    ] as [$title, $days]) {
+        $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => $title]);
+        Obligation::factory()->for($record)->create(['due_on' => $today->copy()->addDays($days)]);
+    }
+
+    $scheduled = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => 'Scheduled upcoming']);
+    $scheduledObligation = Obligation::factory()->for($scheduled)->create(['due_on' => $today->copy()->subDays(20)]);
+    Instalment::factory()->for($scheduledObligation)->create(['sequence' => 1, 'due_on' => $today->copy()->subDays(10), 'paid_minor' => 10000]);
+    Instalment::factory()->for($scheduledObligation)->create(['sequence' => 2, 'due_on' => $today->copy()->addDay()]);
+
+    $reminded = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => 'Reminder due today']);
+    $remindedObligation = Obligation::factory()->for($reminded)->create(['due_on' => $today->copy()->addDays(20)]);
+    Reminder::factory()->for($remindedObligation)->create([
+        'created_by' => $user->getKey(),
+        'remind_on' => $today->copy()->subDays(2),
+        'snoozed_until' => $today,
+        'status' => ReminderStatus::Snoozed,
+    ]);
+
+    Livewire::actingAs($user)->test(Index::class, ['profile' => $profile])
+        ->assertSeeInOrder(['More overdue', 'Recently overdue', 'Reminder due today', 'Scheduled upcoming', 'Earlier upcoming', 'Later upcoming']);
 });
