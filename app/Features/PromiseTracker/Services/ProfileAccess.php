@@ -13,12 +13,13 @@ final class ProfileAccess
 {
     public function role(User $user, FinancialProfile $profile): ?MemberRole
     {
-        if (FinancialProfile::query()->whereKey($profile->getKey())->where('owner_user_id', $user->getKey())->exists()) {
+        if (FinancialProfile::query()->whereKey($profile->getKey())->where('is_archived', false)->where('owner_user_id', $user->getKey())->exists()) {
             return MemberRole::Owner;
         }
 
         $role = $profile->members()
             ->where('user_id', $user->getKey())
+            ->whereHas('profile', fn (Builder $query): Builder => $query->where('is_archived', false))
             ->whereNotNull('accepted_at')
             ->whereNull('revoked_at')
             ->value('role');
@@ -50,6 +51,7 @@ final class ProfileAccess
                     ->orWhereHas('members', function (Builder $memberQuery) use ($user): void {
                         $memberQuery
                             ->where('user_id', $user->getKey())
+                            ->whereIn('role', [MemberRole::Editor->value, MemberRole::Viewer->value])
                             ->whereNotNull('accepted_at')
                             ->whereNull('revoked_at');
                     });

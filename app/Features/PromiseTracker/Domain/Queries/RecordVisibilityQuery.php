@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -48,14 +49,7 @@ final class RecordVisibilityQuery
     public function forUser(Builder $records, User $user): Builder
     {
         return $records
-            ->whereHas('profile', function (Builder $profile) use ($user): void {
-                $profile->where('owner_user_id', $user->getKey())
-                    ->orWhereHas('members', function (Builder $members) use ($user): void {
-                        $members->where('user_id', $user->getKey())
-                            ->whereNotNull('accepted_at')
-                            ->whereNull('revoked_at');
-                    });
-            })
+            ->whereIn('records.profile_id', app(ProfileAccess::class)->accessibleProfiles($user)->reorder()->select('id'))
             ->where(function (Builder $query) use ($user): void {
                 $query->where('visibility', RecordVisibility::Shared->value)
                     ->orWhere('created_by', $user->getKey());
