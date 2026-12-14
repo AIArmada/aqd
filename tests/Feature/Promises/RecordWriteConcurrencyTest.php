@@ -7,7 +7,9 @@ use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Data\ReduceObligationData;
 use App\Features\PromiseTracker\Actions\Data\SaveNoteData;
+use App\Features\PromiseTracker\Actions\Data\ScheduleReminderData;
 use App\Features\PromiseTracker\Actions\Data\SettleObligationData;
+use App\Features\PromiseTracker\Actions\Data\SnoozeReminderData;
 use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
 use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
 use App\Features\PromiseTracker\Actions\Money\DismissProposedMovement;
@@ -22,11 +24,16 @@ use App\Features\PromiseTracker\Actions\Obligations\SettleObligation;
 use App\Features\PromiseTracker\Actions\Profiles\RemoveMember;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Records\SaveNote;
+use App\Features\PromiseTracker\Actions\Reminders\DismissReminder;
+use App\Features\PromiseTracker\Actions\Reminders\ScheduleReminder;
+use App\Features\PromiseTracker\Actions\Reminders\SendDueReminders;
+use App\Features\PromiseTracker\Actions\Reminders\SnoozeReminder;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -78,6 +85,9 @@ test('record and obligation writes serialize with workspace revocation before mu
         'payableObligationId' => $obligation->getKey(), 'receivableObligationId' => $receivable->getKey(),
         'amount' => '5.00', 'currency' => 'MYR', 'occurredOn' => $date, 'agreementAttested' => true,
     ]);
+    $reminderData = ScheduleReminderData::fromInput(['remindOn' => $date]);
+    $reminder = app(ScheduleReminder::class)->handle($owner, $obligation, $reminderData);
+    $snoozeData = SnoozeReminderData::fromInput(['until' => today($profile->timezone)->addDay()->toDateString()]);
     $writes = [
         'payment' => fn () => app(RecordMoneyMovement::class)->handle($editor, $obligation, RecordMovementData::settlement(500, 'MYR', $date)),
         'settlement' => fn () => app(SettleObligation::class)->handle($editor, $obligation, SettleObligationData::fromInput([])),
@@ -89,6 +99,9 @@ test('record and obligation writes serialize with workspace revocation before mu
         'schedule' => fn () => app(GenerateInstalmentSchedule::class)->handle($editor, $obligation, $schedule),
         'regeneration' => fn () => app(RegenerateInstalments::class)->handle($editor, $obligation, $schedule),
         'new part' => fn () => app(AddObligation::class)->handle($editor, $record, AddObligationData::fromInput(['direction' => Direction::Payable->value, 'amount' => '5.00'], 'MYR')),
+        'reminder' => fn () => app(ScheduleReminder::class)->handle($editor, $obligation, $reminderData),
+        'snooze' => fn () => app(SnoozeReminder::class)->handle($editor, $reminder, $snoozeData),
+        'dismiss reminder' => fn () => app(DismissReminder::class)->handle($editor, $reminder),
         'note' => fn () => app(SaveNote::class)->handle($editor, $record, SaveNoteData::fromInput(['note' => 'Must not be saved'])),
     ];
 
@@ -110,6 +123,16 @@ test('record and obligation writes serialize with workspace revocation before mu
                     expect((string) $exception->getCode())->toBe('55P03');
                 }
             }
+
+            try {
+                DB::transaction(function (): void {
+                    DB::statement("SET LOCAL lock_timeout = '200ms'");
+                    app(SendDueReminders::class)->handle();
+                });
+                $this->fail('Workspace lock was bypassed by reminder delivery');
+            } catch (QueryException $exception) {
+                expect((string) $exception->getCode())->toBe('55P03');
+            }
         });
 
         app(RemoveMember::class)->handle($owner, $member);
@@ -124,6 +147,10 @@ test('record and obligation writes serialize with workspace revocation before mu
             ->and($opening->refresh()->status)->toBe(MovementStatus::Confirmed)
             ->and($obligation->instalments()->count())->toBe(0)
             ->and($record->refresh()->note)->toBeNull();
+
+        expect($reminder->refresh()->status)->toBe(ReminderStatus::Pending)
+            ->and(app(SendDueReminders::class)->handle())->toBe(1)
+            ->and($reminder->refresh()->status)->toBe(ReminderStatus::Sent);
 
         app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(500, 'MYR', $date));
         expect($obligation->moneyMovements()->count())->toBe(3);

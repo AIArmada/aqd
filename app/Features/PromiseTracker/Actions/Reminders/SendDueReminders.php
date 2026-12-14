@@ -14,11 +14,13 @@ use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Notifications\ReminderDue;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,7 +30,7 @@ use Illuminate\Support\Facades\Notification;
 
 final readonly class SendDueReminders
 {
-    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery) {}
+    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(): int
     {
@@ -49,7 +51,7 @@ final readonly class SendDueReminders
                 ->whereHas('obligation', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Open->value))
                 ->eachById(function (Reminder $reminder) use (&$count, $moneyBalanceQuery): void {
                     DB::transaction(function () use ($reminder, &$count, $moneyBalanceQuery): void {
-                        $locked = Reminder::query()->whereKey($reminder->getKey())->lockForUpdate()->first();
+                        $locked = $this->lockReminder($reminder);
                         if ($locked === null || ! in_array($locked->status, [ReminderStatus::Pending, ReminderStatus::Snoozed], true)) {
                             return;
                         }
@@ -88,6 +90,24 @@ final readonly class SendDueReminders
         }
 
         return $count;
+    }
+
+    private function lockReminder(Reminder $reminder): ?Reminder
+    {
+        $obligation = Obligation::query()->whereKey($reminder->obligation_id)->first();
+        if ($obligation === null) {
+            return null;
+        }
+
+        $lockedObligation = $this->writeLock->findObligation($obligation);
+        if ($lockedObligation === null) {
+            return null;
+        }
+
+        $locked = Reminder::query()->whereKey($reminder->getKey())->where('obligation_id', $lockedObligation->getKey())->lockForUpdate()->first();
+        $locked?->setRelation('obligation', $lockedObligation);
+
+        return $locked;
     }
 
     /** @return Collection<int, User> */
@@ -129,7 +149,7 @@ final readonly class SendDueReminders
             ]))
             ->eachById(function (Reminder $reminder): void {
                 DB::transaction(function () use ($reminder): void {
-                    $locked = Reminder::query()->whereKey($reminder->getKey())->lockForUpdate()->first();
+                    $locked = $this->lockReminder($reminder);
                     if ($locked === null || ! in_array($locked->status, [ReminderStatus::Pending, ReminderStatus::Snoozed], true)) {
                         return;
                     }
