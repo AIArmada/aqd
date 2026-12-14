@@ -11,7 +11,7 @@ return [
     'recorded_payable' => 'Recording profile owes the counterparty',
     'recorded_receivable' => 'Counterparty owes the recording profile',
     'no_balance' => 'No outstanding money balance.', 'balance_breakdown' => 'Balance breakdown', 'no_breakdown' => 'No money breakdown available.',
-    'borrowed' => 'Borrowed', 'charges' => 'Charges', 'paid' => 'Paid', 'unpaid_principal' => 'Unpaid principal', 'unpaid_charges' => 'Unpaid charges',
+    'borrowed' => 'Borrowed', 'charges' => 'Charges', 'net_settled' => 'Net settled', 'unpaid_principal' => 'Unpaid principal', 'unpaid_charges' => 'Unpaid charges',
     'instalments' => 'Instalments', 'no_instalments' => 'No instalments scheduled.', 'instalment_sequence' => 'Instalment :sequence',
     'instalment_statuses' => ['pending' => 'Pending', 'overdue' => 'Overdue', 'settled' => 'Settled'],
     'terms' => 'Charge terms', 'no_terms' => 'No additional charge terms.',

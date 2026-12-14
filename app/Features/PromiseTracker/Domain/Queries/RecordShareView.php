@@ -34,6 +34,7 @@ final readonly class RecordShareView
         $movements = [];
         $returns = [];
         $breakdownsByObligation = $this->balanceBreakdown->forObligations($record->obligations);
+        $balancesByObligation = $this->moneyBalanceQuery->forObligations($record->obligations->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money)->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->values()->all());
 
         foreach ($record->obligations as $obligation) {
             if ($obligation->subject_type === SubjectType::Money) {
@@ -43,7 +44,7 @@ final readonly class RecordShareView
                         'currency' => (string) $currency,
                         'borrowed_minor' => (int) $breakdown['principal_in'],
                         'charges_minor' => (int) $breakdown['charges_in'],
-                        'paid_minor' => (int) $breakdown['settled_total'],
+                        'net_settled_minor' => (int) $breakdown['settled_total'],
                         'unpaid_principal_minor' => (int) $breakdown['unpaid_principal'],
                         'unpaid_charges_minor' => (int) $breakdown['unpaid_charges'],
                     ];
@@ -79,26 +80,16 @@ final readonly class RecordShareView
                     'fixed_total_agreed_upfront_at' => $obligation->chargeTerms->fixed_total_agreed_upfront_at,
                     'currency' => $obligation->moneySubject->currency,
                 ];
-                foreach ($this->moneyBalanceQuery->forObligation($obligation) as $currency => $amount) {
-                    if ($amount !== 0) {
-                        $balances[] = [
-                            'obligation_title' => $obligation->title,
-                            'currency' => $currency,
-                            'amount_minor' => abs($amount),
-                            'direction' => $this->directionLabel($obligation->direction->forBalance($amount)),
-                        ];
-                    }
-                }
-            } elseif ($obligation->subject_type === SubjectType::Money) {
-                foreach ($this->moneyBalanceQuery->forObligation($obligation) as $currency => $amount) {
-                    if ($amount !== 0) {
-                        $balances[] = [
-                            'obligation_title' => $obligation->title,
-                            'currency' => $currency,
-                            'amount_minor' => abs($amount),
-                            'direction' => $this->directionLabel($obligation->direction->forBalance($amount)),
-                        ];
-                    }
+            }
+
+            foreach ($balancesByObligation[(string) $obligation->getKey()] ?? [] as $currency => $amount) {
+                if ($amount !== 0) {
+                    $balances[] = [
+                        'obligation_title' => $obligation->title,
+                        'currency' => $currency,
+                        'amount_minor' => abs($amount),
+                        'direction' => $this->directionLabel($obligation->direction->forBalance($amount)),
+                    ];
                 }
             }
 

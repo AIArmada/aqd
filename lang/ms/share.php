@@ -11,7 +11,7 @@ return [
     'recorded_payable' => 'Profil yang merekod berhutang kepada pihak satu lagi',
     'recorded_receivable' => 'Pihak satu lagi berhutang kepada profil yang merekod',
     'no_balance' => 'Tiada baki wang tertunggak.', 'balance_breakdown' => 'Pecahan baki', 'no_breakdown' => 'Tiada pecahan wang tersedia.',
-    'borrowed' => 'Dipinjam', 'charges' => 'Caj', 'paid' => 'Dibayar', 'unpaid_principal' => 'Pokok belum dibayar', 'unpaid_charges' => 'Caj belum dibayar',
+    'borrowed' => 'Dipinjam', 'charges' => 'Caj', 'net_settled' => 'Penyelesaian bersih', 'unpaid_principal' => 'Pokok belum dibayar', 'unpaid_charges' => 'Caj belum dibayar',
     'instalments' => 'Ansuran', 'no_instalments' => 'Tiada ansuran dijadualkan.', 'instalment_sequence' => 'Ansuran :sequence',
     'instalment_statuses' => ['pending' => 'Menunggu', 'overdue' => 'Tertunggak', 'settled' => 'Selesai'],
     'terms' => 'Terma caj', 'no_terms' => 'Tiada terma caj tambahan.',

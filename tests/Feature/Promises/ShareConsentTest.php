@@ -4,7 +4,9 @@ use App\Features\PromiseTracker\Actions\Data\AcknowledgeShareData;
 use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Money\GenerateCharges;
+use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
@@ -136,7 +138,7 @@ test('share page exposes confirmed history and terms without private evidence na
         ->assertSee('Balance breakdown')
         ->assertSee('Borrowed')
         ->assertSee('Charges')
-        ->assertSee('Paid')
+        ->assertSee('Net settled')
         ->assertSee('Unpaid principal')
         ->assertSee('Unpaid charges')
         ->assertSee('Instalments')
@@ -539,4 +541,31 @@ test('agreement acknowledgements are single-use snapshots and due date changes r
     $obligation->forceFill(['due_on' => today()->addDays(3)])->save();
     $this->get(route('shares.show', ['token' => $share['token']]))->assertSee('The agreement has changed since this link was acknowledged')->assertDontSee('Acknowledged by Guest');
     expect($share['share']->fresh()->acknowledged_hash)->toBe($newHash);
+});
+
+test('public share describes reverse settlements as net settled and preserves the current balance direction', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Refund due to counterparty',
+        'direction' => Direction::Receivable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $writer = app(RecordMoneyMovement::class);
+    $writer->handle($owner, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+    $writer->handle($owner, $obligation, RecordMovementData::settlement(500, 'MYR', $date));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
+        ->assertOk()
+        ->assertSee('Recording profile owes the counterparty')
+        ->assertSee('Net settled')
+        ->assertSee(\App\Features\PromiseTracker\Domain\Money\Money::display(12000, 'MYR'))
+        ->assertSee(\App\Features\PromiseTracker\Domain\Money\Money::display(2000, 'MYR'));
+
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'ms']))
+        ->assertOk()
+        ->assertSee('Penyelesaian bersih');
 });

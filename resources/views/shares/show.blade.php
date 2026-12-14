@@ -66,7 +66,7 @@
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">
                             {{ __('share.borrowed') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['borrowed_minor'], $breakdown['currency']) }}
                             · {{ __('share.charges') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['charges_minor'], $breakdown['currency']) }}
-                            · {{ __('share.paid') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['paid_minor'], $breakdown['currency']) }}
+                            · {{ __('share.net_settled') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['net_settled_minor'], $breakdown['currency']) }}
                         </div>
                         <div class="mt-1 text-zinc-500 dark:text-zinc-400">
                             {{ __('share.unpaid_principal') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_principal_minor'], $breakdown['currency']) }}
