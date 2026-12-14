@@ -68,3 +68,24 @@ test('users can logout', function () {
 
     $this->assertGuest();
 });
+
+test('Malay authentication screens and native validation errors use the selected language', function () {
+    $this->from(route('login'))->get(route('locale.switch', ['locale' => 'ms']))->assertRedirect(route('login'));
+    $this->get(route('login'))->assertOk()
+        ->assertSee('Log masuk ke akaun anda')
+        ->assertSee('Alamat e-mel')
+        ->assertDontSee('Log in to your account');
+    $this->get(route('register'))->assertOk()->assertSee('Cipta akaun');
+    $this->post(route('login.store'), ['email' => 'missing@example.test', 'password' => 'invalid'])
+        ->assertSessionHasErrors(['email' => 'Maklumat log masuk tidak sepadan dengan rekod kami.']);
+    $this->post(route('register.store'), [
+        'name' => '',
+        'email' => 'invalid',
+        'password' => 'password',
+        'password_confirmation' => 'different',
+    ])->assertSessionHasErrors([
+        'name' => 'Nama wajib diisi.',
+        'email' => 'Alamat e-mel mesti alamat e-mel yang sah.',
+        'password' => 'Pengesahan Kata laluan tidak sepadan.',
+    ]);
+});
