@@ -30,17 +30,23 @@ use Illuminate\Database\Eloquent\Builder;
 final class AccountDeletionReadiness
 {
     /** @return list<string> */
-    public function blockers(User $user, bool $lockOwnedProfiles = false, bool $disposeOwnedEvidence = false): array
+    public function blockers(User $user, bool $lockAffectedProfiles = false, bool $disposeOwnedEvidence = false): array
     {
         $userId = $user->getKey();
-        $ownedProfilesQuery = FinancialProfile::query()
-            ->where('owner_user_id', $userId)
-            ->orderBy('id');
-        if ($lockOwnedProfiles) {
-            $ownedProfilesQuery->lockForUpdate();
+        if ($lockAffectedProfiles) {
+            FinancialProfile::query()
+                ->where(fn (Builder $profiles): Builder => $profiles
+                    ->where('owner_user_id', $userId)
+                    ->orWhereHas('members', fn (Builder $members): Builder => $members
+                        ->where('user_id', $userId)
+                        ->whereNotNull('accepted_at')
+                        ->whereNull('revoked_at')))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
         }
-        $ownedProfiles = $ownedProfilesQuery->pluck('id');
-        if ($lockOwnedProfiles) {
+        $ownedProfiles = FinancialProfile::query()->where('owner_user_id', $userId)->orderBy('id')->pluck('id');
+        if ($lockAffectedProfiles) {
             $records = Record::query()->whereIn('profile_id', $ownedProfiles);
             (clone $records)->orderBy('id')->lockForUpdate()->pluck('id');
             Party::query()->whereIn('profile_id', $ownedProfiles)->orderBy('id')->lockForUpdate()->pluck('id');

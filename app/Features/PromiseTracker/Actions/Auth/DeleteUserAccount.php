@@ -31,7 +31,7 @@ final readonly class DeleteUserAccount
         DB::transaction(function () use ($user, $disposeOwnedEvidence): void {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
 
-            $blockers = $this->readiness->blockers($locked, lockOwnedProfiles: true, disposeOwnedEvidence: $disposeOwnedEvidence);
+            $blockers = $this->readiness->blockers($locked, lockAffectedProfiles: true, disposeOwnedEvidence: $disposeOwnedEvidence);
             if ($blockers !== []) {
                 throw ValidationException::withMessages(['account' => array_map(static fn (string $key): string => (string) __($key), $blockers)]);
             }

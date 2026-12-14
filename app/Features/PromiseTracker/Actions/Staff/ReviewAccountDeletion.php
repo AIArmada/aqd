@@ -28,7 +28,7 @@ final readonly class ReviewAccountDeletion
             $locked = AccountDeletionReview::query()->whereKey($review->getKey())->where('user_id', $user->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('review', $locked);
 
-            $blockers = $this->readiness->blockers($user, lockOwnedProfiles: true);
+            $blockers = $this->readiness->blockers($user, lockAffectedProfiles: true);
             $locked->update(['blockers' => $blockers, 'reviewed_at' => now()]);
             $this->audit->record($actor, 'account_deletion.reviewed', subject: $locked, metadata: [
                 'status' => $blockers === [] ? 'clear' : 'blocked',

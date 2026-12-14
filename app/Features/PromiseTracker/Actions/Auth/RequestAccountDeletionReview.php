@@ -19,7 +19,7 @@ final readonly class RequestAccountDeletionReview
         return DB::transaction(function () use ($user): AccountDeletionReview {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             abort_unless($locked->hasVerifiedEmail(), 403);
-            $blockers = $this->readiness->blockers($locked, lockOwnedProfiles: true);
+            $blockers = $this->readiness->blockers($locked, lockAffectedProfiles: true);
             if (array_diff($blockers, ['app.account_deletion_evidence_review']) === []) {
                 throw ValidationException::withMessages(['account' => __('app.account_deletion_review_unnecessary')]);
             }

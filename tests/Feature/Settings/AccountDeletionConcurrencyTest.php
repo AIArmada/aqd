@@ -4,8 +4,10 @@ use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
+use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -30,7 +32,7 @@ test('locked deletion readiness protects the owned record party and obligation g
     try {
         DB::transaction(function () use ($user, $profile, $record, $party, $obligation, $writer): void {
             User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
-            expect(app(AccountDeletionReadiness::class)->blockers($user, lockOwnedProfiles: true))->toBe([]);
+            expect(app(AccountDeletionReadiness::class)->blockers($user, lockAffectedProfiles: true))->toBe([]);
 
             foreach ([
                 'financial_profiles' => $profile->getKey(),
@@ -52,6 +54,41 @@ test('locked deletion readiness protects the owned record party and obligation g
         expect($user->fresh())->not->toBeNull()
             ->and($record->fresh()->visibility)->toBe(RecordVisibility::Shared)
             ->and($obligation->fresh())->not->toBeNull();
+    } finally {
+        DB::purge('deletion_writer');
+    }
+});
+
+test('deletion readiness also locks workspaces where the account has active membership', function () {
+    $user = User::factory()->create();
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::factory()->create([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $user->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+    config(['database.connections.deletion_writer' => config('database.connections.pgsql')]);
+    $writer = DB::connection('deletion_writer');
+
+    try {
+        DB::transaction(function () use ($user, $profile, $writer): void {
+            User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            expect(app(AccountDeletionReadiness::class)->blockers($user, lockAffectedProfiles: true))->toBe([]);
+
+            try {
+                $writer->transaction(fn () => $writer->table('financial_profiles')->where('id', $profile->getKey())->lock('for update nowait')->first());
+                $this->fail('Deletion did not protect the external workspace.');
+            } catch (QueryException $exception) {
+                expect((string) $exception->getCode())->toBe('55P03');
+            }
+        });
+
+        app(DeleteUserAccount::class)->handle($user);
+        expect($user->fresh())->toBeNull()
+            ->and($profile->fresh())->not->toBeNull();
     } finally {
         DB::purge('deletion_writer');
     }
