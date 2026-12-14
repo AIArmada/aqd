@@ -121,10 +121,6 @@ test('voiding a movement leaves its evidence reachable and detaching soft delete
     Storage::disk('private')->assertExists($attachment->disk_path);
     $this->assertDatabaseHas('evidence_disposals', ['disk_path' => $attachment->disk_path]);
 
-    $this->artisan('evidence:dispose-detached')->assertSuccessful();
-
-    Storage::disk('private')->assertMissing($attachment->disk_path);
-    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $attachment->disk_path]);
     expect(ActivityEntry::query()->where('subject_id', $attachment->getKey())->where('action', 'evidence_detached')->exists())->toBeTrue();
 });
 

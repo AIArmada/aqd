@@ -1,0 +1,67 @@
+<?php
+
+use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
+use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
+use App\Features\PromiseTracker\Actions\Evidence\DetachEvidence;
+use App\Features\PromiseTracker\Actions\Evidence\DisposeDetachedEvidence;
+use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
+use App\Features\PromiseTracker\Models\User;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+pest()->use(DatabaseMigrations::class);
+
+test('evidence disposal sees only committed requests and retries storage failures', function () {
+    Storage::fake('private');
+    $user = User::factory()->create();
+    $record = $user->financialProfiles()->firstOrFail()->records()->create([
+        'created_by' => $user->getKey(),
+        'title' => 'Evidence disposal',
+    ]);
+    $attachment = app(AttachEvidence::class)->handle(
+        $user,
+        $record,
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf')),
+    );
+    $path = $attachment->disk_path;
+    expect($path)->not->toBeNull();
+    config(['database.connections.disposal_reader' => config('database.connections.pgsql')]);
+    $reader = DB::connection('disposal_reader');
+
+    try {
+        DB::transaction(function () use ($user, $attachment, $path, $reader): void {
+            app(DetachEvidence::class)->handle($user, $attachment);
+
+            expect($reader->table('evidence_disposals')->where('disk_path', $path)->exists())->toBeFalse();
+            expect(fn () => app(DisposeDetachedEvidence::class)->handle())->toThrow(LogicException::class);
+            Storage::disk('private')->assertExists($path);
+        });
+
+        expect($reader->table('evidence_disposals')->where('disk_path', $path)->exists())->toBeTrue();
+    } finally {
+        DB::purge('disposal_reader');
+    }
+
+    $manager = Storage::getFacadeRoot();
+    $failingDisk = Mockery::mock(FilesystemAdapter::class);
+    $failingDisk->shouldReceive('delete')->once()->with($path)->andReturn(false);
+    Storage::shouldReceive('disk')->once()->with('private')->andReturn($failingDisk);
+
+    try {
+        $this->artisan('evidence:dispose-detached')->assertFailed();
+    } finally {
+        Storage::swap($manager);
+    }
+
+    $this->assertDatabaseHas('evidence_disposals', ['disk_path' => $path]);
+    Storage::disk('private')->assertExists($path);
+
+    $this->artisan('evidence:dispose-detached')->assertSuccessful();
+
+    Storage::disk('private')->assertMissing($path);
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $path]);
+    $this->artisan('evidence:dispose-detached')->assertSuccessful();
+});
