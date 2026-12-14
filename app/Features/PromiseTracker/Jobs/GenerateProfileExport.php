@@ -22,10 +22,15 @@ final class GenerateProfileExport implements ShouldQueue
         public string $userId,
         public string $format,
         public string $exportId,
+        public int $expiresAt,
     ) {}
 
     public function handle(ProfileExport $export, ProfileAccess $profileAccess): void
     {
+        if ($this->expiresAt <= now()->timestamp) {
+            return;
+        }
+
         $storage = app(ProfileExportStorage::class);
         $profile = FinancialProfile::query()->findOrFail($this->profileId);
         $user = User::query()->findOrFail($this->userId);
@@ -42,6 +47,7 @@ final class GenerateProfileExport implements ShouldQueue
                 $this->profileId,
                 $this->exportId,
                 $this->format,
+                $this->expiresAt,
                 $stream,
                 $manifest,
             );

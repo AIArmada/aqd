@@ -182,7 +182,7 @@ class ProfileExportController extends Controller
         abort_unless($user instanceof User, 401);
         abort_unless(hash_equals((string) $user->getKey(), (string) request()->query('user_id', '')), 404);
 
-        $bundle = $storage->open($profile->getKey(), $export, $format);
+        $bundle = $storage->open($profile->getKey(), $export, $format, request()->integer('expires'));
         abort_if($bundle === null, 404);
         $contents = $bundle['contents'];
         try {
@@ -208,12 +208,13 @@ class ProfileExportController extends Controller
     private function queue(FinancialProfile $profile, User $user, string $format): Response
     {
         $exportId = (string) Str::uuid();
-        GenerateProfileExport::dispatch($profile->getKey(), $user->getKey(), $format, $exportId);
+        $expiresAt = now()->addDay()->startOfMinute();
+        GenerateProfileExport::dispatch($profile->getKey(), $user->getKey(), $format, $exportId, $expiresAt->timestamp);
 
         return response([
             'status' => 'queued',
             'message' => 'This export is being prepared. Use the download link when it is ready.',
-            'download_url' => URL::temporarySignedRoute('profile.exports.download', now()->addDay(), [
+            'download_url' => URL::temporarySignedRoute('profile.exports.download', $expiresAt, [
                 'profile' => $profile,
                 'format' => $format,
                 'export' => $exportId,

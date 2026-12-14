@@ -9,18 +9,23 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use League\Flysystem\UnableToReadFile;
 use RuntimeException;
+use Throwable;
 
 final class ProfileExportStorage
 {
-    public static function path(string $profileId, string $exportId, string $format): string
+    public static function path(string $profileId, string $exportId, string $format, int $expiresAt): string
     {
-        return "exports/{$profileId}/{$exportId}.{$format}.export";
+        return "exports/{$expiresAt}/{$profileId}/{$exportId}.{$format}.export";
     }
 
     /** @param resource $contents */
-    public function put(string $profileId, string $exportId, string $format, $contents, ProfileExportManifest $manifest): void
+    public function put(string $profileId, string $exportId, string $format, int $expiresAt, $contents, ProfileExportManifest $manifest): void
     {
-        $path = self::path($profileId, $exportId, $format);
+        if ($expiresAt <= now()->timestamp) {
+            return;
+        }
+
+        $path = self::path($profileId, $exportId, $format, $expiresAt);
         $staging = $path.'.'.Str::uuid().'.pending';
         $bundle = fopen('php://temp', 'w+');
         if ($bundle === false) {
@@ -32,7 +37,13 @@ final class ProfileExportStorage
             if (fwrite($bundle, $header) !== strlen($header) || stream_copy_to_stream($contents, $bundle) === false || ! rewind($bundle)) {
                 throw new RuntimeException('The export bundle could not be assembled.');
             }
-            if (! Storage::disk('private')->put($staging, $bundle) || ! Storage::disk('private')->move($staging, $path)) {
+            if (! Storage::disk('private')->put($staging, $bundle)) {
+                throw new RuntimeException('The export bundle could not be staged.');
+            }
+            if ($expiresAt <= now()->timestamp) {
+                return;
+            }
+            if (! Storage::disk('private')->move($staging, $path)) {
                 throw new RuntimeException('The export bundle could not be published.');
             }
         } finally {
@@ -44,10 +55,14 @@ final class ProfileExportStorage
     }
 
     /** @return array{manifest: ProfileExportManifest, contents: resource}|null */
-    public function open(string $profileId, string $exportId, string $format): ?array
+    public function open(string $profileId, string $exportId, string $format, int $expiresAt): ?array
     {
+        if ($expiresAt <= now()->timestamp) {
+            return null;
+        }
+
         $disk = Storage::disk('private');
-        $path = self::path($profileId, $exportId, $format);
+        $path = self::path($profileId, $exportId, $format, $expiresAt);
         try {
             $stream = $disk->readStream($path);
         } catch (UnableToReadFile) {
@@ -67,5 +82,30 @@ final class ProfileExportStorage
         }
 
         return ['manifest' => $manifest, 'contents' => $stream];
+    }
+
+    public function expire(): int
+    {
+        $disk = Storage::disk('private');
+        $failures = 0;
+        $now = now()->timestamp;
+
+        foreach ($disk->directories('exports') as $directory) {
+            $name = basename($directory);
+            if (! ctype_digit($name) || (int) $name > $now) {
+                continue;
+            }
+
+            try {
+                if (! $disk->deleteDirectory($directory)) {
+                    throw new RuntimeException('Unable to dispose of expired exports.');
+                }
+            } catch (Throwable $exception) {
+                report($exception);
+                $failures++;
+            }
+        }
+
+        return $failures;
     }
 }

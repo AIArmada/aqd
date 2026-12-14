@@ -209,30 +209,34 @@ test('large exports are queued above the synchronous row cap', function () {
     expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $downloadUrl = (string) $response->json('download_url');
     $exportId = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
-    Storage::disk('private')->put(ProfileExportStorage::path($profile->getKey(), $exportId, 'json'), new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], [])->toJson()."\nprivate export");
+    parse_str((string) parse_url($downloadUrl, PHP_URL_QUERY), $query);
+    $expiresAt = (int) $query['expires'];
+    Storage::disk('private')->put(ProfileExportStorage::path($profile->getKey(), $exportId, 'json', $expiresAt), new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], [])->toJson()."\nprivate export");
     $download = $this->actingAs($user)->get($downloadUrl)->assertOk()->assertStreamedContent('private export');
     expect($download->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $this->actingAs($user)->get(str_replace('signature=', 'signature=invalid', $downloadUrl))->assertNotFound();
     $this->actingAs($member)->get($downloadUrl)->assertNotFound();
-    Queue::assertPushed(GenerateProfileExport::class, fn (GenerateProfileExport $job): bool => $job->profileId === $profile->getKey() && $job->userId === $user->getKey() && $job->format === 'json');
+    Queue::assertPushed(GenerateProfileExport::class, fn (GenerateProfileExport $job): bool => $job->profileId === $profile->getKey() && $job->userId === $user->getKey() && $job->format === 'json' && $job->expiresAt === $expiresAt);
 });
 
 test('queued export jobs write a downloadable file', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'json', 'export-one');
+    $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'json', 'export-one', $expiry->timestamp);
 
     $job->handle(app(ProfileExport::class), app(ProfileAccess::class));
 
-    Storage::disk('private')->assertExists(ProfileExportStorage::path($profile->getKey(), 'export-one', 'json'));
-    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), 'export-one', 'json');
+    Storage::disk('private')->assertExists(ProfileExportStorage::path($profile->getKey(), 'export-one', 'json', $expiry->timestamp));
+    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), 'export-one', 'json', $expiry->timestamp);
     expect($bundle)->not->toBeNull();
     fclose($bundle['contents']);
 });
 
 test('queued exports are blocked when a shared record becomes private before download', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $owner = User::factory()->create();
     $editor = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
@@ -245,10 +249,10 @@ test('queued exports are blocked when a shared record becomes private before dow
     ]);
     $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Shared at export time']);
     $exportId = 'privacy-recheck';
-    $job = new GenerateProfileExport($profile->getKey(), $editor->getKey(), 'json', $exportId);
+    $job = new GenerateProfileExport($profile->getKey(), $editor->getKey(), 'json', $exportId, $expiry->timestamp);
     $job->handle(app(ProfileExport::class), app(ProfileAccess::class));
     $record->forceFill(['visibility' => RecordVisibility::Private])->save();
-    $downloadUrl = URL::temporarySignedRoute('profile.exports.download', now()->addDay(), [
+    $downloadUrl = URL::temporarySignedRoute('profile.exports.download', $expiry, [
         'profile' => $profile,
         'format' => 'json',
         'export' => $exportId,
@@ -260,6 +264,7 @@ test('queued exports are blocked when a shared record becomes private before dow
 
 test('queued CSV and JSON use a manifest from the exact exported records', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $record = Record::factory()->create(['profile_id' => $profile->getKey()]);
@@ -267,9 +272,9 @@ test('queued CSV and JSON use a manifest from the exact exported records', funct
     Record::factory()->create(['profile_id' => $other->financialProfiles()->firstOrFail()->getKey()]);
 
     foreach (['csv', 'json'] as $format) {
-        $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), $format, 'manifest-'.$format);
+        $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), $format, 'manifest-'.$format, $expiry->timestamp);
         app()->call($job->handle(...));
-        $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), 'manifest-'.$format, $format);
+        $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), 'manifest-'.$format, $format, $expiry->timestamp);
         expect($bundle['manifest']->recordIds)->toBe([$record->getKey()]);
         fclose($bundle['contents']);
     }
@@ -331,13 +336,14 @@ test('streamed JSON preserves the full payload and manifest across record batche
 
 test('queued export downloads reject malformed and duplicate record manifests', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $record = Record::factory()->create(['profile_id' => $profile->getKey()]);
     $exportId = 'invalid-manifest';
-    $path = ProfileExportStorage::path($profile->getKey(), $exportId, 'json');
+    $path = ProfileExportStorage::path($profile->getKey(), $exportId, 'json', $expiry->timestamp);
     Storage::disk('private')->put($path, '{}');
-    $downloadUrl = URL::temporarySignedRoute('profile.exports.download', now()->addDay(), [
+    $downloadUrl = URL::temporarySignedRoute('profile.exports.download', $expiry, [
         'profile' => $profile,
         'format' => 'json',
         'export' => $exportId,
@@ -491,6 +497,7 @@ test('export activity denies unknown subject types instead of treating them as w
 
 test('queued exports recheck exported independent directory activity', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
@@ -501,10 +508,10 @@ test('queued exports recheck exported independent directory activity', function 
         'action' => 'party_created', 'after' => ['name' => 'Directory only subject'], 'occurred_at' => now(),
     ]);
     $exportId = 'directory-activity';
-    $job = new GenerateProfileExport($profile->getKey(), $viewer->getKey(), 'json', $exportId);
+    $job = new GenerateProfileExport($profile->getKey(), $viewer->getKey(), 'json', $exportId, $expiry->timestamp);
     app()->call($job->handle(...));
-    $url = URL::temporarySignedRoute('profile.exports.download', now()->addDay(), ['profile' => $profile, 'format' => 'json', 'export' => $exportId, 'user_id' => $viewer->getKey()]);
-    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), $exportId, 'json');
+    $url = URL::temporarySignedRoute('profile.exports.download', $expiry, ['profile' => $profile, 'format' => 'json', 'export' => $exportId, 'user_id' => $viewer->getKey()]);
+    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), $exportId, 'json', $expiry->timestamp);
     $manifest = $bundle['manifest'];
     fclose($bundle['contents']);
     expect($manifest->recordIds)->toBe([])->and($manifest->activityIds)->toContain($activity->getKey());
@@ -515,6 +522,7 @@ test('queued exports recheck exported independent directory activity', function 
 
 test('queued exports deny a removed attachment even when its record remains visible', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
@@ -525,10 +533,10 @@ test('queued exports deny a removed attachment even when its record remains visi
         'original_name' => 'Sensitive evidence.pdf', 'link_url' => 'https://example.test/evidence',
     ]);
     $exportId = 'attachment-scope';
-    $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'csv', $exportId);
+    $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'csv', $exportId, $expiry->timestamp);
     app()->call($job->handle(...));
-    $url = URL::temporarySignedRoute('profile.exports.download', now()->addDay(), ['profile' => $profile, 'format' => 'csv', 'export' => $exportId, 'user_id' => $user->getKey()]);
-    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), $exportId, 'csv');
+    $url = URL::temporarySignedRoute('profile.exports.download', $expiry, ['profile' => $profile, 'format' => 'csv', 'export' => $exportId, 'user_id' => $user->getKey()]);
+    $bundle = app(ProfileExportStorage::class)->open($profile->getKey(), $exportId, 'csv', $expiry->timestamp);
     $manifest = $bundle['manifest'];
     fclose($bundle['contents']);
     expect($manifest->attachmentIds)->toBe([$attachment->getKey()]);
@@ -540,6 +548,7 @@ test('queued exports deny a removed attachment even when its record remains visi
 
 test('a retry publishes one coherent export while an open download retains its original bytes and scope', function () {
     Storage::fake('private');
+    $expiry = now()->addDay();
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $record = Record::factory()->create(['profile_id' => $profile->getKey()]);
@@ -547,22 +556,49 @@ test('a retry publishes one coherent export while an open download retains its o
     $first = fopen('php://temp', 'w+');
     fwrite($first, 'original payload');
     rewind($first);
-    $storage->put($profile->getKey(), 'retry', 'json', $first, new ProfileExportManifest($profile->getKey(), $user->getKey(), [$record->getKey()], [], [], []));
+    $storage->put($profile->getKey(), 'retry', 'json', $expiry->timestamp, $first, new ProfileExportManifest($profile->getKey(), $user->getKey(), [$record->getKey()], [], [], []));
     fclose($first);
 
-    $opened = $storage->open($profile->getKey(), 'retry', 'json');
+    $opened = $storage->open($profile->getKey(), 'retry', 'json', $expiry->timestamp);
     $second = fopen('php://temp', 'w+');
     fwrite($second, 'replacement payload');
     rewind($second);
-    $storage->put($profile->getKey(), 'retry', 'json', $second, new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], []));
+    $storage->put($profile->getKey(), 'retry', 'json', $expiry->timestamp, $second, new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], []));
     fclose($second);
 
-    $latest = $storage->open($profile->getKey(), 'retry', 'json');
+    $latest = $storage->open($profile->getKey(), 'retry', 'json', $expiry->timestamp);
     expect($opened['manifest']->recordIds)->toBe([$record->getKey()])
         ->and(stream_get_contents($opened['contents']))->toBe('original payload')
         ->and($latest['manifest']->recordIds)->toBe([])
         ->and(stream_get_contents($latest['contents']))->toBe('replacement payload')
-        ->and(Storage::disk('private')->allFiles())->toBe([ProfileExportStorage::path($profile->getKey(), 'retry', 'json')]);
+        ->and(Storage::disk('private')->allFiles())->toBe([ProfileExportStorage::path($profile->getKey(), 'retry', 'json', $expiry->timestamp)]);
     fclose($opened['contents']);
     fclose($latest['contents']);
+});
+
+test('expired export artifacts cannot be downloaded or republished by a stale retry', function () {
+    Storage::fake('private');
+    $this->freezeTime();
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $expiry = now()->addMinute();
+    $activeExpiry = now()->addHour();
+    $job = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'json', 'expiring', $expiry->timestamp);
+    $active = new GenerateProfileExport($profile->getKey(), $user->getKey(), 'json', 'active', $activeExpiry->timestamp);
+    $job->handle(app(ProfileExport::class), app(ProfileAccess::class));
+    $active->handle(app(ProfileExport::class), app(ProfileAccess::class));
+    $expiredPath = ProfileExportStorage::path($profile->getKey(), 'expiring', 'json', $expiry->timestamp);
+    $activePath = ProfileExportStorage::path($profile->getKey(), 'active', 'json', $activeExpiry->timestamp);
+    Storage::disk('private')->assertExists([$expiredPath, $activePath]);
+
+    $this->travel(2)->minutes();
+
+    expect(app(ProfileExportStorage::class)->open($profile->getKey(), 'expiring', 'json', $expiry->timestamp))->toBeNull();
+    $this->artisan('exports:expire')->assertSuccessful();
+    Storage::disk('private')->assertMissing($expiredPath);
+    Storage::disk('private')->assertExists($activePath);
+
+    $job->handle(app(ProfileExport::class), app(ProfileAccess::class));
+    Storage::disk('private')->assertMissing($expiredPath);
+    Storage::disk('private')->assertExists($activePath);
 });

@@ -14,3 +14,4 @@ Schedule::command('charges:generate-due')->dailyAt('08:00');
 Schedule::command('reminders:send-due')->dailyAt('08:00');
 Schedule::command('support-access:expire')->everyMinute();
 Schedule::command('evidence:dispose-detached')->everyMinute();
+Schedule::command('exports:expire')->everyMinute();
