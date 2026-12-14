@@ -53,7 +53,12 @@ for (const variant of variants) {
 
         test('private capture, payment, evidence and navigation work in the browser', async ({ page }) => {
             const pageErrors = [];
+            const dialogs = [];
             page.on('pageerror', error => pageErrors.push(error.message));
+            page.on('dialog', async dialog => {
+                dialogs.push(dialog.type());
+                await dialog.dismiss();
+            });
 
             await page.goto('/login');
             await page.locator('input[name="email"]').fill('test@example.com');
@@ -88,9 +93,11 @@ for (const variant of variants) {
             await main.getByLabel(variant.who, { exact: true }).fill(party);
             await main.getByLabel(variant.amount, { exact: true }).fill('25.00');
             await expectNoOverflow(page);
+            await expect(main.locator('form[wire\\:submit="save"]')).toHaveAttribute('data-dirty', 'true');
             const captureStarted = Date.now();
             await main.getByRole('button', { name: variant.save, exact: true }).click();
             await expect(page).toHaveURL(/\/promises\/[0-9a-f-]{36}$/);
+            expect(dialogs).toEqual([]);
             await expect(main.getByText(variant.private, { exact: true }).first()).toBeVisible();
             console.log(variant.locale + ' capture submission: ' + (Date.now() - captureStarted) + 'ms');
             await expectNoOverflow(page);

@@ -6,16 +6,28 @@ function registerDirtyForm() {
     }
 
     dirtyFormRegistered = true;
-    window.Alpine.data('dirtyForm', (state, confirmationMessage) => ({
+    window.Alpine.data('dirtyForm', (state, confirmationMessage, recordPath) => ({
         state,
         original: null,
         initialized: false,
+        removeSaveInterceptor: null,
 
         init() {
             this.original = this.snapshot();
             this.initialized = true;
             this.beforeUnload = this.beforeUnload.bind(this);
             this.confirmNavigation = this.confirmNavigation.bind(this);
+
+            this.removeSaveInterceptor = this.$wire.interceptRequest('save', ({ onRedirect }) => {
+                onRedirect(({ url }) => {
+                    const destination = new URL(url, window.location.href);
+                    const path = destination.pathname.slice(recordPath.length + 1);
+                    if (destination.origin === window.location.origin && destination.pathname.startsWith(recordPath + '/') && /^[0-9a-f-]{36}$/i.test(path)) {
+                        this.original = this.snapshot();
+                        this.syncWarning();
+                    }
+                });
+            });
 
             this.$watch('state', () => this.syncWarning(), { deep: true });
             window.addEventListener('beforeunload', this.beforeUnload);
@@ -24,6 +36,7 @@ function registerDirtyForm() {
         },
 
         destroy() {
+            this.removeSaveInterceptor?.();
             window.removeEventListener('beforeunload', this.beforeUnload);
             document.removeEventListener('livewire:navigate', this.confirmNavigation);
         },
