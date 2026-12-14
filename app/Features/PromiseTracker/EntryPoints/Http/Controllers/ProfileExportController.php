@@ -209,7 +209,7 @@ class ProfileExportController extends Controller
     {
         $exportId = (string) Str::uuid();
         $expiresAt = now()->addDay()->startOfMinute();
-        GenerateProfileExport::dispatch($profile->getKey(), $user->getKey(), $format, $exportId, $expiresAt->timestamp);
+        GenerateProfileExport::dispatch($profile->getKey(), $user->getKey(), $format, $exportId, $expiresAt->getTimestamp());
 
         return response([
             'status' => 'queued',
