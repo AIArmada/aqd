@@ -16,8 +16,8 @@ final readonly class WriteOffObligation
     public function __construct(private readonly ReduceObligationBalance $reduceBalance) {}
 
     /** @return Collection<int, MoneyMovement> */
-    public function handle(User $user, Obligation $obligation, ReduceObligationData $data): Collection
+    public function handle(User $user, Obligation $obligation, ReduceObligationData $data, ?string $submissionKey = null): Collection
     {
-        return $this->reduceBalance->handle($user, $obligation, $data, MoneyEntry::WriteOff);
+        return $this->reduceBalance->handle($user, $obligation, $data, MoneyEntry::WriteOff, $submissionKey);
     }
 }

@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class ConfirmImportRow
@@ -40,6 +41,13 @@ final readonly class ConfirmImportRow
             if ($lockedRow->batch->created_by !== $user->getKey() || $lockedRow->batch->profile_id !== $profile->getKey()) {
                 throw new AuthorizationException;
             }
+            if ($lockedRow->status === ImportRowStatus::Matched && $lockedRow->matched_movement_id !== null) {
+                $existing = MoneyMovement::query()->whereKey($lockedRow->matched_movement_id)->with('obligation.record.profile')->firstOrFail();
+                Gate::forUser($user)->authorize('recordMovement', $existing->obligation);
+
+                return $existing;
+            }
+
             if ($lockedRow->status !== ImportRowStatus::Pending || $lockedRow->suggestedObligation === null || $lockedRow->suggested_entry === null) {
                 throw ValidationException::withMessages(['row' => 'Match a pending import row before confirming it.']);
             }
@@ -51,7 +59,7 @@ final readonly class ConfirmImportRow
                 MoneyEntry::from($lockedRow->suggested_entry),
                 $lockedRow->occurred_on->toDateString(),
                 $lockedRow->description,
-            ));
+            ), 'import.confirm:'.(string) $lockedRow->getKey());
             $lockedRow->forceFill(['status' => ImportRowStatus::Matched, 'matched_movement_id' => $movement->getKey()])->save();
 
             return $movement;

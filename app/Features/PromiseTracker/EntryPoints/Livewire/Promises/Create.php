@@ -65,6 +65,9 @@ final class Create extends Component
     #[Locked]
     public ?string $draftRevision = null;
 
+    #[Locked]
+    public string $createSubmissionKey = '';
+
     public function mount(FinancialProfile $profile): void
     {
         $this->profile = $profile;
@@ -74,6 +77,7 @@ final class Create extends Component
         abort_unless($user instanceof User, 401);
 
         $this->draftRevision = $this->storedDraftRevision($user);
+        $this->createSubmissionKey = (string) Str::uuid();
 
         /** @var array<string, string> $prefill */
         $prefill = session()->pull('promise-prefill.'.$user->getKey().'.'.$profile->getKey(), []);
@@ -149,7 +153,8 @@ final class Create extends Component
 
         $data = CreatePromiseData::fromInput($this->captureInput(), $this->currency);
 
-        $record = $createPromise->handle($user, $this->profile, $data);
+        $record = $createPromise->handle($user, $this->profile, $data, $this->createSubmissionKey !== '' ? $this->createSubmissionKey : null);
+        $this->createSubmissionKey = (string) Str::uuid();
 
         if ($this->draftLoaded) {
             session()->forget($this->draftKey($user));

@@ -47,6 +47,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -100,6 +101,9 @@ final class Show extends Component
 
     /** @var array<string, bool> */
     public array $offsetAgreementAttestations = [];
+
+    /** @var array<string, string> */
+    public array $offsetSubmissionKeys = [];
 
     private ?string $revealedDestinationId = null;
 
@@ -282,7 +286,8 @@ final class Show extends Component
             'currency' => $suggestion['currency'],
             'occurredOn' => today($this->profile->timezone)->toDateString(),
             'agreementAttested' => $this->offsetAgreementAttestations[$key] ?? false,
-        ]));
+        ]), $this->offsetSubmissionKeys[$key] ??= (string) Str::uuid());
+        $this->offsetSubmissionKeys[$key] = (string) Str::uuid();
         unset($this->offsetAmounts[$key], $this->offsetAgreementAttestations[$key]);
         $this->party->refresh();
     }
@@ -383,8 +388,7 @@ final class Show extends Component
     private function authorizeRead(): void
     {
         abort_unless($this->noteOwnerId === (string) $this->user()->getKey(), 403);
-        abort_unless($this->party->profile_id === $this->profile->getKey(), 404);
-        Gate::authorize('view', $this->party);
+        abort_unless($this->party->profile_id === $this->profile->getKey() && Gate::allows('view', $this->party), 404);
     }
 
     private function user(): User
