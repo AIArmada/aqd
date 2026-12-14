@@ -10,14 +10,14 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Money\Money;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use Carbon\CarbonInterface;
 
 final readonly class MessageTemplates
 {
-    public function __construct(private OutstandingBalance $outstandingBalance) {}
+    public function __construct(private MoneyBalanceQuery $moneyBalanceQuery) {}
 
     /** @return array{templates: list<string>, selected: string, message: string, whatsAppUrl: ?string} */
     public function preview(string $locale, string $template, Record $record, Obligation $obligation, ?string $shareUrl = null): array
@@ -36,10 +36,11 @@ final readonly class MessageTemplates
         }
 
         $currency = $obligation->moneySubject->currency;
-        $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
+        $balance = $this->moneyBalanceQuery->forObligation($obligation)[$currency] ?? 0;
         $direction = $obligation->direction->forBalance($balance);
         $due = $obligation->due_on;
-        $today = today($record->profile->timezone)->toDateString();
+        $profile = $record->profile()->firstOrFail();
+        $today = today($profile->timezone)->toDateString();
         $templates = ['balance_update'];
         if (! $record->is_archived && $obligation->status === ObligationStatus::Open && $balance !== 0) {
             if ($direction === Direction::Receivable) {
@@ -52,10 +53,9 @@ final readonly class MessageTemplates
             }
         }
 
-        $movements = $obligation->moneyMovements()->where('status', MovementStatus::Confirmed->value)
-            ->where('currency', $currency)->whereIn('entry', [MoneyEntry::Collection->value, MoneyEntry::Forgiveness->value])->get();
-        $receipt = $movements->firstWhere('entry', MoneyEntry::Collection);
-        $forgiveness = $movements->firstWhere('entry', MoneyEntry::Forgiveness);
+        $movements = $obligation->moneyMovements()->where('status', MovementStatus::Confirmed->value)->where('currency', $currency);
+        $receipt = (clone $movements)->where('entry', MoneyEntry::Collection->value)->first();
+        $forgiveness = (clone $movements)->where('entry', MoneyEntry::Forgiveness->value)->first();
         if ($receipt !== null) {
             $templates[] = 'receipt_thanks';
         }
@@ -89,7 +89,7 @@ final readonly class MessageTemplates
         ], $locale);
 
         $contact = $party->contacts->first(fn ($contact): bool => $contact->is_primary);
-        $phone = $contact === null ? null : $this->whatsAppNumber((string) $contact->value, $record->profile->country_code);
+        $phone = $contact === null ? null : $this->whatsAppNumber((string) $contact->value, $profile->country_code);
 
         return [
             'templates' => $templates,
