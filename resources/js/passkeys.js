@@ -33,7 +33,7 @@ function registerPasskeyComponents() {
                         submit: this.$el.dataset.submitRoute,
                     },
                 });
-                window.Livewire.navigate(response.redirect || '/');
+                window.location.assign(response.redirect || '/');
             } catch (error) {
                 if (error.constructor?.name !== 'UserCancelledError') {
                     this.error = error.message;

@@ -16,6 +16,13 @@ test('native passkey registration, login, confirmation and revocation work with 
     });
 
     const credentialName = 'Browser virtual authenticator';
+    page.on('response', async response => {
+        const path = new URL(response.url()).pathname;
+        if (path.startsWith('/passkeys/confirm') || path === '/passkeys/login' || path === '/user/passkeys') {
+            const body = response.request().method() === 'POST' ? await response.json().catch(() => ({})) : {};
+            console.log('WebAuthn ' + response.request().method() + ' ' + path + ': ' + response.status() + ' ' + (body.message || body.redirect || ''));
+        }
+    });
     const logout = async () => {
         await page.getByTestId('sidebar-menu-button').first().click();
         await page.getByTestId('logout-button').first().click();
@@ -48,7 +55,11 @@ test('native passkey registration, login, confirmation and revocation work with 
         await expect(page).toHaveURL(/\/p\/[^/]+\/today$/);
 
         await page.goto('/settings/security');
-        await page.getByRole('button', { name: 'Confirm with passkey', exact: true }).click();
+        const [confirmation] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === '/passkeys/confirm' && response.request().method() === 'POST', { timeout: 15000 }),
+            page.getByRole('button', { name: 'Confirm with passkey', exact: true }).click(),
+        ]);
+        expect(confirmation.ok(), 'Native passkey confirmation must succeed').toBe(true);
         await expect(page).toHaveURL(/\/settings\/security$/);
         await expect(page.getByText(credentialName, { exact: true })).toBeVisible();
 
