@@ -69,20 +69,15 @@ final readonly class PartyExposure
             'settled_count' => 0,
         ]);
 
-        $partyIds = array_values(Party::query()->where('profile_id', $profileId)->visibleTo($viewer)->whereKey($partyIds)->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all());
-        if ($partyIds === []) {
-            return $exposures;
-        }
-
-        $visiblePartyKeys = array_fill_keys($partyIds, true);
+        $visiblePartyIds = Party::query()->where('profile_id', $profileId)->visibleTo($viewer)->whereKey($partyIds)->select('parties.id');
         $visibleRecords = Record::query()
             ->where('profile_id', $profileId)
-            ->where(function (Builder $query) use ($partyIds): void {
+            ->where(function (Builder $query) use ($visiblePartyIds): void {
                 $query->whereHas('partyLinks', fn (Builder $links): Builder => $links
-                    ->whereIn('party_id', $partyIds)
+                    ->whereIn('party_id', clone $visiblePartyIds)
                     ->where('role', PartyRole::Counterparty->value)
                     ->where('is_primary', true))
-                    ->orWhereHas('obligations.shares', fn (Builder $shares): Builder => $shares->whereIn('party_id', $partyIds));
+                    ->orWhereHas('obligations.shares', fn (Builder $shares): Builder => $shares->whereIn('party_id', clone $visiblePartyIds));
             });
         $visibleRecords = $this->recordVisibilityQuery->forUser($visibleRecords, $viewer)
             ->where('records.is_archived', false)
@@ -92,7 +87,10 @@ final readonly class PartyExposure
         }
         $obligations = Obligation::query()
             ->whereIn('record_id', $visibleRecords)
-            ->with(['shares', 'record.partyLinks'])
+            ->with([
+                'shares' => fn ($shares) => $shares->withExists(['party as viewer_party_visible' => fn (Builder $party): Builder => $party->where('profile_id', $profileId)->visibleTo($viewer)]),
+                'record.partyLinks' => fn ($links) => $links->whereIn('party_id', clone $visiblePartyIds),
+            ])
             ->get();
 
         $moneyObligationIds = $obligations
@@ -105,11 +103,11 @@ final readonly class PartyExposure
         foreach ($obligations as $obligation) {
             $shares = $obligation->shares;
             $involved = $shares->isNotEmpty()
-                ? $shares->map(static fn (ObligationShare $share): string => (string) $share->party_id)
+                ? $shares->filter(static fn (ObligationShare $share): bool => (bool) $share->getAttribute('viewer_party_visible'))->map(static fn (ObligationShare $share): string => (string) $share->party_id)
                 : $obligation->record->partyLinks
                     ->filter(static fn (RecordParty $link): bool => $link->role === PartyRole::Counterparty && $link->is_primary)
                     ->map(static fn (RecordParty $link): string => (string) $link->party_id);
-            $involvedIds = array_keys(array_intersect_key(array_fill_keys($involved->all(), true), $visiblePartyKeys));
+            $involvedIds = array_keys(array_intersect_key(array_fill_keys($involved->all(), true), $exposures));
 
             if ($involvedIds === []) {
                 continue;

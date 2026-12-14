@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Queries\PartyExposure;
 use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\PromiseTracker\Models\ObligationShare;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyPrivateNote;
 use App\Features\PromiseTracker\Models\ProfileMember;
@@ -95,4 +96,27 @@ test('relationship exposure excludes another author’s private party even if a 
     expect($exposure[$privateParty->getKey()]['to_pay'])->toBe([])
         ->and($exposure[$privateParty->getKey()]['open_count'])->toBe(0)
         ->and(app(PartyExposure::class)->forParty($privateParty, $owner)['to_pay'])->toBe(['MYR' => 1234]);
+});
+
+test('split exposure preserves share allocation without disclosing a hidden party', function () {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Shared split',
+        'direction' => Direction::Payable->value,
+        'visibility' => RecordVisibility::Shared->value,
+        'amount' => '12.34',
+    ], 'MYR'));
+    $publicParty = $record->counterparties()->firstOrFail();
+    $privateParty = Party::factory()->create(['profile_id' => $profile->getKey(), 'private_owner_id' => $owner->getKey()]);
+    $obligation = $record->obligations()->firstOrFail();
+    foreach ([$publicParty, $privateParty] as $party) {
+        ObligationShare::factory()->for($obligation)->create(['party_id' => $party->getKey(), 'share_bps' => 5000]);
+    }
+    $exposure = app(PartyExposure::class)->forParties(collect([$publicParty, $privateParty]), $member);
+    expect($exposure[$publicParty->getKey()]['to_pay'])->toBe(['MYR' => 617])
+        ->and($exposure[$privateParty->getKey()]['to_pay'])->toBe([])
+        ->and($exposure[$privateParty->getKey()]['open_count'])->toBe(0);
 });
