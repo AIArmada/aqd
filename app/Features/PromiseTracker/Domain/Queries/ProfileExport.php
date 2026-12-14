@@ -136,11 +136,15 @@ final readonly class ProfileExport
      */
     public function write(FinancialProfile $profile, User $viewer, string $format, $handle): ProfileExportManifest
     {
-        $manifest = match ($format) {
-            'csv' => $this->writeCsv($profile, $viewer, $handle),
-            'json' => $this->writeJson($profile, $viewer, $handle),
-            default => throw new RuntimeException('Unsupported export format.'),
-        };
+        $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle): ProfileExportManifest {
+            $current = FinancialProfile::query()->findOrFail($profile->getKey());
+
+            return match ($format) {
+                'csv' => $this->writeCsv($current, $viewer, $handle),
+                'json' => $this->writeJson($current, $viewer, $handle),
+                default => throw new RuntimeException('Unsupported export format.'),
+            };
+        });
         if (! $this->manifestVisible($profile, $viewer, $manifest)) {
             throw new RuntimeException('The visible export scope changed while generating the export.');
         }

@@ -21,6 +21,23 @@ final readonly class PartyStatement
     /** @param resource $handle */
     public function write(Party $party, User $viewer, $handle): void
     {
+        $recordIds = app(ReadSnapshot::class)->run(function () use ($party, $viewer, $handle): array {
+            $current = Party::query()->findOrFail($party->getKey());
+
+            return $this->writeSnapshot($current, $viewer, $handle);
+        });
+
+        $current = Party::query()->findOrFail($party->getKey());
+        Gate::forUser($viewer)->authorize('view', $current);
+        abort_unless($this->visibility->withinIds($this->visibility->forParty($current, $viewer), $recordIds)->count() === count($recordIds), 404);
+    }
+
+    /**
+     * @param  resource  $handle
+     * @return list<string>
+     */
+    private function writeSnapshot(Party $party, User $viewer, $handle): array
+    {
         Gate::forUser($viewer)->authorize('view', $party);
         $records = $this->visibility->forParty($party, $viewer);
         $recordIds = array_values((clone $records)->pluck('records.id')->map(static fn (mixed $id): string => (string) $id)->all());
@@ -50,7 +67,6 @@ final readonly class PartyStatement
             CsvRowWriter::write($handle, ['return', $return->getKey(), $return->obligation->record_id, $return->obligation_id, '', $return->obligation->direction->value, $return->status->value, '', '', $return->occurred_on->toDateString(), $return->quantity, $return->obligation->quantitySubject?->unit, 'whole_obligation']);
         }
 
-        Gate::forUser($viewer)->authorize('view', $party->refresh());
-        abort_unless($records->count() === count($recordIds), 404);
+        return $recordIds;
     }
 }
