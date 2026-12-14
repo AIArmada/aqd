@@ -65,7 +65,10 @@
                         </div>
                     @endforeach
                     <div class="flex flex-wrap justify-between gap-3">
-                        <flux:button type="button" wire:click="addShareRow('{{ $shareObligation->id }}')" variant="ghost">{{ __('promises.add_share') }}</flux:button>
+                        <div class="flex flex-wrap gap-3">
+                            <flux:button type="button" wire:click="addShareRow('{{ $shareObligation->id }}')" variant="ghost">{{ __('promises.add_share') }}</flux:button>
+                            <flux:button type="button" wire:click="splitSharesEqually('{{ $shareObligation->id }}')" variant="ghost" wire:loading.attr="disabled">{{ __('promises.split_equally') }}</flux:button>
+                        </div>
                         <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('promises.save_shares') }}</flux:button>
                     </div>
                     @error('shares')<flux:text class="text-red-700">{{ $message }}</flux:text>@enderror

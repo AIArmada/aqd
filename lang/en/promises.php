@@ -144,6 +144,8 @@ return [
     'party' => 'Party',
     'share_percent' => 'Share (%)',
     'add_share' => 'Add party share',
+    'split_equally' => 'Split equally',
+    'split_equally_needs_parties' => 'Choose at least one party before splitting equally.',
     'save_shares' => 'Save shares',
     'share_percent_invalid' => 'Enter a percentage from 0.01 to 100.00 with up to two decimal places.',
     'money_shares_only' => 'Financial shares are available only for money promises.',

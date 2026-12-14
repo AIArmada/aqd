@@ -144,6 +144,8 @@ return [
     'party' => 'Pihak',
     'share_percent' => 'Bahagian (%)',
     'add_share' => 'Tambah bahagian pihak',
+    'split_equally' => 'Bahagi sama rata',
+    'split_equally_needs_parties' => 'Pilih sekurang-kurangnya satu pihak sebelum membahagi sama rata.',
     'save_shares' => 'Simpan bahagian',
     'share_percent_invalid' => 'Masukkan peratus antara 0.01 hingga 100.00 dengan maksimum dua tempat perpuluhan.',
     'money_shares_only' => 'Bahagian kewangan hanya tersedia untuk janji wang.',

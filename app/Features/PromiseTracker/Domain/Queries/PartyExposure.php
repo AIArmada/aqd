@@ -7,7 +7,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
+use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationShare;
@@ -24,7 +24,7 @@ final readonly class PartyExposure
     public function __construct(
         private MoneyBalanceQuery $moneyBalanceQuery,
         private RecordVisibilityQuery $recordVisibilityQuery,
-        private LargestRemainderAllocator $shareAllocator,
+        private HouseholdSplit $shareAllocator,
     ) {}
 
     /**
@@ -142,7 +142,7 @@ final readonly class PartyExposure
 
                 $amounts = $shareBps === []
                     ? array_fill_keys($involvedIds, abs($balance))
-                    : $this->shareAllocator->allocate(abs($balance), array_values($shareBps));
+                    : $this->shareAllocator->custom(abs($balance), array_values($shareBps));
                 $bucket = $obligation->direction->bucketForBalance($balance);
 
                 foreach ($involvedIds as $partyId) {
