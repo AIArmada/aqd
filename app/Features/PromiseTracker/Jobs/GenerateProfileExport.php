@@ -36,14 +36,14 @@ final class GenerateProfileExport implements ShouldQueue
         }
 
         try {
-            $recordIds = $export->write($profile, $user, $this->format, $stream);
+            $manifest = $export->write($profile, $user, $this->format, $stream);
             rewind($stream);
             $storage->put(
                 $this->profileId,
                 $this->exportId,
                 $this->format,
                 $stream,
-                json_encode($recordIds, JSON_THROW_ON_ERROR),
+                $manifest->toJson(),
             );
         } finally {
             fclose($stream);
@@ -55,8 +55,8 @@ final class GenerateProfileExport implements ShouldQueue
         return ProfileExportStorage::path($profileId, $exportId, $format);
     }
 
-    public static function recordIdsPath(string $profileId, string $exportId): string
+    public static function manifestPath(string $profileId, string $exportId): string
     {
-        return ProfileExportStorage::recordIdsPath($profileId, $exportId);
+        return ProfileExportStorage::manifestPath($profileId, $exportId);
     }
 }

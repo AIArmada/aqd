@@ -7,7 +7,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 use App\Features\PromiseTracker\Actions\Profiles\RecoverPrivateWorkspace;
 use App\Features\PromiseTracker\Domain\Queries\DepartedWorkspaceQuery;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
-use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
+use App\Features\PromiseTracker\Domain\Queries\ProfileExportManifest;
 use App\Features\PromiseTracker\Jobs\GenerateProfileExport;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
@@ -19,7 +19,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use JsonException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -127,7 +126,7 @@ class ProfileExportController extends Controller
                 throw new RuntimeException('The temporary JSON file could not be opened.');
             }
             try {
-                $recordIds = $export->write($profile, $user, 'json', $stream);
+                $manifest = $export->write($profile, $user, 'json', $stream);
             } finally {
                 fclose($stream);
             }
@@ -135,8 +134,9 @@ class ProfileExportController extends Controller
                 throw new RuntimeException('The export payload could not be added to the ZIP.');
             }
             $disk = Storage::disk('private');
-            foreach ($export->attachmentFiles($profile, $user, $recordIds) as $attachment) {
-                if ($attachment->link_url !== null) {
+            $attachmentKeys = array_fill_keys($manifest->attachmentIds, true);
+            foreach ($export->attachmentFiles($profile, $user, $manifest->recordIds) as $attachment) {
+                if (! isset($attachmentKeys[$attachment->getKey()]) || $attachment->link_url !== null) {
                     continue;
                 }
                 if ($attachment->disk_path === null || ! $disk->exists($attachment->disk_path)) {
@@ -150,6 +150,9 @@ class ProfileExportController extends Controller
             }
             if (! $archive->close()) {
                 throw new RuntimeException('The ZIP export could not be finalized.');
+            }
+            if (! $export->manifestVisible($profile, $user, $manifest)) {
+                throw new RuntimeException('The visible archive scope changed before download.');
             }
         } catch (Throwable $exception) {
             try {
@@ -170,7 +173,7 @@ class ProfileExportController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    public function download(FinancialProfile $profile, string $format, string $export, RecordVisibilityQuery $recordVisibilityQuery): mixed
+    public function download(FinancialProfile $profile, string $format, string $export, ProfileExport $profileExport): mixed
     {
         Gate::authorize('view', $profile);
         abort_unless(in_array($format, ['csv', 'json'], true), 404);
@@ -180,22 +183,12 @@ class ProfileExportController extends Controller
 
         $path = GenerateProfileExport::path($profile->getKey(), $export, $format);
         abort_unless(Storage::disk('private')->exists($path), 404);
-        $recordIdsPath = GenerateProfileExport::recordIdsPath($profile->getKey(), $export);
-        abort_unless(Storage::disk('private')->exists($recordIdsPath), 404);
-        $manifest = Storage::disk('private')->get($recordIdsPath);
+        $manifestPath = GenerateProfileExport::manifestPath($profile->getKey(), $export);
+        abort_unless(Storage::disk('private')->exists($manifestPath), 404);
+        $manifest = Storage::disk('private')->get($manifestPath);
         abort_unless(is_string($manifest), 404);
-        try {
-            $recordIds = json_decode($manifest, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            abort(404);
-        }
-        abort_unless(is_array($recordIds) && array_is_list($recordIds), 404);
-        foreach ($recordIds as $recordId) {
-            abort_unless(is_string($recordId) && Str::isUuid($recordId), 404);
-        }
-        abort_unless(count(array_unique($recordIds)) === count($recordIds), 404);
-        $visible = $recordVisibilityQuery->forProfile($profile, $user);
-        abort_unless($recordVisibilityQuery->withinIds($visible, $recordIds)->count() === count($recordIds), 404);
+        $scope = ProfileExportManifest::fromJson($manifest);
+        abort_unless($scope !== null && $profileExport->manifestVisible($profile, $user, $scope), 404);
 
         return Storage::disk('private')->download($path, "promises.{$format}", ['Cache-Control' => 'private, no-store']);
     }

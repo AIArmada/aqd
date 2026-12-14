@@ -31,6 +31,7 @@ use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Services\ProfileAccess;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -83,27 +84,10 @@ final readonly class ProfileExport
     /** @return array<string, mixed> */
     public function payload(FinancialProfile $profile, User $viewer): array
     {
-        $records = [];
-        $recordIds = [];
-        $parties = [];
-        $restorable = true;
-        foreach ($this->recordBatches($profile, $viewer) as $batch) {
-            $this->collectParties($batch, $parties);
-            foreach ($batch as $record) {
-                $records[] = $this->record($record);
-                $restorable = $restorable && $this->hasCompleteOffsetPairs($record);
-                $recordIds[] = (string) $record->getKey();
-            }
-        }
-        ksort($parties);
+        /** @var array<string, mixed> $payload */
+        $payload = json_decode($this->toJson($profile, $viewer), true, flags: JSON_THROW_ON_ERROR);
 
-        return [
-            ...$this->header($profile, $viewer, $recordIds, $restorable),
-            'parties' => array_values($parties),
-            'records' => $records,
-            'attachments' => iterator_to_array($this->attachmentManifest($profile, $viewer, $recordIds), false),
-            'activity' => iterator_to_array($this->activities($profile, $viewer, $recordIds), false),
-        ];
+        return $payload;
     }
 
     public function toJson(FinancialProfile $profile, User $viewer): string
@@ -134,37 +118,75 @@ final readonly class ProfileExport
         $handle = $this->temporaryStream();
 
         try {
-            $recordIds = $this->write($profile, $viewer, $format, $handle);
+            $manifest = $this->write($profile, $viewer, $format, $handle);
             rewind($handle);
             $contents = stream_get_contents($handle);
             if ($contents === false) {
                 throw new RuntimeException('The export stream could not be read.');
             }
 
-            return ['contents' => $contents, 'record_ids' => $recordIds];
+            return ['contents' => $contents, 'record_ids' => $manifest->recordIds];
         } finally {
             fclose($handle);
         }
     }
 
     /**
-     * @param  resource  $handle
-     * @return list<string>
+     * @param resource $handle
      */
-    public function write(FinancialProfile $profile, User $viewer, string $format, $handle): array
+    public function write(FinancialProfile $profile, User $viewer, string $format, $handle): ProfileExportManifest
     {
-        return match ($format) {
+        $manifest = match ($format) {
             'csv' => $this->writeCsv($profile, $viewer, $handle),
             'json' => $this->writeJson($profile, $viewer, $handle),
             default => throw new RuntimeException('Unsupported export format.'),
         };
+        if (! $this->manifestVisible($profile, $viewer, $manifest)) {
+            throw new RuntimeException('The visible export scope changed while generating the export.');
+        }
+
+        return $manifest;
+    }
+
+    public function manifestVisible(FinancialProfile $profile, User $viewer, ProfileExportManifest $manifest): bool
+    {
+        if ($manifest->profileId !== $profile->getKey() || $manifest->userId !== $viewer->getKey()) {
+            return false;
+        }
+
+        $accessible = $this->departedCreator
+            ? (new DepartedWorkspaceQuery)->forUser($viewer)->where('profile_id', $profile->getKey())->exists()
+            : app(ProfileAccess::class)->accessibleProfiles($viewer)->whereKey($profile->getKey())->exists();
+        if (! $accessible || $this->visibleRecordIds($profile, $viewer, $manifest->recordIds)->count() !== count($manifest->recordIds)) {
+            return false;
+        }
+
+        $parties = $this->departedCreator
+            ? $this->privateParties($profile, $viewer)
+            : Party::query()->where('profile_id', $profile->getKey())->visibleTo($viewer);
+        foreach (array_chunk($manifest->partyIds, 1000) as $ids) {
+            if ((clone $parties)->whereKey($ids)->count() !== count($ids)) {
+                return false;
+            }
+        }
+        foreach (array_chunk($manifest->attachmentIds, 1000) as $ids) {
+            if ($this->attachmentQuery($profile, $viewer, $manifest->recordIds)->whereKey($ids)->count() !== count($ids)) {
+                return false;
+            }
+        }
+        foreach (array_chunk($manifest->activityIds, 1000) as $ids) {
+            if ($this->activityQuery($profile, $viewer, $manifest->recordIds)->whereKey($ids)->count() !== count($ids)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
-     * @param  resource  $handle
-     * @return list<string>
+     * @param resource $handle
      */
-    private function writeCsv(FinancialProfile $profile, User $viewer, $handle): array
+    private function writeCsv(FinancialProfile $profile, User $viewer, $handle): ProfileExportManifest
     {
         $recordIds = [];
         $ids = $this->visibleRecords($profile, $viewer)->oldest('created_at')->oldest('id')->pluck('records.id');
@@ -214,10 +236,14 @@ final readonly class ProfileExport
             throw new RuntimeException('The visible records changed while generating the export.');
         }
 
+        $attachmentIds = [];
         foreach ($this->attachmentManifest($profile, $viewer, $recordIds) as $attachment) {
+            $attachmentIds[] = (string) $attachment['id'];
             CsvRowWriter::write($handle, ['attachment', $attachment['id'], '', '', $attachment['original_name'], '', '', '', '', $attachment['created_at'], '', $attachment['url']]);
         }
+        $activityIds = [];
         foreach ($this->activities($profile, $viewer, $recordIds) as $activity) {
+            $activityIds[] = (string) $activity['id'];
             CsvRowWriter::write($handle, [
                 'activity',
                 $activity['id'],
@@ -237,14 +263,11 @@ final readonly class ProfileExport
             ]);
         }
 
-        return $recordIds;
+        return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, []);
     }
 
-    /**
-     * @param  resource  $handle
-     * @return list<string>
-     */
-    private function writeJson(FinancialProfile $profile, User $viewer, $handle): array
+    /** @param resource $handle */
+    private function writeJson(FinancialProfile $profile, User $viewer, $handle): ProfileExportManifest
     {
         $records = $this->temporaryStream();
         $recordIds = [];
@@ -265,19 +288,29 @@ final readonly class ProfileExport
             }
             ksort($parties);
 
-            $header = json_encode([...$this->header($profile, $viewer, $recordIds, $restorable), 'parties' => array_values($parties)], JSON_THROW_ON_ERROR);
+            $headerData = $this->header($profile, $viewer, $recordIds, $restorable);
+            $partyIds = array_keys($parties);
+            $directory = $headerData['private_directory'] ?? null;
+            if (is_array($directory) && is_array($directory['parties'] ?? null)) {
+                foreach ($directory['parties'] as $party) {
+                    if (is_array($party) && is_string($party['id'] ?? null)) {
+                        $partyIds[] = $party['id'];
+                    }
+                }
+            }
+            $header = json_encode([...$headerData, 'parties' => array_values($parties)], JSON_THROW_ON_ERROR);
             $this->writeBytes($handle, substr($header, 0, -1).",\n\"records\":[\n");
             rewind($records);
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
             $this->writeBytes($handle, "\n],\n\"attachments\":[");
-            $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds));
+            $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds));
             $this->writeBytes($handle, "],\n\"activity\":[");
-            $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds));
+            $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds));
             $this->writeBytes($handle, ']}');
 
-            return $recordIds;
+            return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, array_values(array_unique($partyIds)));
         } finally {
             fclose($records);
         }
@@ -286,14 +319,19 @@ final readonly class ProfileExport
     /**
      * @param  resource  $handle
      * @param  iterable<array<string, mixed>>  $rows
+     * @return list<string>
      */
-    private function writeJsonRows($handle, iterable $rows): void
+    private function writeJsonRows($handle, iterable $rows): array
     {
         $first = true;
+        $ids = [];
         foreach ($rows as $row) {
             $this->writeBytes($handle, ($first ? '' : ',').json_encode($row, JSON_THROW_ON_ERROR));
+            $ids[] = (string) $row['id'];
             $first = false;
         }
+
+        return $ids;
     }
 
     /** @param resource $handle */
