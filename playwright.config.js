@@ -10,7 +10,7 @@ export default defineConfig({
     timeout: 60000,
     reporter: 'line',
     use: {
-        baseURL: 'http://127.0.0.1:8000',
+        baseURL: 'http://localhost:8000',
         testIdAttribute: 'data-test',
         browserName: 'chromium',
         reducedMotion: 'reduce',

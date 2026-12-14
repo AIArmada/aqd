@@ -185,7 +185,7 @@ jobs:
       - name: Verify bilingual desktop and mobile browser flows
         env:
           SESSION_DRIVER: database
-          APP_URL: http://127.0.0.1:8000
+          APP_URL: http://localhost:8000
         run: |
           php artisan db:seed --force
           npm run test:browser
