@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +21,7 @@ final readonly class SettleObligation
     public function __construct(
         private readonly OutstandingBalance $outstandingBalance,
         private readonly RecordMoneyMovement $recordMoneyMovement,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     /** @return Collection<int, MoneyMovement> */
@@ -29,9 +31,7 @@ final readonly class SettleObligation
 
         try {
             return DB::transaction(function () use ($user, $obligation, $data): Collection {
-                $lockedObligation = Obligation::query()->whereKey($obligation->getKey())
-                    ->lockForUpdate()
-                    ->firstOrFail();
+                $lockedObligation = $this->writeLock->obligation($obligation);
                 $lockedObligation->loadMissing('record.profile');
                 Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 

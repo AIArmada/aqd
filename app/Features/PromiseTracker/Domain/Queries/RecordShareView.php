@@ -34,7 +34,7 @@ final readonly class RecordShareView
         $movements = [];
         $returns = [];
         $breakdownsByObligation = $this->balanceBreakdown->forObligations($record->obligations);
-        $balancesByObligation = $this->moneyBalanceQuery->forObligations($record->obligations->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money)->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->values()->all());
+        $balancesByObligation = $this->moneyBalanceQuery->forObligations(array_values($record->obligations->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money)->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()));
 
         foreach ($record->obligations as $obligation) {
             if ($obligation->subject_type === SubjectType::Money) {

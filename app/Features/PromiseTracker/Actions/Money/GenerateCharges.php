@@ -23,6 +23,7 @@ use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\MovementConfirmation;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,6 +42,7 @@ final readonly class GenerateCharges
         private MovementConfirmation $movementConfirmation,
         private OutstandingBalance $outstandingBalance,
         private ActivityLogger $activityLogger,
+        private RecordWriteLock $writeLock,
     ) {}
 
     /**
@@ -82,11 +84,8 @@ final readonly class GenerateCharges
     public function forObligation(Obligation $obligation, CarbonInterface $today, ?User $actor = null): int
     {
         return DB::transaction(function () use ($obligation, $today, $actor): int {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->with(['record.profile', 'moneySubject'])
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
+            $lockedObligation->loadMissing('record.profile', 'moneySubject');
             if ($actor !== null) {
                 Gate::forUser($actor)->authorize('recordMovement', $lockedObligation);
             }

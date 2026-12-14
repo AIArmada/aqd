@@ -20,7 +20,6 @@ use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +36,7 @@ final readonly class ConfirmedMovementWriter
         private ChargeGuard $chargeGuard,
         private ChargeTermsHash $chargeTermsHash,
         private InstalmentAllocator $instalmentAllocator,
+        private RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
@@ -54,8 +54,8 @@ final readonly class ConfirmedMovementWriter
         $this->requireTransaction();
 
         $ids = [$data->payableObligationId, $data->receivableObligationId];
-        $recordIds = Obligation::query()->whereIn('id', $ids)->pluck('record_id')->unique()->all();
-        Record::query()->whereIn('id', $recordIds)->orderBy('id')->lockForUpdate()->get();
+        $recordIds = Obligation::query()->whereIn('id', $ids)->pluck('record_id')->map(static fn (mixed $id): string => (string) $id)->unique()->values()->all();
+        $this->writeLock->records(array_values($recordIds));
         $locked = Obligation::query()
             ->whereIn('id', $ids)
             ->orderBy('id')
@@ -157,10 +157,7 @@ final readonly class ConfirmedMovementWriter
 
         $this->requireTransaction();
 
-        $lockedObligation = Obligation::query()
-            ->whereKey($obligation->getKey())
-            ->lockForUpdate()
-            ->firstOrFail();
+        $lockedObligation = $this->writeLock->obligation($obligation);
         $lockedObligation->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
         Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 

@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +27,7 @@ final readonly class SaveChargeTerms
         private readonly ChargeTermsHash $chargeTermsHash,
         private readonly ChargeGuard $chargeGuard,
         private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, SaveChargeTermsData $data): ObligationChargeTerm
@@ -34,11 +36,8 @@ final readonly class SaveChargeTerms
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $data): ObligationChargeTerm {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->with(['record.profile', 'moneySubject'])
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
+            $lockedObligation->loadMissing('record.profile', 'moneySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
             if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {

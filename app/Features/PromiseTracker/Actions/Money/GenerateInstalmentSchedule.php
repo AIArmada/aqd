@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class GenerateInstalmentSchedule
 {
-    public function __construct(private readonly OutstandingBalance $outstandingBalance) {}
+    public function __construct(private readonly OutstandingBalance $outstandingBalance, private readonly RecordWriteLock $writeLock) {}
 
     /** @return array<int, Instalment> */
     public function handle(User $user, Obligation $obligation, GenerateInstalmentScheduleData $data): array
@@ -32,11 +33,8 @@ final readonly class GenerateInstalmentSchedule
         Gate::forUser($user)->authorize('update', $obligation->record);
 
         return DB::transaction(function () use ($user, $obligation, $data): array {
-            $locked = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->with(['record.profile', 'moneySubject', 'chargeTerms'])
-                ->lockForUpdate()
-                ->firstOrFail();
+            $locked = $this->writeLock->obligation($obligation);
+            $locked->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
             Gate::forUser($user)->authorize('update', $locked->record);
 
             if ($locked->subject_type !== SubjectType::Money || $locked->moneySubject === null) {

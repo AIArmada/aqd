@@ -15,18 +15,19 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class AddRecordGuarantor
 {
-    public function __construct(private readonly ActivityLogger $activityLogger, private readonly ResolveCounterparty $resolveCounterparty) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly ResolveCounterparty $resolveCounterparty, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, Record $record, RecordGuarantorData $data): RecordParty
     {
         return DB::transaction(function () use ($user, $record, $data): RecordParty {
-            $record = Record::query()->whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+            $record = $this->writeLock->record((string) $record->getKey());
             $record->loadMissing('profile');
             Gate::forUser($user)->authorize('update', $record);
 

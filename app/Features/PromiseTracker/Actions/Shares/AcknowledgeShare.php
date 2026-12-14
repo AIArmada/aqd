@@ -9,10 +9,10 @@ use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Notifications\ShareAcknowledged as ShareAcknowledgedNotification;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use App\Features\PromiseTracker\Services\RecordShareNotificationRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -24,12 +24,13 @@ final readonly class AcknowledgeShare
         private readonly AgreementSnapshot $agreementSnapshot,
         private readonly ActivityLogger $activityLogger,
         private readonly RecordShareNotificationRecipients $recipients,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(RecordShare $share, AcknowledgeShareData $data): RecordShare
     {
         return DB::transaction(function () use ($share, $data): RecordShare {
-            $record = Record::query()->whereKey($share->record_id)->lockForUpdate()->firstOrFail();
+            $record = $this->writeLock->record((string) $share->record_id);
             $lockedShare = RecordShare::query()->active()->where('record_id', $record->getKey())->whereKey($share->getKey())->lockForUpdate()->firstOrFail();
             $record->loadMissing('profile');
             $obligations = Obligation::query()

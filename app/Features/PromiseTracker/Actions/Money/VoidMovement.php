@@ -13,10 +13,10 @@ use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\InstalmentAllocator;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +29,7 @@ final readonly class VoidMovement
         private readonly ObligationStatusMachine $statusMachine,
         private readonly ActivityLogger $activityLogger,
         private readonly InstalmentAllocator $instalmentAllocator,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, MoneyMovement $movement, VoidMovementData $data): MoneyMovement
@@ -49,7 +50,7 @@ final readonly class VoidMovement
                 ->values();
             $obligationIds = MoneyMovement::query()->whereIn('id', $movementIds)->pluck('obligation_id')->unique()->sort()->values();
             $recordIds = Obligation::query()->whereIn('id', $obligationIds)->pluck('record_id')->unique()->sort()->values();
-            Record::query()->whereIn('id', $recordIds)->orderBy('id')->lockForUpdate()->get();
+            $this->writeLock->records(array_values($recordIds->map(static fn (mixed $id): string => (string) $id)->all()));
             $lockedObligations = Obligation::query()
                 ->whereKey($obligationIds->all())
                 ->with('record.profile')

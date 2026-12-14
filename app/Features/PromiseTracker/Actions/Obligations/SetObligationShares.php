@@ -8,27 +8,23 @@ use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class SetObligationShares
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, Obligation $obligation, SetObligationSharesData $data): void
     {
         DB::transaction(function () use ($user, $obligation, $data): void {
-            $record = Record::query()->whereKey($obligation->record_id)->lockForUpdate()->firstOrFail();
-            $lockedObligation = Obligation::query()
-                ->where('record_id', $record->getKey())
-                ->whereKey($obligation->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
             $lockedObligation->load('record.profile', 'shares');
+            $record = $lockedObligation->record;
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
             if ($lockedObligation->subject_type !== SubjectType::Money) {

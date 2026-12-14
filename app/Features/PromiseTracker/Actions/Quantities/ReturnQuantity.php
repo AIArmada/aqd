@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +28,7 @@ final readonly class ReturnQuantity
         private readonly ObligationStatusMachine $statusMachine,
         private readonly QuantityValidator $quantityValidator,
         private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, RecordQuantityReturnData $data): QuantityReturn
@@ -35,10 +37,7 @@ final readonly class ReturnQuantity
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $data): QuantityReturn {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
             $lockedObligation->loadMissing('record.profile', 'quantitySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 

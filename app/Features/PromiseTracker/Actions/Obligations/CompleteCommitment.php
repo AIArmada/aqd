@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Support\Carbon;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ final readonly class CompleteCommitment
     public function __construct(
         private readonly ObligationStatusMachine $statusMachine,
         private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, CompleteCommitmentData $data): CommitmentSubject
@@ -30,10 +32,7 @@ final readonly class CompleteCommitment
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $data): CommitmentSubject {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
             $lockedObligation->loadMissing('record.profile', 'commitmentSubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 

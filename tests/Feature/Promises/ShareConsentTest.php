@@ -19,6 +19,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Notifications\NotificationCenter;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
@@ -562,8 +563,8 @@ test('public share describes reverse settlements as net settled and preserves th
         ->assertOk()
         ->assertSee('Recording profile owes the counterparty')
         ->assertSee('Net settled')
-        ->assertSee(\App\Features\PromiseTracker\Domain\Money\Money::display(12000, 'MYR'))
-        ->assertSee(\App\Features\PromiseTracker\Domain\Money\Money::display(2000, 'MYR'));
+        ->assertSee(Money::display(12000, 'MYR'))
+        ->assertSee(Money::display(2000, 'MYR'));
 
     $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'ms']))
         ->assertOk()
