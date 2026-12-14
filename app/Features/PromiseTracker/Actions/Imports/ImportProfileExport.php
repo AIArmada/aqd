@@ -13,6 +13,8 @@ use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\DisputeAspect;
+use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
+use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -43,6 +45,7 @@ use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
+use App\Features\PromiseTracker\Models\ProfileEntitlement;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
@@ -142,6 +145,22 @@ final readonly class ImportProfileExport
             'role' => MemberRole::Owner,
             'accepted_at' => now(),
         ]);
+
+        $entitlementData = $profilePayload['entitlement'] ?? null;
+        if (is_array($entitlementData)) {
+            $tier = EntitlementTier::tryFrom($this->requiredString($entitlementData, 'tier'));
+            $status = EntitlementStatus::tryFrom($this->requiredString($entitlementData, 'status'));
+            if ($tier === null || $status === null) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            ProfileEntitlement::query()->create([
+                'financial_profile_id' => $profile->getKey(),
+                'tier' => $tier,
+                'status' => $status,
+                'current_period_ends_at' => $this->optionalString($entitlementData, 'current_period_ends_at'),
+                'provider_reference' => $this->optionalString($entitlementData, 'provider_reference'),
+            ]);
+        }
 
         $partyIds = $this->restoreParties($profile, $user, $payload['parties']);
         $trustedContactIds = $this->restoreTrustedContacts($profile, $user, $payload['trusted_contacts']);

@@ -25,6 +25,7 @@ use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\PartyRelationship;
 use App\Features\PromiseTracker\Models\PaymentDestination;
+use App\Features\PromiseTracker\Models\ProfileEntitlement;
 use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\QuantityReturn;
@@ -435,9 +436,23 @@ final readonly class ProfileExport
                 'timezone' => $profile->timezone,
                 'interest_free_mode' => $profile->interest_free_mode,
                 'show_hijri' => $profile->show_hijri,
+                'entitlement' => $this->entitlementData($profile),
             ],
             'totals' => $this->totals($profile, $viewer, $recordIds),
             ...($this->departedCreator ? ['private_directory' => $this->privateDirectory($profile, $viewer), 'recovery_scope' => 'departed_creator'] : []),
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function entitlementData(FinancialProfile $profile): ?array
+    {
+        $entitlement = ProfileEntitlement::query()->where('financial_profile_id', $profile->getKey())->first();
+
+        return $entitlement === null ? null : [
+            'tier' => $entitlement->tier->value,
+            'status' => $entitlement->status->value,
+            'current_period_ends_at' => $entitlement->current_period_ends_at?->toIso8601String(),
+            'provider_reference' => $entitlement->provider_reference,
         ];
     }
 

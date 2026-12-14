@@ -30,6 +30,7 @@
         "table:passkeys",
         "table:payment_destinations",
         "table:plan_allocations",
+        "table:profile_entitlements",
         "table:profile_invites",
         "table:profile_members",
         "table:profile_ownership_offers",
