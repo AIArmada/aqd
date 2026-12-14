@@ -174,8 +174,34 @@ test('due queries use the next unpaid instalment instead of final maturity', fun
     $dueDateQuery = app(DueDateQuery::class);
 
     expect($dueDateQuery->recordIsOverdue($record))->toBeFalse()
-        ->and($dueDateQuery->dueSoon(Record::query()->whereKey($record->getKey()))->exists())->toBeTrue();
+        ->and($dueDateQuery->dueSoon(Record::query()->whereKey($record->getKey()), $record->profile)->exists())->toBeTrue();
 
     $obligation->instalments()->firstOrFail()->forceFill(['due_on' => today()->subDay()])->save();
     expect($dueDateQuery->recordIsOverdue($record->fresh()))->toBeTrue();
+});
+
+test('the first unpaid instalment becomes overdue at workspace midnight rather than UTC midnight', function () {
+    $this->travelTo(Carbon::parse('2026-05-20 16:30:00', 'UTC'));
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['timezone' => 'Asia/Kuala_Lumpur'])->save();
+    [$record, $obligation] = instalmentPromise($user, '30.00', '2026-06-20');
+    $obligation->instalments()->create([
+        'sequence' => 1,
+        'due_on' => '2026-05-20',
+        'amount_minor' => 1000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+    $obligation->instalments()->create([
+        'sequence' => 2,
+        'due_on' => '2026-05-22',
+        'amount_minor' => 2000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+
+    $dates = app(DueDateQuery::class);
+    expect($dates->recordIsOverdue($record))->toBeTrue()
+        ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBeFalse();
 });

@@ -63,7 +63,7 @@ final class Index extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
 
-        $page = $dueDateQuery->withOverdue($this->recordsQuery($this->filter()->value))
+        $page = $dueDateQuery->withOverdue($this->recordsQuery($this->filter()->value), $this->profile)
             ->with([
                 'partyLinks' => function (Relation $query): void {
                     $query->where('role', PartyRole::Counterparty->value)->where('is_primary', true)->with('party');
@@ -119,7 +119,7 @@ final class Index extends Component
             $record->getKey() => $recordStatus->fromStatuses($record->obligations->pluck('status')),
         ]);
 
-        $dueSoon = $dueDateQuery->dueSoon($recordVisibilityQuery->forProfile($this->profile, $user))
+        $dueSoon = $dueDateQuery->dueSoon($recordVisibilityQuery->forProfile($this->profile, $user), $this->profile)
             ->with(['obligations' => function (Relation $query): void {
                 $query->where('status', ObligationStatus::Open->value)->with(['reminders', 'instalments']);
             }])
@@ -171,8 +171,8 @@ final class Index extends Component
                 ->where('is_archived', false)
                 ->whereHas('obligations')
                 ->whereDoesntHave('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value)),
-            RecordArchiveFilter::DueSoon => app(DueDateQuery::class)->dueSoon($records),
-            RecordArchiveFilter::Overdue => app(DueDateQuery::class)->overdue($records),
+            RecordArchiveFilter::DueSoon => app(DueDateQuery::class)->dueSoon($records, $this->profile),
+            RecordArchiveFilter::Overdue => app(DueDateQuery::class)->overdue($records, $this->profile),
             RecordArchiveFilter::Proposed => app(RecordAttentionQuery::class)->proposedMovements($records),
             RecordArchiveFilter::Returns => app(RecordAttentionQuery::class)->openReturns($records),
             RecordArchiveFilter::Instalments => app(RecordAttentionQuery::class)->unpaidInstalments($records),

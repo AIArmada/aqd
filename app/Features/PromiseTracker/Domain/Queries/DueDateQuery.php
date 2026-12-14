@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
@@ -19,12 +20,14 @@ final class DueDateQuery
      * @param  Builder<Record>  $records
      * @return Builder<Record>
      */
-    public function overdue(Builder $records): Builder
+    public function overdue(Builder $records, FinancialProfile $profile): Builder
     {
+        $date = today($profile->timezone)->toDateString();
+
         return $records
             ->where('is_archived', false)
-            ->whereHas('obligations', function (Builder $obligations): void {
-                $this->applyOverdueDefinition($obligations);
+            ->whereHas('obligations', function (Builder $obligations) use ($date): void {
+                $this->applyOverdueDefinition($obligations, $date);
             });
     }
 
@@ -32,11 +35,13 @@ final class DueDateQuery
      * @param  Builder<Record>  $records
      * @return Builder<Record>
      */
-    public function withOverdue(Builder $records): Builder
+    public function withOverdue(Builder $records, FinancialProfile $profile): Builder
     {
-        return $records->withExists(['obligations as is_overdue' => function (Builder $obligations): void {
+        $date = today($profile->timezone)->toDateString();
+
+        return $records->withExists(['obligations as is_overdue' => function (Builder $obligations) use ($date): void {
             $obligations->where('records.is_archived', false);
-            $this->applyOverdueDefinition($obligations);
+            $this->applyOverdueDefinition($obligations, $date);
         }]);
     }
 
@@ -44,15 +49,16 @@ final class DueDateQuery
      * @param  Builder<Record>  $records
      * @return Builder<Record>
      */
-    public function dueSoon(Builder $records): Builder
+    public function dueSoon(Builder $records, FinancialProfile $profile): Builder
     {
-        $from = today()->toDateString();
-        $until = today()->addDays(7)->toDateString();
+        $today = today($profile->timezone);
+        $from = $today->toDateString();
+        $until = $today->addDays(7)->toDateString();
 
         return $records
             ->where('is_archived', false)
-            ->whereDoesntHave('obligations', function (Builder $obligations): void {
-                $this->applyOverdueDefinition($obligations);
+            ->whereDoesntHave('obligations', function (Builder $obligations) use ($from): void {
+                $this->applyOverdueDefinition($obligations, $from);
             })
             ->whereHas('obligations', function (Builder $obligations) use ($from, $until): void {
                 $obligations
@@ -75,22 +81,22 @@ final class DueDateQuery
 
     public function recordIsOverdue(Record $record): bool
     {
-        return $this->overdue(Record::query()->whereKey($record->getKey()))->exists();
+        return $this->overdue(Record::query()->whereKey($record->getKey()), $record->profile)->exists();
     }
 
     /** @param Builder<Obligation> $obligations */
-    private function applyOverdueDefinition(Builder $obligations): void
+    private function applyOverdueDefinition(Builder $obligations, string $date): void
     {
         $obligations
             ->where('status', ObligationStatus::Open->value)
-            ->where(function (Builder $query): void {
-                $query->where(function (Builder $withoutInstalments): void {
+            ->where(function (Builder $query) use ($date): void {
+                $query->where(function (Builder $withoutInstalments) use ($date): void {
                     $withoutInstalments->whereDoesntHave('instalments')
                         ->whereNotNull('due_on')
-                        ->where('due_on', '<', today()->toDateString());
-                })->orWhere(function (Builder $withInstalments): void {
-                    $this->whereNextUnpaidInstalment($withInstalments, static function (Builder $instalments): void {
-                        $instalments->where('due_on', '<', today()->toDateString());
+                        ->where('due_on', '<', $date);
+                })->orWhere(function (Builder $withInstalments) use ($date): void {
+                    $this->whereNextUnpaidInstalment($withInstalments, static function (Builder $instalments) use ($date): void {
+                        $instalments->where('due_on', '<', $date);
                     });
                 });
             });

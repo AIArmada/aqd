@@ -17,6 +17,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -55,8 +56,8 @@ test('home filters use one partition for overdue and due soon records', function
     $archived = $makeRecord('Archived promise', null, ObligationStatus::Open, true);
 
     $dueDateQuery = app(DueDateQuery::class);
-    $overdueIds = $dueDateQuery->overdue($profile->records()->getQuery())->pluck('records.id');
-    $dueSoonIds = $dueDateQuery->dueSoon($profile->records()->getQuery())->pluck('records.id');
+    $overdueIds = $dueDateQuery->overdue($profile->records()->getQuery(), $profile)->pluck('records.id');
+    $dueSoonIds = $dueDateQuery->dueSoon($profile->records()->getQuery(), $profile)->pluck('records.id');
 
     expect($overdueIds->all())->toBe([$overdue->getKey()])
         ->and($dueSoonIds->all())->toBe([$dueSoon->getKey()])
@@ -280,4 +281,42 @@ test('profile totals aggregate each obligation before classifying reversed balan
         'to_pay' => [],
         'to_receive' => [],
     ]);
+});
+
+test('due date partition follows the workspace date on both sides of UTC midnight', function () {
+    $this->travelTo(Carbon::parse('2026-05-20 16:30:00', 'UTC'));
+
+    foreach (['Asia/Kuala_Lumpur' => true, 'America/Los_Angeles' => false] as $timezone => $isOverdue) {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $profile->forceFill(['timezone' => $timezone])->save();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Midnight due promise',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+            'dueOn' => '2026-05-20',
+        ], 'MYR'));
+        $horizon = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Seven day horizon',
+            'direction' => Direction::Payable->value,
+            'amount' => '20.00',
+            'dueOn' => '2026-05-28',
+        ], 'MYR'));
+
+        $dates = app(DueDateQuery::class);
+        expect($dates->recordIsOverdue($record))->toBe($isOverdue)
+            ->and($dates->overdue($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBe($isOverdue)
+            ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBe(! $isOverdue)
+            ->and((bool) $dates->withOverdue($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->firstOrFail()->getAttribute('is_overdue'))->toBe($isOverdue)
+            ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($horizon->getKey())->exists())->toBe($isOverdue);
+
+        $page = $this->actingAs($user)->get(route('today.index', $profile))->assertOk();
+        if ($isOverdue) {
+            $page->assertSeeInOrder([__('promises.filters.overdue'), 'Midnight due promise', __('promises.filters.due-soon'), 'Seven day horizon']);
+        } else {
+            $page->assertSeeInOrder([__('promises.filters.due-soon'), 'Midnight due promise'])
+                ->assertDontSee('Seven day horizon')
+                ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'overdue']), false);
+        }
+    }
 });
