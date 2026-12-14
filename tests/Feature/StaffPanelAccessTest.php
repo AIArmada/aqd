@@ -338,3 +338,34 @@ test('staff challenge is localized and never flashes submitted authentication cr
 
     expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toHaveCount(1);
 });
+
+test('a stale authenticated user cannot replay a consumed recovery code', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('single-use-code')]);
+    $stale = $staff->fresh();
+
+    $this->actingAs($staff, 'web')->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'single-use-code',
+    ])->assertRedirect('/admin');
+
+    $this->actingAs($stale, 'web')->withSession([
+        'staff_mfa_verified_user_id' => null,
+    ])->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'single-use-code',
+    ])->assertRedirect(route('staff.mfa.challenge'))
+        ->assertSessionHasErrors('recovery_code');
+
+    expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toBe([]);
+});
+
+test('staff authenticator secrets and recovery codes are hidden from model serialization', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('serialization-test-code')]);
+    $fresh = $staff->fresh();
+
+    expect($fresh->getAppAuthenticationSecret())->not->toBeNull()
+        ->and($fresh->getAppAuthenticationRecoveryCodes())->toHaveCount(1)
+        ->and($fresh->toArray())->not->toHaveKeys(['app_authentication_secret', 'app_authentication_recovery_codes']);
+});

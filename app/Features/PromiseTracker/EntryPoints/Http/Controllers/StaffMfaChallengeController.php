@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
+use App\Features\PromiseTracker\Actions\Staff\VerifyStaffMfa;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\StaffMfaSession;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +30,7 @@ class StaffMfaChallengeController extends Controller
         return view('staff.mfa-challenge');
     }
 
-    public function verify(Request $request, AppAuthentication $authentication): RedirectResponse
+    public function verify(Request $request, VerifyStaffMfa $verify): RedirectResponse
     {
         $user = $request->user('web');
         $panel = Filament::getPanel('admin');
@@ -60,16 +60,16 @@ class StaffMfaChallengeController extends Controller
         }
 
         RateLimiter::hit($limiterKey, 60);
-        $valid = $recoveryCode !== ''
-            ? $authentication->verifyRecoveryCode($recoveryCode, $user)
-            : $authentication->verifyCode($code, $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true);
+        $verified = $verify->handle($user, $panel, $code, $recoveryCode);
 
-        if (! $valid) {
-            throw ValidationException::withMessages([$recoveryCode !== '' ? 'recovery_code' : 'code' => __('staff.mfa_invalid')]);
+        if ($verified === null) {
+            StaffMfaSession::clear($request->session());
+
+            return redirect()->to('/admin/multi-factor-authentication/set-up');
         }
 
         RateLimiter::clear($limiterKey);
-        StaffMfaSession::mark($user, $request->session());
+        StaffMfaSession::mark($verified, $request->session());
 
         $intended = $request->session()->pull('staff_mfa_intended', '/admin');
 

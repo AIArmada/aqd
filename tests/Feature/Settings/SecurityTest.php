@@ -136,7 +136,8 @@ test('native passkeys use UUID identifiers and owner scoped management', functio
         ->and(Passkeys::userModel())->toBe(User::class)
         ->and($passkey)->toBeInstanceOf(Passkey::class)
         ->and(Str::isUuid((string) $passkey->getKey()))->toBeTrue()
-        ->and($passkey->user->getKey())->toBe($user->getKey());
+        ->and($passkey->user->getKey())->toBe($user->getKey())
+        ->and($passkey->toArray())->not->toHaveKeys(['credential', 'credential_id']);
 
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
 

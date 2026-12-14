@@ -31,6 +31,7 @@ new class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
+        $this->reset('disposeOwnedEvidence');
         $this->blockers = $readiness->blockers($user);
         $this->reviewed = true;
     }
@@ -43,33 +44,44 @@ new class extends Component {
 
     public function requestReview(RequestAccountDeletionReview $request): void
     {
-        $this->validate(['password' => $this->currentPasswordRules()]);
-        $user = Auth::user();
-        abort_unless($user instanceof User, 401);
-        $request->handle($user);
-        $this->reset('password');
+        try {
+            $this->validate(['password' => $this->currentPasswordRules()]);
+            $user = Auth::user();
+            abort_unless($user instanceof User, 401);
+            $request->handle($user);
+        } finally {
+            $this->reset('password');
+        }
         unset($this->deletionReview);
     }
 
     public function cancelReview(CancelAccountDeletionReview $cancel): void
     {
-        $this->validate(['password' => $this->currentPasswordRules()]);
-        $user = Auth::user();
-        abort_unless($user instanceof User, 401);
-        $cancel->handle($user);
-        $this->reset('password');
+        try {
+            $this->validate(['password' => $this->currentPasswordRules()]);
+            $user = Auth::user();
+            abort_unless($user instanceof User, 401);
+            $cancel->handle($user);
+        } finally {
+            $this->reset('password');
+        }
         unset($this->deletionReview);
     }
 
     public function deleteUser(Logout $logout, DeleteUserAccount $delete): void
     {
-        $this->validate([
-            'password' => $this->currentPasswordRules(),
-        ]);
+        try {
+            $this->validate([
+                'password' => $this->currentPasswordRules(),
+            ]);
 
-        $user = Auth::user();
-        abort_unless($user instanceof User, 401);
-        $delete->handle($user, $this->reviewed && $this->disposeOwnedEvidence);
+            $user = Auth::user();
+            abort_unless($user instanceof User, 401);
+            $delete->handle($user, $this->reviewed && $this->disposeOwnedEvidence && in_array('app.account_deletion_evidence_review', $this->blockers, true));
+        } finally {
+            $this->reset('password', 'disposeOwnedEvidence');
+        }
+
         $logout();
 
         $this->redirect('/', navigate: true);

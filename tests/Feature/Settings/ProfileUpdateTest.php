@@ -96,7 +96,7 @@ test('correct password must be provided to delete account', function () {
         ->set('password', 'wrong-password')
         ->call('deleteUser');
 
-    $response->assertHasErrors(['password']);
+    $response->assertHasErrors(['password'])->assertSet('password', '');
 
     expect($user->fresh())->not->toBeNull();
 });
@@ -463,4 +463,36 @@ test('account deletion preserves another contributors contact in an owned worksp
 
     expect($owner->fresh())->not->toBeNull()
         ->and($contact->fresh()->created_by)->toBe($contributor->getKey());
+});
+
+test('evidence disposal consent requires a review that actually disclosed the evidence blocker', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'visibility' => RecordVisibility::Private]);
+    $component = Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->call('reviewDeletion')
+        ->assertSet('blockers', []);
+
+    $attachment = Attachment::factory()->create([
+        'profile_id' => $profile->getKey(), 'attachable_id' => $record->getKey(), 'recorded_by' => $owner->getKey(),
+        'disk_path' => 'attachments/new-after-review.pdf', 'link_url' => null,
+    ]);
+
+    $component->set('disposeOwnedEvidence', true)
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors('account')
+        ->assertSet('password', '')
+        ->assertSet('disposeOwnedEvidence', false);
+
+    expect($owner->fresh())->not->toBeNull()
+        ->and($attachment->fresh())->not->toBeNull();
+
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => 'attachments/new-after-review.pdf']);
+
+    $component->call('reviewDeletion')
+        ->assertSee(__('app.account_deletion_evidence_consent'))
+        ->set('disposeOwnedEvidence', true)
+        ->call('reviewDeletion')
+        ->assertSet('disposeOwnedEvidence', false);
 });

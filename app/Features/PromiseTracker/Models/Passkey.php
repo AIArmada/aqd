@@ -12,5 +12,8 @@ final class Passkey extends BasePasskey
     #[\Override]
     protected $table = 'passkeys';
 
+    #[\Override]
+    protected $hidden = ['credential', 'credential_id'];
+
     use HasUuids;
 }
