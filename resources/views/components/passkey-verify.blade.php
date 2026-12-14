@@ -11,9 +11,7 @@
 @endassets
 
 <div
-    x-data="passkeyVerify"
-    data-options-route="{{ route($optionsRoute) }}"
-    data-submit-route="{{ route($submitRoute) }}"
+    x-data="passkeyVerify(@js(['options' => route($optionsRoute), 'submit' => route($submitRoute)]))"
 >
     <template x-if="supported">
         <div>

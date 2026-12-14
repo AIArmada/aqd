@@ -8,7 +8,7 @@ function registerPasskeyComponents() {
     }
 
     passkeyComponentsRegistered = true;
-    window.Alpine.data('passkeyVerify', () => ({
+    window.Alpine.data('passkeyVerify', (routes) => ({
         supported: false,
         loading: false,
         error: null,
@@ -27,12 +27,7 @@ function registerPasskeyComponents() {
             this.error = null;
 
             try {
-                const response = await window.Passkeys.verify({
-                    routes: {
-                        options: this.$el.dataset.optionsRoute,
-                        submit: this.$el.dataset.submitRoute,
-                    },
-                });
+                const response = await window.Passkeys.verify({ routes });
                 window.location.assign(response.redirect || '/');
             } catch (error) {
                 if (error.constructor?.name !== 'UserCancelledError') {
