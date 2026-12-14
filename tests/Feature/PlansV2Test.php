@@ -23,6 +23,7 @@ use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -356,4 +357,44 @@ test('zero repayment capacity does not display an invented payoff date or saving
         ->assertSee(__('plans.beyond_horizon'))
         ->assertSee(__('plans.horizon_charges'))
         ->assertDontSee(__('plans.months_earlier', ['months' => 0, 'amount' => 'MYR 0.00']));
+});
+
+test('projection grace periods use the workspace calendar date across midnight', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 16:30:00', 'UTC'));
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->update(['timezone' => 'Asia/Kuala_Lumpur']);
+    [, $obligation] = planPromise($user, 'Local grace period', '20.00', '2026-12-17');
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-11-16']);
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'kind' => 'interest',
+        'basis' => 'reducing_simple',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'grace_days' => 60,
+    ]);
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, planBudget($user, '10.00'), PlanStrategy::DueDate);
+
+    expect($projection['months_to_free'])->toBe(3)
+        ->and($projection['total_estimated_charges_minor'])->toBe(110);
+});
+
+test('projection applies a finite charge cap before narrowing oversized charge arithmetic', function () {
+    $user = User::factory()->create();
+    [, $obligation] = planPromise($user, 'Capped large amount', '100000000000000.00', today()->addDay()->toDateString());
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '1000.00000000',
+        'cap_minor' => 1,
+    ]);
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, planBudget($user, '100000000000000.01'), PlanStrategy::DueDate);
+
+    expect($projection['months_to_free'])->toBe(1)
+        ->and($projection['total_estimated_charges_minor'])->toBe(1);
 });

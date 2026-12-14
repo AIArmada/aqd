@@ -54,6 +54,7 @@ final readonly class PromiseFreeProjection
         )->values();
         $balances = $this->outstandingBalance->forObligations($openMoneyObligations);
         $recordsById = $records->keyBy('id');
+        $today = CarbonImmutable::parse(today($period->profile->timezone)->toDateString());
         $graceObligationIds = $obligations->filter(
             static fn (Obligation $obligation): bool => $obligation->chargeTerms instanceof ObligationChargeTerm
                 && $obligation->chargeTerms->grace_days > 0,
@@ -122,6 +123,7 @@ final readonly class PromiseFreeProjection
                 'grace_months_remaining' => $this->graceMonthsRemaining(
                     $openingDates[(string) $obligation->getKey()] ?? null,
                     $terms instanceof ObligationChargeTerm ? (int) $terms->grace_days : 0,
+                    $today,
                 ),
             ];
         }
@@ -159,7 +161,6 @@ final readonly class PromiseFreeProjection
                     ? 0
                     : $this->monthlyCharge($promise);
                 if ($promise['cap_remaining'] !== null) {
-                    $charge = min($charge, $promise['cap_remaining']);
                     $promise['cap_remaining'] = max(0, $promise['cap_remaining'] - $charge);
                 }
                 $promise['charges_remaining'] = Money::addMinor($promise['charges_remaining'], $charge);
@@ -208,7 +209,10 @@ final readonly class PromiseFreeProjection
 
         $raw = bcdiv(bcmul((string) $amount, $annualRate, 12), '12', 12);
 
-        return Money::checkedMinor(bcadd($raw, '0.5', 0));
+        $rounded = bcadd($raw, '0.5', 0);
+        $cap = $promise['cap_remaining'];
+
+        return $cap !== null && bccomp($rounded, (string) $cap, 0) > 0 ? $cap : Money::checkedMinor($rounded);
     }
 
     /** @param array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int} $promise */
@@ -272,14 +276,13 @@ final readonly class PromiseFreeProjection
         return bcmul($rate, $multiplier, 12);
     }
 
-    private function graceMonthsRemaining(?CarbonImmutable $openingDate, int $graceDays): int
+    private function graceMonthsRemaining(?CarbonImmutable $openingDate, int $graceDays, CarbonImmutable $today): int
     {
         if ($graceDays <= 0 || $openingDate === null) {
             return 0;
         }
 
         $graceEndsOn = $openingDate->addDays($graceDays);
-        $today = CarbonImmutable::today();
         if (! $graceEndsOn->greaterThan($today)) {
             return 0;
         }

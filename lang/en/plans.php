@@ -9,7 +9,7 @@ return [
     'repayment_plan' => 'Repayment plan', 'suggested_allocations' => 'Suggested allocations',
     'advice_only' => 'Advice only — confirming a payment still happens on the promise.', 'strategy' => 'Strategy', 'generate' => 'Generate plan',
     'planned' => 'Planned', 'paid' => 'Paid', 'generate_prompt' => 'Generate a plan to see suggested allocations.',
-    'promise_free_projection' => 'Promise-free projection', 'projection_intro' => 'Estimates based on the current monthly capacity, selected strategy, and saved charge terms.',
+    'promise_free_projection' => 'Promise-free projection', 'projection_intro' => 'Estimates for open monetary payables in this budget currency, based on monthly capacity, the selected strategy and saved charge terms. Paused and disputed obligations are excluded.',
     'estimated_time' => 'Estimated time', 'months' => 'months', 'estimated_charges' => 'Estimated charges',
     'beyond_horizon' => 'Not repaid within 600 months', 'horizon_charges' => 'Estimated charges over 600 months',
     'with_extra' => 'With 10% extra', 'months_earlier' => ':months months earlier · :amount estimated charges saved',
