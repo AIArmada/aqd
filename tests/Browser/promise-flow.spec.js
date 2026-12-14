@@ -114,7 +114,7 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             await expect(main.locator('form[wire\\:submit="save"]')).toHaveAttribute('data-dirty', 'true');
             await main.getByRole('link', { name: variant.back, exact: true }).click();
             await expect(page).toHaveURL(/\/promises\/create$/);
-            expect(dialogs).toEqual(['confirm']);
+            await expect.poll(() => dialogs).toEqual(['confirm']);
             await expect(main.getByLabel(variant.who, { exact: true })).toHaveValue(party);
             await expect(main.getByLabel(variant.amount, { exact: true })).toHaveValue('25.00');
             dialogs.length = 0;
