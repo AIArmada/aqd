@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\EntryPoints\Filament\Pages\SupportCaseWorkspace;
 use App\Features\PromiseTracker\EntryPoints\Filament\Resources\FinancialProfiles\FinancialProfileResource;
+use App\Features\PromiseTracker\EntryPoints\Filament\Resources\SupportCases\Pages\ManageSupportCases;
 use App\Features\PromiseTracker\EntryPoints\Filament\Resources\SupportCases\SupportCaseResource;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -525,4 +526,30 @@ test('staff workspace presents exact currency amounts and distinguishes proposed
         ->assertSee('Dicadangkan')
         ->assertSee('Dibatalkan')
         ->assertSee('Ditarik balik');
+});
+
+test('native support case creation reuses the localized resource schema', function () {
+    $agent = workspaceStaff('support_agent');
+    $customer = User::factory()->create();
+    $profile = $customer->financialProfiles()->firstOrFail();
+
+    $this->actingAs($agent, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+        'locale' => 'ms',
+    ])->get('/admin/support-cases')->assertOk()->assertSee('Buka kes sokongan');
+
+    Livewire::test(ManageSupportCases::class)
+        ->callAction('create', data: [
+            'profile_id' => (string) $profile->getKey(),
+            'subject' => 'Native support case',
+            'reason' => 'Customer requested help.',
+        ])
+        ->assertHasNoActionErrors();
+
+    $case = SupportCase::query()->where('subject', 'Native support case')->sole();
+    expect($case->profile_id)->toBe($profile->getKey())
+        ->and($case->opened_by)->toBe($agent->getKey())
+        ->and(SupportAuditEntry::query()->where('case_id', $case->getKey())->where('actor_id', $agent->getKey())->exists())->toBeTrue();
 });

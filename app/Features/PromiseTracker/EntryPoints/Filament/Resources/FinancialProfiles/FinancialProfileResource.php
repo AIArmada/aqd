@@ -97,7 +97,7 @@ class FinancialProfileResource extends Resource
             return [];
         }
 
-        return [__('staff.member_roles.owner') => $record->owner->name, __('staff.owner_email') => $record->owner->email];
+        return [(string) __('staff.member_roles.owner') => $record->owner->name, (string) __('staff.owner_email') => $record->owner->email];
     }
 
     /** @return Collection<int, GlobalSearchResult> */
