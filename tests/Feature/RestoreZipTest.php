@@ -288,7 +288,7 @@ class RestoreZipTest extends TestCase
         $this->restorePayload($user, $payload);
         $profileCount = $user->financialProfiles()->count();
 
-        foreach (['record', 'obligation', 'instalment', 'allocation_amount', 'missing_allocation', 'foreign_allocation', 'duplicate_allocation'] as $mutation) {
+        foreach (['record', 'obligation', 'instalment', 'duplicate_sequence', 'duplicate_party_link', 'allocation_amount', 'missing_allocation', 'foreign_allocation', 'duplicate_allocation'] as $mutation) {
             $corrupted = $payload;
             $first = &$corrupted['records'][0];
             $second = &$corrupted['records'][1];
@@ -298,6 +298,8 @@ class RestoreZipTest extends TestCase
                 'record' => $second['id'] = $first['id'],
                 'obligation' => $second['obligations'][0]['id'] = $first['obligations'][0]['id'],
                 'instalment' => $second['obligations'][0]['instalments'][0]['id'] = $instalment['id'],
+                'duplicate_sequence' => $first['obligations'][0]['instalments'][1]['sequence'] = $instalment['sequence'],
+                'duplicate_party_link' => $first['parties'][] = $first['parties'][0],
                 'allocation_amount' => $instalment['allocations'][0]['amount_minor'] = 1001,
                 'missing_allocation' => $instalment['allocations'] = [],
                 'foreign_allocation' => $instalment['allocations'][0]['movement_id'] = $second['obligations'][0]['instalments'][0]['allocations'][0]['movement_id'],
@@ -311,6 +313,37 @@ class RestoreZipTest extends TestCase
             } catch (ValidationException $exception) {
                 self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
+            }
+        }
+    }
+
+    public function test_zip_restore_rejects_invalid_charge_terms_before_persisting(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Restore charge validation',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        ObligationChargeTerm::factory()->create([
+            'obligation_id' => $record->obligations()->sole()->getKey(),
+            'mode' => 'auto_propose',
+            'kind' => 'interest',
+            'basis' => 'flat',
+            'period' => 'monthly',
+            'rate' => '0.01000000',
+        ]);
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        foreach (['mode' => 'invalid', 'kind' => 'invalid', 'basis' => 'invalid', 'rate' => 'not-a-decimal', 'grace_days' => -1, 'cap_minor' => -1, 'penalty_kind' => 'invalid'] as $field => $value) {
+            $corrupted = $payload;
+            $corrupted['records'][0]['obligations'][0]['charge_terms'][$field] = $value;
+            try {
+                $this->restorePayload($user, $corrupted);
+                self::fail('Invalid charge terms accepted: '.$field);
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(1, $user->financialProfiles()->count());
             }
         }
     }

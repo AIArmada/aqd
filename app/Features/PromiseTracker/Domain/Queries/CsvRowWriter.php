@@ -15,7 +15,7 @@ final class CsvRowWriter
     public static function write($handle, array $row): void
     {
         $safeRow = array_map(static function (mixed $value): mixed {
-            if (is_string($value) && preg_match('/^(?:[\x00-\x20]*[=+\-@＝＋－＠]|[\t\r\n])/u', $value) === 1) {
+            if (is_string($value) && preg_match('/^(?:[\x00-\x20\p{Z}\x{FEFF}]*[=+\-@＝＋－＠]|[\x00-\x20\p{Z}\x{FEFF}]*[\t\r\n])/u', $value) !== 0) {
                 return "'".$value;
             }
 

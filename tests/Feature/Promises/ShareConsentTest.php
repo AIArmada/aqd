@@ -613,3 +613,19 @@ test('guest dispute state changes after a partial settlement without changing ac
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Disputed)
         ->and($share['share']->fresh()->acknowledged_hash)->toBe($agreementHash);
 });
+
+test('share lifetimes cannot exceed the bounded expiry window or issue expired links', function () {
+    $this->travelTo(now()->startOfSecond());
+    expect(fn () => CreateRecordShareData::fromInput(['expiresAt' => now()->addDays(31)->toIso8601String()]))->toThrow(ValidationException::class);
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Bounded share',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $data = CreateRecordShareData::fromInput(['expiresAt' => now()->addMinute()->toIso8601String()]);
+    $this->travel(2)->minutes();
+    expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, $data))->toThrow(ValidationException::class)
+        ->and($record->shares()->count())->toBe(0);
+});

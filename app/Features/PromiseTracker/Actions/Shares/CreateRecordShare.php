@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final readonly class CreateRecordShare
 {
@@ -28,6 +29,10 @@ final readonly class CreateRecordShare
             $lockedRecord = $this->writeLock->record((string) $record->getKey());
             $lockedRecord->loadMissing('profile');
             Gate::forUser($user)->authorize('createShare', $lockedRecord);
+            if (! $data->expiresAt->isFuture() || $data->expiresAt->greaterThan(now()->addDays(CreateRecordShareData::MAX_LIFETIME_DAYS))) {
+                throw ValidationException::withMessages(['expiresAt' => 'Choose a share expiry within the next 30 days.']);
+            }
+
             $token = Str::random(64);
             $share = $lockedRecord->shares()->create([
                 'token_hash' => hash('sha256', $token),

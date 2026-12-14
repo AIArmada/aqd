@@ -28,19 +28,10 @@ final readonly class SaveChargeTermsData
         public bool $fixedTotalAgreedUpfront,
     ) {}
 
-    /**
-     * @param  array<string, mixed>  $input
-     */
-    public static function fromInput(array $input): self
+    /** @return array<string, array<int, string>> */
+    public static function rules(): array
     {
-        foreach (['rate', 'basis', 'period', 'cap', 'totalPayable', 'penaltyValue'] as $field) {
-            if (($input[$field] ?? null) === '') {
-                $input[$field] = null;
-            }
-        }
-
-        /** @var array<string, mixed> $validated */
-        $validated = Validator::make($input, [
+        return [
             'currency' => ['required', 'string', 'size:3'],
             'mode' => ['required', 'string', 'in:none,manual,auto_propose,auto_apply'],
             'kind' => ['required', 'string', 'in:none,interest,profit'],
@@ -55,7 +46,22 @@ final readonly class SaveChargeTermsData
             'allocationOrder' => ['required', 'string', 'in:charges_first,principal_first'],
             'isFormal' => ['required', 'boolean'],
             'fixedTotalAgreedUpfront' => ['required', 'boolean'],
-        ])->validate();
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public static function fromInput(array $input): self
+    {
+        foreach (['rate', 'basis', 'period', 'cap', 'totalPayable', 'penaltyValue'] as $field) {
+            if (($input[$field] ?? null) === '') {
+                $input[$field] = null;
+            }
+        }
+
+        /** @var array<string, mixed> $validated */
+        $validated = Validator::make($input, self::rules())->validate();
 
         $currency = StringNormalizer::uppercaseTrimmed((string) $validated['currency']);
         $capMinor = self::parseMinor($validated['cap'] ?? null, $currency, 'cap');

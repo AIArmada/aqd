@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
+use Brick\Math\BigInteger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
@@ -35,11 +36,10 @@ final class ChargeBudget
             $pending->where(fn (Builder $query): Builder => $query->whereNull('period_key')->orWhere('period_key', '!=', $exceptPeriodKey));
         }
 
-        $used = bcadd($confirmed, (string) $pending->sum('amount_minor'), 0);
+        $used = BigInteger::of($confirmed)->plus((string) $pending->sum('amount_minor'));
+        $remaining = BigInteger::of($terms->cap_minor)->minus($used);
 
-        return bccomp((string) $terms->cap_minor, $used, 0) <= 0
-            ? 0
-            : Money::checkedMinor(bcsub((string) $terms->cap_minor, $used, 0));
+        return $remaining->isNegative() ? 0 : $remaining->toInt();
     }
 
     public function assertAvailable(Obligation $obligation, ?ObligationChargeTerm $terms, string $currency, int $amount, ?string $exceptProposalId = null): void

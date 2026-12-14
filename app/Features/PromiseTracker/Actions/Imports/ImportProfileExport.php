@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\Actions\Imports;
 use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
+use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
 use App\Features\PromiseTracker\Actions\Evidence\PrepareEvidenceUpload;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
@@ -36,6 +37,7 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -323,12 +325,19 @@ final readonly class ImportProfileExport
             'visibility' => $visibility,
         ]);
 
+        $links = [];
         foreach ($this->listOfArrays($recordData['parties'] ?? null) as $linkData) {
             $partyId = $partyIds[$this->requiredUuid($linkData, 'id')] ?? null;
             $role = PartyRole::tryFrom($this->requiredString($linkData, 'role'));
             if (! $partyId instanceof Party || $role === null || $partyId->private_owner_id !== $visibility->partyOwnerId($user->getKey())) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
+            $key = $partyId->getKey().':'.$role->value;
+            if (isset($links[$key])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $links[$key] = true;
+
             $record->partyLinks()->create([
                 'party_id' => $partyId->getKey(),
                 'role' => $role,
@@ -426,6 +435,7 @@ final readonly class ImportProfileExport
     private function restoreInstalments(Obligation $obligation, array $obligationData, array &$maps, array &$pendingAllocations): void
     {
         $total = 0;
+        $sequences = [];
         foreach ($this->listOfArrays($obligationData['instalments'] ?? null) as $instalmentData) {
             $oldId = $this->requiredUuid($instalmentData, 'id');
             $amountMinor = $this->requiredInt($instalmentData, 'amount_minor');
@@ -441,8 +451,13 @@ final readonly class ImportProfileExport
                 throw ValidationException::withMessages(['file' => __('promises.money_range_exceeded')]);
             }
             $total += $amountMinor;
+            $sequence = $this->requiredInt($instalmentData, 'sequence');
+            if ($sequence < 1 || $sequence > 2147483647 || isset($sequences[$sequence])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $sequences[$sequence] = true;
             $instalment = $obligation->instalments()->create([
-                'sequence' => $this->requiredInt($instalmentData, 'sequence'),
+                'sequence' => $sequence,
                 'due_on' => $this->requiredString($instalmentData, 'due_on'),
                 'amount_minor' => $amountMinor,
                 'currency' => $currency,
@@ -633,21 +648,42 @@ final readonly class ImportProfileExport
     {
         foreach ($terms as [$obligation, $termData]) {
             $mode = $this->requiredString($termData, 'mode');
+            $kind = $this->requiredString($termData, 'kind');
+            $rate = $this->optionalString($termData, 'rate');
+            $basis = $this->optionalString($termData, 'basis');
+            $period = $this->optionalString($termData, 'period');
+            $graceDays = $this->requiredInt($termData, 'grace_days');
+            $cap = $this->optionalInt($termData, 'cap_minor');
+            $total = $this->optionalInt($termData, 'total_payable_minor');
+            $penaltyKind = $this->requiredString($termData, 'penalty_kind');
+            $penalty = $this->optionalInt($termData, 'penalty_value');
+            $allocationOrder = $this->requiredString($termData, 'allocation_order');
+
+            $input = compact('mode', 'kind', 'rate', 'basis', 'period', 'graceDays', 'penaltyKind', 'allocationOrder');
+            if ($obligation->subject_type !== SubjectType::Money
+                || Validator::make($input, Arr::only(SaveChargeTermsData::rules(), array_keys($input)))->fails()
+                || ($cap !== null && $cap < 0)
+                || ($total !== null && ($total < 0 || $basis !== 'fixed_total'))
+                || ($basis === 'fixed_total' && $rate !== null)
+                || ($penalty !== null && ($penalty < 1 || $penaltyKind === 'none' || ($penaltyKind === 'percent_of_overdue' && $penalty > 10000)))) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+
             if ($mode === 'auto_apply') {
                 $mode = 'auto_propose';
             }
             $terms = $obligation->chargeTerms()->create([
                 'mode' => $mode,
-                'kind' => $this->requiredString($termData, 'kind'),
-                'rate' => $this->optionalString($termData, 'rate'),
-                'basis' => $this->optionalString($termData, 'basis'),
-                'period' => $this->optionalString($termData, 'period'),
-                'grace_days' => $this->requiredInt($termData, 'grace_days'),
-                'cap_minor' => $this->optionalInt($termData, 'cap_minor'),
-                'total_payable_minor' => $this->optionalInt($termData, 'total_payable_minor'),
-                'penalty_kind' => $this->requiredString($termData, 'penalty_kind'),
-                'penalty_value' => $this->optionalInt($termData, 'penalty_value'),
-                'allocation_order' => $this->requiredString($termData, 'allocation_order'),
+                'kind' => $kind,
+                'rate' => $rate,
+                'basis' => $basis,
+                'period' => $period,
+                'grace_days' => $graceDays,
+                'cap_minor' => $cap,
+                'total_payable_minor' => $total,
+                'penalty_kind' => $penaltyKind,
+                'penalty_value' => $penalty,
+                'allocation_order' => $allocationOrder,
                 'is_formal' => false,
                 'next_charge_on' => $this->optionalString($termData, 'next_charge_on'),
                 'last_charge_on' => $this->optionalString($termData, 'last_charge_on'),

@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\Validator;
 
 final readonly class CreateRecordShareData
 {
+    public const int MAX_LIFETIME_DAYS = 30;
+
     private function __construct(public Carbon $expiresAt) {}
 
     /** @return array<string, array<int, string>> */
     public static function rules(): array
     {
-        return ['expiresAt' => ['nullable', 'date', 'after:now']];
+        return ['expiresAt' => ['nullable', 'date', 'after:now', 'before_or_equal:'.now()->addDays(self::MAX_LIFETIME_DAYS)->toIso8601String()]];
     }
 
     /** @param array<string, mixed> $input */
