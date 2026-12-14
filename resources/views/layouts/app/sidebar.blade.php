@@ -134,7 +134,7 @@
         {{ $slot }}
 
         @if ($navigationProfile)
-            <nav aria-label="{{ __('today.navigation') }}" class="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-zinc-200 bg-white px-1 pb-[env(safe-area-inset-bottom)] dark:border-zinc-700 dark:bg-zinc-950 lg:hidden">
+            <nav data-test="mobile-primary-navigation" aria-label="{{ __('today.navigation') }}" class="fixed inset-x-0 bottom-0 z-30 flex items-stretch justify-around border-t border-zinc-200 bg-white px-1 pb-[env(safe-area-inset-bottom)] dark:border-zinc-700 dark:bg-zinc-950 lg:hidden">
                 @foreach ($primaryNavigation as $nav)
                     <a href="{{ route($nav['route'], $navigationProfile) }}" wire:navigate @if ($nav['active']) aria-current="page" @endif class="flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-xs {{ $nav['active'] ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-zinc-600 dark:text-zinc-300' }}">
                         <flux:icon :name="$nav['icon']" class="size-5" />

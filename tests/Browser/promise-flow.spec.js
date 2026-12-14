@@ -149,11 +149,14 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             await evidence.getByRole('button', { name: variant.saveEvidence, exact: true }).click();
             await expect(evidence.getByRole('link', { name: 'example.test', exact: true })).toBeVisible();
             await expectNoOverflow(page);
-            await page.getByRole('link', { name: variant.people, exact: true }).first().click();
+            const navigation = variant.mobile ? page.getByTestId('mobile-primary-navigation') : page;
+            await navigation.getByRole('link', { name: variant.people, exact: true }).first().click();
+            console.log(variant.locale + ' ' + variant.name + ' opened People');
             await expect(page).toHaveURL(/\/people$/);
             await main.getByLabel(variant.searchPeople, { exact: true }).fill(party);
             await main.getByRole('link').filter({ hasText: party }).click();
             await expect(page).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
+            console.log(variant.locale + ' ' + variant.name + ' opened relationship');
             await expect(main.getByText(party, { exact: true }).first()).toBeVisible();
             await expectNoOverflow(page);
             const note = 'Browser-only private note ' + party;
@@ -163,7 +166,7 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             await page.reload();
             await expect(main.getByLabel(variant.privateNote, { exact: true })).toHaveValue(note);
             const [download] = await Promise.all([
-                page.waitForEvent('download'),
+                page.waitForEvent('download', { timeout: 10000 }),
                 main.getByRole('link', { name: variant.statement, exact: true }).click(),
             ]);
             expect(download.suggestedFilename()).toBe('ipromise-relationship-statement.csv');

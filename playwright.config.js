@@ -14,6 +14,8 @@ export default defineConfig({
         testIdAttribute: 'data-test',
         browserName: 'chromium',
         reducedMotion: 'reduce',
+        actionTimeout: 10000,
+        navigationTimeout: 15000,
     },
     webServer: {
         command: 'php artisan serve --host=127.0.0.1 --port=8000',
