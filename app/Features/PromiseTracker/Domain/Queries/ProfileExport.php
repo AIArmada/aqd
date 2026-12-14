@@ -135,14 +135,14 @@ final readonly class ProfileExport
     /**
      * @param  resource  $handle
      */
-    public function write(FinancialProfile $profile, User $viewer, string $format, $handle): ProfileExportManifest
+    public function write(FinancialProfile $profile, User $viewer, string $format, $handle, bool $archive = false): ProfileExportManifest
     {
-        $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle): ProfileExportManifest {
+        $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle, $archive): ProfileExportManifest {
             $current = FinancialProfile::query()->whereKey($profile->getKey())->firstOrFail();
 
             return match ($format) {
                 'csv' => $this->writeCsv($current, $viewer, $handle),
-                'json' => $this->writeJson($current, $viewer, $handle),
+                'json' => $this->writeJson($current, $viewer, $handle, $archive),
                 default => throw new RuntimeException('Unsupported export format.'),
             };
         });
@@ -272,7 +272,7 @@ final readonly class ProfileExport
     }
 
     /** @param resource $handle */
-    private function writeJson(FinancialProfile $profile, User $viewer, $handle): ProfileExportManifest
+    private function writeJson(FinancialProfile $profile, User $viewer, $handle, bool $archive): ProfileExportManifest
     {
         $records = $this->temporaryStream();
         $recordIds = [];
@@ -284,9 +284,9 @@ final readonly class ProfileExport
                 $this->collectParties($batch, $parties);
                 foreach ($batch as $record) {
                     if ($recordIds !== []) {
-                        $this->writeBytes($records, ",\n");
+                        $this->writeBytes($records, ",\n", $archive);
                     }
-                    $this->writeBytes($records, json_encode($this->record($record), JSON_THROW_ON_ERROR));
+                    $this->writeBytes($records, json_encode($this->record($record), JSON_THROW_ON_ERROR), $archive);
                     $restorable = $restorable && $this->hasCompleteOffsetPairs($record);
                     $recordIds[] = (string) $record->getKey();
                 }
@@ -304,16 +304,19 @@ final readonly class ProfileExport
                 }
             }
             $header = json_encode([...$headerData, 'parties' => array_values($parties)], JSON_THROW_ON_ERROR);
-            $this->writeBytes($handle, substr($header, 0, -1).",\n\"records\":[\n");
+            $this->writeBytes($handle, substr($header, 0, -1).",\n\"records\":[\n", $archive);
+            if ($archive) {
+                ProfileArchiveLimits::assertManifestBytes($this->streamPosition($handle) + $this->streamPosition($records));
+            }
             rewind($records);
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
-            $this->writeBytes($handle, "\n],\n\"attachments\":[");
-            $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds));
-            $this->writeBytes($handle, "],\n\"activity\":[");
-            $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds));
-            $this->writeBytes($handle, ']}');
+            $this->writeBytes($handle, "\n],\n\"attachments\":[", $archive);
+            $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $archive);
+            $this->writeBytes($handle, "],\n\"activity\":[", $archive);
+            $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds), $archive);
+            $this->writeBytes($handle, ']}', $archive);
 
             return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, array_values(array_unique($partyIds)));
         } finally {
@@ -326,12 +329,12 @@ final readonly class ProfileExport
      * @param  iterable<array<string, mixed>>  $rows
      * @return list<string>
      */
-    private function writeJsonRows($handle, iterable $rows): array
+    private function writeJsonRows($handle, iterable $rows, bool $archive): array
     {
         $first = true;
         $ids = [];
         foreach ($rows as $row) {
-            $this->writeBytes($handle, ($first ? '' : ',').json_encode($row, JSON_THROW_ON_ERROR));
+            $this->writeBytes($handle, ($first ? '' : ',').json_encode($row, JSON_THROW_ON_ERROR), $archive);
             $ids[] = (string) $row['id'];
             $first = false;
         }
@@ -340,11 +343,26 @@ final readonly class ProfileExport
     }
 
     /** @param resource $handle */
-    private function writeBytes($handle, string $contents): void
+    private function writeBytes($handle, string $contents, bool $archive): void
     {
+        if ($archive) {
+            ProfileArchiveLimits::assertManifestBytes($this->streamPosition($handle) + strlen($contents));
+        }
+
         if (fwrite($handle, $contents) !== strlen($contents)) {
             throw new RuntimeException('The export stream could not be written.');
         }
+    }
+
+    /** @param resource $handle */
+    private function streamPosition($handle): int
+    {
+        $position = ftell($handle);
+        if ($position === false) {
+            throw new RuntimeException('The export stream position could not be read.');
+        }
+
+        return $position;
     }
 
     /** @return resource */

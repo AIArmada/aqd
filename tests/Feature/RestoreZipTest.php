@@ -29,6 +29,7 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
+use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\ProfileExportController;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -42,6 +43,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -621,6 +623,61 @@ class RestoreZipTest extends TestCase
         } finally {
             @unlink($zipPath);
         }
+    }
+
+    public function test_zip_export_rejects_actual_attachment_bytes_over_the_restore_budget(): void
+    {
+        Storage::fake('private');
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Oversized archive',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        $disk = Storage::disk('private');
+        $path = 'attachments/oversized/receipt.pdf';
+        $disk->put($path, 'receipt');
+        $stream = fopen($disk->path($path), 'r+b');
+        self::assertIsResource($stream);
+        try {
+            self::assertTrue(ftruncate($stream, ProfileArchiveLimits::MAX_EXPANDED_BYTES));
+        } finally {
+            fclose($stream);
+        }
+        $record->attachments()->create([
+            'profile_id' => $profile->getKey(),
+            'disk_path' => $path,
+            'original_name' => 'receipt.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 7,
+            'category' => AttachmentCategory::Other,
+            'recorded_by' => $user->getKey(),
+        ]);
+        $this->actingAs($user);
+
+        try {
+            app(ProfileExportController::class)->zip($profile, app(ProfileExport::class));
+            self::fail('An oversized archive must not be returned as a downloadable ZIP.');
+        } catch (HttpException $exception) {
+            self::assertSame(422, $exception->getStatusCode());
+            self::assertSame(__('promises.export_zip_too_large'), $exception->getMessage());
+        }
+    }
+
+    public function test_archive_budget_has_exact_manifest_byte_and_entry_boundaries(): void
+    {
+        $limits = new ProfileArchiveLimits;
+        self::assertFalse($limits->add('export.json', ProfileArchiveLimits::MAX_MANIFEST_BYTES + 1));
+        self::assertTrue($limits->add('export.json', ProfileArchiveLimits::MAX_MANIFEST_BYTES));
+        self::assertTrue($limits->add('file', ProfileArchiveLimits::MAX_EXPANDED_BYTES - ProfileArchiveLimits::MAX_MANIFEST_BYTES));
+        self::assertFalse($limits->add('extra', 1));
+
+        $limits = new ProfileArchiveLimits;
+        for ($index = 0; $index < ProfileArchiveLimits::MAX_ENTRIES; $index++) {
+            self::assertTrue($limits->add((string) $index, 0));
+        }
+        self::assertFalse($limits->add('extra', 0));
     }
 
     public function test_zip_export_fails_when_a_stored_attachment_file_is_missing(): void

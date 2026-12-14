@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
 use App\Features\PromiseTracker\Actions\Profiles\RecoverPrivateWorkspace;
 use App\Features\PromiseTracker\Domain\Queries\DepartedWorkspaceQuery;
+use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
 use App\Features\PromiseTracker\Jobs\GenerateProfileExport;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use OverflowException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -115,6 +117,7 @@ class ProfileExportController extends Controller
         }
 
         $jsonPath = null;
+        $limits = new ProfileArchiveLimits;
 
         try {
             $temporaryPath = tempnam(sys_get_temp_dir(), 'promise-export-json-');
@@ -127,10 +130,12 @@ class ProfileExportController extends Controller
                 throw new RuntimeException('The temporary JSON file could not be opened.');
             }
             try {
-                $manifest = $export->write($profile, $user, 'json', $stream);
+                $manifest = $export->write($profile, $user, 'json', $stream, archive: true);
             } finally {
                 fclose($stream);
             }
+            $manifestBytes = filesize($jsonPath);
+            abort_unless($manifestBytes !== false && $limits->add('export.json', $manifestBytes), 422, __('promises.export_zip_too_large'));
             if (! $archive->addFile($jsonPath, 'export.json')) {
                 throw new RuntimeException('The export payload could not be added to the ZIP.');
             }
@@ -145,6 +150,7 @@ class ProfileExportController extends Controller
                 }
 
                 $entryName = 'files/'.$attachment->getKey().'/'.basename($attachment->original_name);
+                abort_unless($limits->add($entryName, $disk->size($attachment->disk_path)), 422, __('promises.export_zip_too_large'));
                 if (! $archive->addFile($disk->path($attachment->disk_path), $entryName)) {
                     throw new RuntimeException('An attachment could not be added to the ZIP.');
                 }
@@ -152,6 +158,9 @@ class ProfileExportController extends Controller
             if (! $archive->close()) {
                 throw new RuntimeException('The ZIP export could not be finalized.');
             }
+            clearstatcache(true, $path);
+            $archiveBytes = filesize($path);
+            abort_unless($archiveBytes !== false && $archiveBytes <= ProfileArchiveLimits::MAX_ARCHIVE_KIB * 1024, 422, __('promises.export_zip_too_large'));
             if (! $export->manifestVisible($profile, $user, $manifest)) {
                 throw new RuntimeException('The visible archive scope changed before download.');
             }
@@ -161,6 +170,9 @@ class ProfileExportController extends Controller
             } catch (Throwable) {
             }
             @unlink($path);
+            if ($exception instanceof OverflowException) {
+                abort(422, __('promises.export_zip_too_large'));
+            }
             throw $exception;
         } finally {
             if ($jsonPath !== null) {

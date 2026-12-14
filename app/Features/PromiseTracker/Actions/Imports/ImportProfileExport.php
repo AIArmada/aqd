@@ -25,6 +25,7 @@ use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
+use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
@@ -44,12 +45,6 @@ use ZipArchive;
 
 final readonly class ImportProfileExport
 {
-    private const int MAX_EXPANDED_BYTES = 104857600;
-
-    private const int MAX_MANIFEST_BYTES = 16777216;
-
-    private const int MAX_ENTRIES = 10000;
-
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly ChargeTermsHash $chargeTermsHash,
@@ -72,11 +67,11 @@ final readonly class ImportProfileExport
 
         try {
             $this->validateArchiveSize($archive);
-            $json = $archive->getFromName('export.json', self::MAX_MANIFEST_BYTES + 1);
+            $json = $archive->getFromName('export.json', ProfileArchiveLimits::MAX_MANIFEST_BYTES + 1);
             if (! is_string($json)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
-            if (strlen($json) > self::MAX_MANIFEST_BYTES) {
+            if (strlen($json) > ProfileArchiveLimits::MAX_MANIFEST_BYTES) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
             }
             try {
@@ -226,19 +221,18 @@ final readonly class ImportProfileExport
 
     private function validateArchiveSize(ZipArchive $archive): void
     {
-        if ($archive->numFiles > self::MAX_ENTRIES) {
+        if ($archive->numFiles > ProfileArchiveLimits::MAX_ENTRIES) {
             throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
         }
-        $remaining = self::MAX_EXPANDED_BYTES;
+        $limits = new ProfileArchiveLimits;
         for ($index = 0; $index < $archive->numFiles; $index++) {
             $entry = $archive->statIndex($index);
             if ($entry === false || $entry['size'] < 0) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
-            if ($entry['size'] > $remaining || ($entry['name'] === 'export.json' && $entry['size'] > self::MAX_MANIFEST_BYTES)) {
+            if (! $limits->add($entry['name'], $entry['size'])) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
             }
-            $remaining -= $entry['size'];
         }
     }
 

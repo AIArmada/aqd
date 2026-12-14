@@ -153,6 +153,7 @@ return [
     'restored_suffix' => '(dipulihkan)',
     'restore_title' => 'Pulihkan eksport ZIP',
     'export_zip' => 'Eksport ZIP',
+    'export_zip_too_large' => 'ZIP ini melebihi had arkib yang disokong (100 MB, manifes 16 MB, 10,000 entri). Gunakan eksport CSV atau JSON untuk rekod tanpa fail lampiran.',
     'export_queued' => 'Eksport ini sedang disediakan. Gunakan pautan muat turun apabila fail tersedia.',
     'restore_help' => 'Muat naik eksport ZIP versi 3 dengan pasangan tolak selesai yang lengkap untuk memulihkan profil, janji, sejarah dan fail lampiran ke dalam profil baharu.',
     'restore_file' => 'Fail eksport ZIP',
