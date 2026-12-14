@@ -140,7 +140,8 @@ Route::middleware('web')->prefix('/')->group(function (): void {
     });
 
     Route::middleware(['auth', 'verified'])->name('invitations.')->group(function (): void {
-        Route::get('invitations/{token}', AcceptInvitationController::class)->name('accept');
+        Route::get('invitations/{token}', [AcceptInvitationController::class, 'show'])->middleware('throttle:30,1')->name('show');
+        Route::post('invitations/{token}', [AcceptInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('accept');
     });
 
     Route::middleware(['auth'])->name('profile.')->group(function (): void {

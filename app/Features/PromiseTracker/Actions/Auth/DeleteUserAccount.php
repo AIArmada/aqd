@@ -8,8 +8,10 @@ use AIArmada\CommerceSupport\Features\UserPreferences\Actions\DeleteNotification
 use AIArmada\CommerceSupport\Features\UserPreferences\Models\NotificationPreference;
 use App\Features\PromiseTracker\Actions\Evidence\ScheduleEvidenceDisposal;
 use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
+use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -45,6 +47,9 @@ final readonly class DeleteUserAccount
             }
 
             FinancialProfile::query()->where('owner_user_id', $locked->getKey())->delete();
+
+            ProfileInvite::query()->where('email', StringNormalizer::lowercase($locked->email))
+                ->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
             $locked->notifications()->delete();
             Password::broker()->deleteToken($locked);

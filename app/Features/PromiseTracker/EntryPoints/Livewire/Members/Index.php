@@ -38,7 +38,7 @@ final class Index extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $invite = $inviteMember->handle($user, $this->profile, InviteMemberData::fromInput(['email' => $this->email, 'role' => $this->role]));
-        $this->latestInvitationLink = route('invitations.accept', ['token' => $invite->getAttribute('token')]);
+        $this->latestInvitationLink = route('invitations.show', ['token' => $invite->getAttribute('token')]);
         $this->reset(['email']);
     }
 

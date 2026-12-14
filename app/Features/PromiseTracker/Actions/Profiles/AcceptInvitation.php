@@ -21,10 +21,11 @@ final readonly class AcceptInvitation
     public function handle(User $user, string $token): ProfileMember
     {
         return DB::transaction(function () use ($user, $token): ProfileMember {
+            $user = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $tokenHash = hash('sha256', $token);
             $profileId = ProfileInvite::query()->where('token_hash', $tokenHash)->value('profile_id');
             if (! is_string($profileId)) {
-                throw ValidationException::withMessages(['invitation' => 'This invitation is no longer available.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             $profile = FinancialProfile::query()->whereKey($profileId)->lockForUpdate()->firstOrFail();
@@ -34,16 +35,16 @@ final readonly class AcceptInvitation
                 ->lockForUpdate()
                 ->first();
 
-            if ($invite === null || ! $invite->isUsable()) {
+            if ($invite === null || ! $invite->isUsable() || $profile->is_archived || ! $user->hasVerifiedEmail()) {
                 throw ValidationException::withMessages(['invitation' => 'This invitation is no longer available.']);
             }
 
             if ($profile->owner_user_id === $user->getKey() || $invite->role === MemberRole::Owner) {
-                throw ValidationException::withMessages(['invitation' => 'The profile owner cannot accept a membership invitation.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             if (StringNormalizer::lowercase($user->email) !== StringNormalizer::lowercase($invite->email)) {
-                throw ValidationException::withMessages(['invitation' => 'Sign in with the invited email address.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             $member = ProfileMember::query()
@@ -52,7 +53,7 @@ final readonly class AcceptInvitation
                 ->lockForUpdate()
                 ->first();
             if ($member !== null && $member->accepted_at !== null && $member->revoked_at === null) {
-                throw ValidationException::withMessages(['invitation' => 'You are already an active member of this profile.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_already_member')]);
             }
 
             if ($member === null) {
@@ -67,6 +68,6 @@ final readonly class AcceptInvitation
             ]);
 
             return $member->refresh();
-        });
+        }, attempts: 3);
     }
 }
