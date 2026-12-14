@@ -21,6 +21,7 @@ use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Geography\Country;
 use App\Features\PromiseTracker\Domain\Money\Currency;
+use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
@@ -157,8 +158,8 @@ final readonly class ImportProfileExport
                 $this->restoreObligationShares($obligation, $obligationData, $partyIds);
                 $this->restoreInstalments($obligation, $obligationData, $maps, $pendingAllocations);
                 $this->restoreMovements($obligation, $obligationData, $user, $maps, $pendingMovementLinks, $pendingAllocations);
-                $this->restoreReturns($obligation, $obligationData, $user, $maps);
                 $this->restoreSubject($obligation, $obligationData);
+                $this->restoreReturns($obligation, $obligationData, $user, $maps);
                 if (is_array($obligationData['charge_terms'] ?? null)) {
                     $pendingChargeTerms[] = [$obligation, $obligationData['charge_terms']];
                 }
@@ -373,11 +374,12 @@ final readonly class ImportProfileExport
             $obligation->moneySubject()->create(['currency' => $currency]);
         } elseif ($obligation->subject_type === SubjectType::Quantity) {
             $quantity = $this->arrayValue($obligationData, 'quantity');
+            $fractionable = $this->optionalBool($quantity, 'is_fractionable', false);
             $obligation->quantitySubject()->create([
                 'name' => $this->requiredString($quantity, 'name'),
-                'total' => $this->requiredNumericString($quantity, 'total'),
+                'total' => $this->restoreQuantity($quantity, 'total', $fractionable),
                 'unit' => $this->requiredString($quantity, 'unit'),
-                'is_fractionable' => $this->optionalBool($quantity, 'is_fractionable', false),
+                'is_fractionable' => $fractionable,
             ]);
         } else {
             $commitment = $this->arrayValue($obligationData, 'commitment');
@@ -515,14 +517,32 @@ final readonly class ImportProfileExport
      */
     private function restoreReturns(Obligation $obligation, array $obligationData, User $user, array &$maps): void
     {
-        foreach ($this->listOfArrays($obligationData['confirmed_returns'] ?? null) as $returnData) {
+        $returns = $this->listOfArrays($obligationData['confirmed_returns'] ?? null);
+        if ($returns === []) {
+            return;
+        }
+        $subject = $obligation->quantitySubject;
+        if ($obligation->subject_type !== SubjectType::Quantity || $subject === null) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+        /** @var numeric-string $confirmed */
+        $confirmed = '0';
+        $total = QuantityValidator::positive($subject->total, 'file', $subject->is_fractionable);
+        foreach ($returns as $returnData) {
             $oldId = $this->requiredUuid($returnData, 'id');
             $status = MovementStatus::tryFrom($this->requiredString($returnData, 'status'));
             if (isset($maps['returns'][$oldId]) || ! in_array($status, [MovementStatus::Confirmed, MovementStatus::Voided], true)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
+            $quantity = $this->restoreQuantity($returnData, 'quantity', $subject->is_fractionable);
+            if ($status === MovementStatus::Confirmed) {
+                $confirmed = bcadd($confirmed, $quantity, 4);
+                if (bccomp($confirmed, $total, 4) > 0) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+            }
             $return = $obligation->quantityReturns()->create([
-                'quantity' => $this->requiredNumericString($returnData, 'quantity'),
+                'quantity' => $quantity,
                 'occurred_on' => $this->requiredString($returnData, 'occurred_on'),
                 'note' => $this->optionalString($returnData, 'note'),
                 'status' => $status,
@@ -836,18 +856,17 @@ final readonly class ImportProfileExport
         return $value;
     }
 
-    /** @param array<string, mixed> $values */
-    private function requiredNumericString(array $values, string $key): string
+    /**
+     * @param  array<string, mixed>  $values
+     * @return numeric-string
+     */
+    private function restoreQuantity(array $values, string $key, bool $fractionable): string
     {
-        $value = $values[$key] ?? null;
-        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+        try {
+            return QuantityValidator::positive($this->requiredString($values, $key), 'file', $fractionable);
+        } catch (ValidationException) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
-        if (! is_numeric((string) $value)) {
-            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
-        }
-
-        return (string) $value;
     }
 
     /** @param array<string, mixed> $values */

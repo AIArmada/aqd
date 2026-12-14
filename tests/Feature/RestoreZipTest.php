@@ -8,12 +8,14 @@ use App\Features\PromiseTracker\Actions\Data\GenerateInstalmentScheduleData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
 use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
+use App\Features\PromiseTracker\Actions\Data\RecordQuantityReturnData;
 use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
 use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
 use App\Features\PromiseTracker\Actions\Money\GenerateInstalmentSchedule;
 use App\Features\PromiseTracker\Actions\Money\OffsetObligations;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
+use App\Features\PromiseTracker\Actions\Quantities\ReturnQuantity;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
 use App\Features\PromiseTracker\Domain\Attachments\EvidenceUploadIntent;
@@ -23,8 +25,10 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
+use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\ProfileExportController;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -474,6 +478,40 @@ class RestoreZipTest extends TestCase
             } catch (ValidationException $exception) {
                 self::assertSame(__('promises.'.$message), $exception->errors()['file'][0]);
                 self::assertSame(1, $user->financialProfiles()->count());
+            }
+        }
+    }
+
+    public function test_zip_restore_preserves_exact_quantities_and_rejects_impossible_returns(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Quantity counterparty',
+            'direction' => Direction::Payable->value,
+            'subjectType' => SubjectType::Quantity->value,
+            'quantityName' => 'Books',
+            'quantityTotal' => '3',
+            'quantityUnit' => 'items',
+        ], 'MYR'))->obligations()->firstOrFail();
+        app(ReturnQuantity::class)->handle($user, $obligation, RecordQuantityReturnData::fromInput([
+            'quantity' => '1',
+            'returnedOn' => today($profile->timezone)->toDateString(),
+        ]));
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $restored = $this->restorePayload($user, $payload);
+        self::assertSame('2.0000', app(OutstandingQuantity::class)->forObligation($restored->records()->firstOrFail()->obligations()->firstOrFail())['remaining']);
+        $profileCount = $user->financialProfiles()->count();
+
+        foreach (['0', '-1', '1e2', '1.00001', '1.5', '4', '100000000000000'] as $quantity) {
+            $corrupt = $payload;
+            $corrupt['records'][0]['obligations'][0]['confirmed_returns'][0]['quantity'] = $quantity;
+            try {
+                $this->restorePayload($user, $corrupt);
+                self::fail('An invalid quantity return must not be restored.');
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
     }
