@@ -40,5 +40,7 @@
         "table:support_cases",
         "table:users"
     ],
-    "exports": []
+    "exports": [
+        "App\\Features\\PromiseTracker\\FeatureServiceProvider"
+    ]
 }
