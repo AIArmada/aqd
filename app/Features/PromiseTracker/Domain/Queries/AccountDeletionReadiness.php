@@ -82,7 +82,7 @@ final class AccountDeletionReadiness
         $externalRelationships = PartyRelationship::query()->where('created_by', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
         $ownedOtherHistory = ImportBatch::query()->whereIn('profile_id', $ownedProfiles)->where('created_by', '!=', $userId)->exists()
             || MoneyMovement::query()->where('recorded_by', '!=', $userId)
-            ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
+                ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
             || QuantityReturn::query()->where('recorded_by', '!=', $userId)
                 ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
             || ObligationChargeTerm::query()->where('fixed_total_agreed_upfront_by', '!=', $userId)
