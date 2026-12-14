@@ -33,15 +33,17 @@ final readonly class DeleteUserAccount
                 throw ValidationException::withMessages(['account' => array_map(static fn (string $key): string => (string) __($key), $blockers)]);
             }
 
-            if ($disposeOwnedEvidence) {
-                $ownedProfiles = FinancialProfile::query()->where('owner_user_id', $locked->getKey())->select('id');
+            $ownedProfiles = FinancialProfile::query()->where('owner_user_id', $locked->getKey())->select('id');
 
+            if ($disposeOwnedEvidence) {
                 foreach (Attachment::query()->whereIn('profile_id', $ownedProfiles)->where('recorded_by', $locked->getKey())->whereNotNull('disk_path')->lazyById(100) as $attachment) {
                     if ($attachment->disk_path !== null) {
                         $this->scheduleEvidenceDisposal->handle($attachment->disk_path);
                     }
                 }
             }
+
+            Attachment::withTrashed()->whereIn('profile_id', $ownedProfiles)->where('recorded_by', $locked->getKey())->forceDelete();
 
             foreach (NotificationPreference::query()->whereMorphedTo('user', $locked)->get() as $preference) {
                 if (! $this->deletePreference->execute($locked, $preference->id)) {
