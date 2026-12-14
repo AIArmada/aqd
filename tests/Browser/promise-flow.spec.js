@@ -114,6 +114,19 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             await publicSkip.press('Enter');
             await expect(page.locator('#main-content')).toBeFocused();
 
+            const footer = page.locator('.landing-footer');
+            const retentionLink = footer.locator('a[href$="/legal/retention"]');
+            const deletionLink = footer.locator('a[href$="/legal/deletion"]');
+            await expect(retentionLink).toBeVisible();
+            await expect(deletionLink).toBeVisible();
+            await deletionLink.focus();
+            await expect(deletionLink).toBeFocused();
+            expect(await deletionLink.evaluate(link => link.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+            await deletionLink.press('Enter');
+            await expect(page).toHaveURL(/\/legal\/deletion$/);
+            await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+            await expectNoOverflow(page);
+
             await page.goto('/login');
             await expect(page.locator('html')).toHaveAttribute('lang', variant.locale);
             await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'iPromise');

@@ -427,109 +427,6 @@
             .landing-nav-actions .landing-button-secondary { padding: 9px 12px; white-space: nowrap; }
             .landing-hero-avatars i { width: 21px; height: 21px; }
         }
-        @media (min-width: 681px) and (max-width: 760px) {
-            .landing-container { width: calc(100% - 96px); }
-            .landing-eyebrow { font-size: 8px; letter-spacing: .16em; }
-            .landing-nav-inner { min-height: 42px; gap: 12px; }
-            .landing-brand { gap: 6px; font-size: 12px; }
-            .landing-brand-mark, .landing-brand-mark svg { width: 22px; height: 22px; }
-            .landing-nav-links { gap: 15px; font-size: 10px; }
-            .landing-nav-actions { gap: 6px; }
-            .landing-nav-actions .landing-button { min-height: 32px; padding: 6px 11px; font-size: 10px; }
-            .landing-hero { padding: 36px 0 22px; }
-            .landing-hero-grid { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); gap: 32px; }
-            .landing-preview-wrap { width: 100%; }
-            .landing-hero h1 { max-width: 310px; margin: 12px 0; font-size: clamp(34px, 5vw, 38px); line-height: 1.02; }
-            .landing-lede { font-size: 12px; line-height: 1.45; }
-            .landing-hero-actions { gap: 8px; margin-top: 16px; }
-            .landing-hero-actions .landing-button { min-height: 34px; padding: 7px 12px; font-size: 10px; }
-            .landing-hero-note { align-items: center; gap: 8px; margin-top: 17px; font-size: 9px; line-height: 1.3; }
-            .landing-hero-avatars { display: inline-flex; flex: 0 0 auto; padding-left: 5px; }
-            .landing-hero-avatars i { display: grid; place-items: center; width: 23px; height: 23px; margin-left: -5px; border: 2px solid var(--paper); border-radius: 50%; background: #d9ab8d; color: #243c34; font-size: 8px; font-style: normal; font-weight: 700; }
-            .landing-hero-avatars i:nth-child(2) { background: #9fb4a3; }
-            .landing-hero-avatars i:nth-child(3) { background: #e4c68d; }
-            .landing-preview { padding: 10px; border-radius: 15px; }
-            .landing-window-bar { gap: 6px; margin-bottom: 8px; font-size: 8px; }
-            .landing-preview-brand { gap: 4px; font-size: 8px; }
-            .landing-preview-brand svg { width: 13px; height: 13px; }
-            .landing-preview-brand img { width: 13px; height: 13px; }
-            .landing-preview-people i { width: 15px; height: 15px; font-size: 7px; }
-            .landing-preview-share, .landing-preview-more { padding: 3px 6px; font-size: 8px; }
-            .landing-record-heading { gap: 8px; margin-bottom: 9px; }
-            .landing-record-icon { width: 27px; height: 27px; }
-            .landing-record-heading strong { font-size: 12px; }
-            .landing-record-heading small { font-size: 8px; }
-            .landing-preview-cards { gap: 7px; }
-            .landing-preview-card { padding: 9px; }
-            .landing-preview-card span { font-size: 8px; }
-            .landing-preview-card strong { font-size: 13px; }
-            .landing-preview-tabs { gap: 8px; margin: 8px 0 5px; font-size: 8px; }
-            .landing-preview-add { padding: 4px 7px; }
-            .landing-preview-row { grid-template-columns: 23px minmax(58px, 1fr) auto minmax(37px, .42fr); gap: 5px; padding: 2px 0; }
-            .landing-transaction-icon { width: 22px; height: 22px; font-size: 10px; }
-            .landing-transaction-name b, .landing-transaction-amount { font-size: 8px; }
-            .landing-transaction-name small, .landing-transaction-status { font-size: 7px; }
-            .landing-example { font-size: 7px; }
-            .landing-trust-strip { width: calc(100% - 96px); }
-            .landing-trust-strip .landing-container { width: 100%; }
-            .landing-trust-item { gap: 8px; padding: 14px 10px; }
-            .landing-trust-icon { width: 31px; height: 31px; }
-            .landing-trust-item strong { font-size: 10px; }
-            .landing-trust-item > span:last-child > span { font-size: 8px; }
-            .landing-section { padding: 29px 0; }
-            .landing-problem-grid, .landing-principles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; align-items: center; }
-            .landing-section-heading h2 { margin: 8px 0; font-size: 31px; line-height: 1.02; }
-            .landing-section-heading p { font-size: 11px; line-height: 1.45; }
-            .landing-fragment-list { gap: 7px; margin-top: 15px; }
-            .landing-fragment { min-height: 49px; gap: 6px; padding: 7px; }
-            .landing-fragment-icon { flex-basis: 26px; width: 26px; height: 26px; }
-            .landing-fragment-icon svg { width: 13px; height: 13px; }
-            .landing-fragment small { font-size: 8px; }
-            .landing-fragment .landing-fragment-copy > span { font-size: 8px; }
-            .landing-quote { min-height: 296px; padding: 18px; background-position: 62% center; }
-            .landing-chat-bubble { max-width: 81%; gap: 6px; padding: 8px; font-size: 8px; }
-            .landing-chat-avatar { flex-basis: 22px; width: 22px; height: 22px; }
-            .landing-chat-note { font-size: 13px; }
-            .landing-feature-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
-            #features { padding: 22px 0; }
-            #features { background: #f2f7f0; }
-            .landing-feature-intro { margin-bottom: 8px; }
-            .landing-feature-intro .landing-section-heading h2 { font-size: 29px; }
-            .landing-feature-card { min-height: 162px; padding: 13px; }
-            .landing-feature-number { justify-content: flex-start; }
-            .landing-feature-number > span:first-child { display: none; }
-            .landing-feature-icon { width: 31px; height: 31px; }
-            .landing-feature-card h3 { margin: 14px 0 7px; font-size: 16px; line-height: 1.08; }
-            .landing-feature-card p { font-size: 9px; line-height: 1.4; }
-            #how { padding: 20px 0; }
-            #how .landing-section-heading h2 { margin: 5px 0; font-size: 28px; }
-            .landing-steps { max-width: calc(100% - 170px); gap: 8px; margin-top: 16px; }
-            .landing-step { padding: 4px 13px 4px 0; }
-            .landing-step h3 { margin: 10px 0 5px; font-size: 11px; line-height: 1.2; }
-            .landing-step p { font-size: 8px; line-height: 1.4; }
-            .landing-how-people { width: 165px; }
-            #trust { padding: 28px 0; }
-            .landing-principles { grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); gap: 30px; }
-            .landing-principle { grid-template-columns: 27px 1fr; gap: 8px; padding: 8px 0; }
-            .landing-principle-num { width: 25px; height: 25px; font-size: 8px; }
-            .landing-principle h3 { margin-bottom: 4px; font-size: 10px; }
-            .landing-principle p { font-size: 8px; line-height: 1.3; }
-            #faq { padding: 31px 0; }
-            #faq .landing-section-heading h2 { font-size: 28px; }
-            #faq .landing-faq-grid { gap: 8px; margin-top: 12px; }
-            .landing-faq { min-height: 54px; padding: 6px 10px; }
-            .landing-faq h3 { margin-bottom: 3px; font-size: 9px; }
-            .landing-faq p { font-size: 8px; }
-            .landing-cta { padding: 24px 0; }
-            .landing-cta h2 { max-width: 285px; margin-top: 8px; font-size: 30px; line-height: .98; }
-            .landing-cta-inner > div > p { margin-top: 6px; font-size: 12px; line-height: 1.4; }
-            .landing-cta .landing-button { min-height: 34px; padding: 7px 12px; font-size: 9px; }
-            .landing-cta .landing-button-primary { min-width: 120px; }
-            .landing-footer-inner { gap: 12px; padding: 12px 0; font-size: 8px; }
-            .landing-footer .landing-brand { font-size: 11px; }
-            .landing-footer .landing-brand-mark, .landing-footer .landing-brand-mark svg { width: 21px; height: 21px; }
-            .landing-footer-links { gap: 10px; }
-        }
         .landing-nav { position: sticky; top: 0; z-index: 50; }
         .landing-hero-points { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 22px 0 0; padding: 0; list-style: none; color: var(--forest); font-size: 12.5px; font-weight: 700; }
         .landing-hero-points li { display: inline-flex; align-items: center; gap: 7px; }
@@ -555,6 +452,19 @@
             .landing-kin { padding: 56px 0; }
             .landing-kin-inner { align-items: flex-start; flex-direction: column; gap: 24px; }
             .landing-hero-points { font-size: 11.5px; }
+        }
+            .landing-footer-inner { font-size: 14px; flex-wrap: wrap; }
+        .landing-footer-links { gap: 4px 16px; }
+        .landing-footer-links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+        .landing-footer-links a:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+        @media (max-width: 900px) {
+            .landing-section-heading p, .landing-feature-card p, .landing-step p, .landing-principle p, .landing-faq p, .landing-trust-item > span:last-child > span { font-size: max(14px, 1rem); line-height: 1.5; }
+            .landing-feature-card h3, .landing-step h3, .landing-principle h3, .landing-faq h3 { font-size: max(16px, 1rem); line-height: 1.3; }
+        }
+        @media (max-width: 680px) {
+            .landing-footer { padding-bottom: 108px; }
+            .landing-hero-points { font-size: 14px; }
+            .landing-sticky-cta { flex-wrap: wrap; }
         }
     </style>
 </head>
@@ -706,7 +616,7 @@
     <footer class="landing-footer">
         <div class="landing-container landing-footer-inner">
             <a class="landing-brand" href="{{ route('home') }}" aria-label="{{ __('welcome.brand_home', ['app' => config('app.name')]) }}"><img class="landing-brand-mark" src="{{ asset('images/promise-logo.png') }}" alt="" aria-hidden="true"><span>{{ config('app.name') }}</span></a>
-            <div class="landing-footer-links"><a href="#features">{{ __('welcome.nav_features') }}</a><a href="#how">{{ __('welcome.footer_how') }}</a><a href="#faq">{{ __('welcome.nav_faq') }}</a><a href="{{ route('legal.privacy') }}">{{ __('welcome.footer_privacy') }}</a><a href="{{ route('legal.terms') }}">{{ __('welcome.footer_terms') }}</a></div>
+            <div class="landing-footer-links"><a href="#features">{{ __('welcome.nav_features') }}</a><a href="#how">{{ __('welcome.footer_how') }}</a><a href="#faq">{{ __('welcome.nav_faq') }}</a><a href="{{ route('legal.privacy') }}">{{ __('welcome.footer_privacy') }}</a><a href="{{ route('legal.terms') }}">{{ __('welcome.footer_terms') }}</a><a href="{{ route('legal.retention') }}">{{ __('welcome.footer_retention') }}</a><a href="{{ route('legal.deletion') }}">{{ __('welcome.footer_deletion') }}</a></div>
             <div class="landing-language-switch" role="group" aria-label="{{ __('welcome.language_switch') }}">
                 <a href="{{ route('locale.switch', ['locale' => 'en']) }}" lang="en" hreflang="en" class="{{ app()->getLocale() === 'en' ? 'is-active' : '' }}" @if (app()->getLocale() === 'en') aria-current="page" @endif>{{ __('welcome.language_english') }}</a>
                 <a href="{{ route('locale.switch', ['locale' => 'ms']) }}" lang="ms" hreflang="ms" class="{{ app()->getLocale() === 'ms' ? 'is-active' : '' }}" @if (app()->getLocale() === 'ms') aria-current="page" @endif>{{ __('welcome.language_malay') }}</a>
