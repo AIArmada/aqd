@@ -6,10 +6,10 @@ namespace App\Features\PromiseTracker\Actions\Money;
 
 use App\Features\PromiseTracker\Domain\Charges\ChargeAnniversary;
 use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
+use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
@@ -37,6 +37,7 @@ final readonly class GenerateCharges
     public function __construct(
         private ChargeCalculator $calculator,
         private ChargeGuard $chargeGuard,
+        private ChargeEligibility $eligibility,
         private BalanceBreakdown $balanceBreakdown,
         private ChargeTermsHash $chargeTermsHash,
         private MovementConfirmation $movementConfirmation,
@@ -54,7 +55,7 @@ final readonly class GenerateCharges
         $skipped = 0;
         $obligations = Obligation::query()
             ->where('subject_type', SubjectType::Money->value)
-            ->whereHas('record', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey()))
+            ->whereHas('record', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey())->where('is_archived', false))
             ->whereHas('chargeTerms')
             ->with(['record.profile', 'moneySubject', 'chargeTerms'])
             ->orderBy('id')
@@ -90,8 +91,12 @@ final readonly class GenerateCharges
                 Gate::forUser($actor)->authorize('recordMovement', $lockedObligation);
             }
 
-            if ($lockedObligation->subject_type !== SubjectType::Money
-                || in_array($lockedObligation->status, [ObligationStatus::Paused, ObligationStatus::Disputed, ObligationStatus::Settled], true)) {
+            if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {
+                return 0;
+            }
+
+            $currency = (string) $lockedObligation->moneySubject->currency;
+            if (! $this->eligibility->allows($lockedObligation, $this->outstandingBalance->forObligation($lockedObligation)[$currency] ?? 0)) {
                 return 0;
             }
 
@@ -112,11 +117,6 @@ final readonly class GenerateCharges
                 $terms->penalty_kind,
                 $terms->fixed_total_agreed_upfront_at !== null,
             );
-
-            $currency = (string) $lockedObligation->requireMoneySubject()->currency;
-            if (($this->outstandingBalance->forObligation($lockedObligation)[$currency] ?? 0) <= 0) {
-                return 0;
-            }
 
             $termsHash = $this->chargeTermsHash->forObligation($lockedObligation);
             $autoApplyAllowed = $this->chargeTermsHash->isAttested($terms, $termsHash);
@@ -314,8 +314,11 @@ final readonly class GenerateCharges
             return 0;
         }
 
-        $penaltyStart = CarbonImmutable::parse($obligation->due_on->toDateString())
-            ->addDays((int) $terms->grace_days + 1);
+        $start = $this->eligibility->penaltyStart($obligation, $terms);
+        if ($start === null) {
+            return 0;
+        }
+        $penaltyStart = CarbonImmutable::parse($start);
         $endOfToday = CarbonImmutable::parse($today->toDateString());
         if ($penaltyStart->greaterThan($endOfToday)) {
             return 0;
@@ -326,6 +329,7 @@ final readonly class GenerateCharges
             'penalty_kind' => $terms->penalty_kind,
             'penalty_value' => (int) $terms->penalty_value,
             'terms_hash' => $termsHash,
+            'due_on' => $obligation->due_on->toDateString(),
             'window_start' => $penaltyStart->toDateString(),
             'window_end' => $endOfToday->toDateString(),
         ];

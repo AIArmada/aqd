@@ -7,10 +7,10 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
 use App\Features\PromiseTracker\Domain\Charges\ChargeAnniversary;
 use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
+use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -25,6 +25,7 @@ final readonly class ChargeSchedulePreview
         private ChargeCalculator $calculator,
         private BalanceBreakdown $balanceBreakdown,
         private ChargeGuard $chargeGuard,
+        private ChargeEligibility $eligibility,
         private OutstandingBalance $outstandingBalance,
     ) {}
 
@@ -93,8 +94,7 @@ final readonly class ChargeSchedulePreview
         string $currency,
         ?CarbonInterface $fromDate = null,
     ): array {
-        if ($obligation->status !== ObligationStatus::Open
-            || ($this->outstandingBalance->forObligation($obligation)[$currency] ?? 0) <= 0) {
+        if (! $this->eligibility->allows($obligation, $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0)) {
             return [];
         }
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Records;
 
 use App\Features\PromiseTracker\Actions\Data\UpdatePromiseDetailsData;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
@@ -45,6 +47,9 @@ final readonly class UpdatePromiseDetails
                 ->where('record_id', $lockedRecord->getKey())
                 ->update(['title' => $data->title]);
             $obligation->forceFill(['due_on' => $data->dueOn])->save();
+            if ($before['due_on'] !== $obligation->due_on?->toDateString()) {
+                $this->invalidatePenaltyProposals($user, $lockedRecord, $obligation);
+            }
 
             $this->activityLogger->record(
                 $lockedRecord->profile,
@@ -60,5 +65,18 @@ final readonly class UpdatePromiseDetails
 
             return $lockedRecord->refresh();
         });
+    }
+
+    private function invalidatePenaltyProposals(User $user, Record $record, Obligation $obligation): void
+    {
+        $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
+            ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
+        foreach ($proposals as $proposal) {
+            $periodKey = $proposal->period_key;
+            $proposal->forceFill(['status' => MovementStatus::Voided, 'void_reason' => 'Due date changed', 'period_key' => null])->save();
+            $this->activityLogger->record($record->profile, $user, $proposal, 'charge_proposal_invalidated',
+                before: ['status' => MovementStatus::Proposed->value, 'period_key' => $periodKey],
+                after: ['status' => MovementStatus::Voided->value, 'period_key' => null, 'reason' => 'Due date changed']);
+        }
     }
 }
