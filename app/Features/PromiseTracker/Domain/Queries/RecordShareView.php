@@ -56,7 +56,7 @@ final readonly class RecordShareView
                         'amount_minor' => (int) $instalment->amount_minor,
                         'paid_minor' => (int) $instalment->paid_minor,
                         'currency' => $instalment->currency,
-                        'status' => $instalment->status()->value,
+                        'status' => $instalment->status($record->profile->timezone)->value,
                     ];
                 }
             }

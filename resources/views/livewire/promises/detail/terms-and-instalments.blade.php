@@ -18,7 +18,7 @@
             </div>
             <div class="space-y-2">
                 @foreach ($instalments as $instalment)
-                    @php($instalmentStatus = $instalment->status())
+                    @php($instalmentStatus = $instalment->status($profile->timezone))
                     @php($isNextInstalment = $instalment->paid_minor < $instalment->amount_minor && $instalments->first(fn ($item) => $item->paid_minor < $item->amount_minor)?->id === $instalment->id)
                     <div wire:key="instalment-{{ $instalment->id }}" class="rounded-xl border px-3 py-3 {{ $isNextInstalment ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-zinc-200 dark:border-zinc-700' }}">
                         <div class="flex flex-wrap items-center justify-between gap-2">
