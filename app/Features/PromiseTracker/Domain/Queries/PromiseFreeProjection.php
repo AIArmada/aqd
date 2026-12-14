@@ -207,6 +207,7 @@ final readonly class PromiseFreeProjection
         }
 
         $raw = bcdiv(bcmul((string) $amount, $annualRate, 12), '12', 12);
+
         return Money::checkedMinor(bcadd($raw, '0.5', 0));
     }
 
