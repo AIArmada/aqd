@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\User;
@@ -12,6 +14,7 @@ use Illuminate\Support\Str;
  */
 class UserFactory extends Factory
 {
+    #[\Override]
     protected $model = User::class;
 
     /**

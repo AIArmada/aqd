@@ -241,9 +241,9 @@ test('saved exchange rates produce labeled stale conversions without mutating na
 
     $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
 
-    expect($converted['to_pay']['USD']['amount_minor'])->toBe(20000)
-        ->and($converted['to_pay']['USD']['stale'])->toBeTrue()
-        ->and($converted['to_pay']['USD']['rate'])->toBe('2.00000000')
+    expect($converted['to_pay']['amount_minor'])->toBe(20000)
+        ->and($converted['to_pay']['sources']['MYR']['stale'])->toBeTrue()
+        ->and($converted['to_pay']['sources']['MYR']['rate'])->toBe('2.00000000')
         ->and($record->obligations->firstOrFail()->moneyMovements()->count())->toBe(1);
 });
 
@@ -333,7 +333,8 @@ test('API tokens use the same promise actions and preserve profile isolation', f
             'subjectType' => SubjectType::Money->value,
             'amount' => '12.00',
         ]);
-    $response->assertCreated();
+    $response->assertCreated()->assertJsonPath('data.visibility', 'private');
+    $this->withHeader('Authorization', 'Bearer '.$plainToken)->getJson('/api/v1/promises')->assertOk()->assertJsonPath('data.0.visibility', 'private');
 
     $this->withHeader('Authorization', 'Bearer '.$plainToken)
         ->postJson('/api/v1/promises/'.$otherRecord->obligations()->create([
@@ -362,4 +363,40 @@ test('planning, imports, and currency comparison screens are profile-scoped', fu
         ->get(route('exchange-rates.index', $profile))
         ->assertOk()
         ->assertSee('Currency comparison');
+});
+
+test('currency estimates respect native precision and disclose every source and missing rate', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    foreach (['MYR' => '100.00', 'JPY' => '1500', 'USD' => '10.00'] as $currency => $amount) {
+        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'FX '.$currency,
+            'direction' => Direction::Payable->value,
+            'currency' => $currency,
+            'amount' => $amount,
+        ], $currency));
+    }
+
+    $save = fn (string $from, string $to, string $rate, string $date) => app(SetExchangeRate::class)->handle($user, $profile, SetExchangeRateData::fromInput([
+        'from' => $from, 'to' => $to, 'rate' => $rate, 'ratedOn' => $date, 'source' => 'manual',
+    ]));
+    $save('JPY', 'USD', '0.0065', today($profile->timezone)->toDateString());
+    $save('JPY', 'USD', '99', today($profile->timezone)->addDay()->toDateString());
+    $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
+    expect($converted['to_pay']['amount_minor'])->toBeNull()
+        ->and($converted['to_pay']['sources']['JPY']['amount_minor'])->toBe(975)
+        ->and($converted['to_pay']['sources']['MYR']['amount_minor'])->toBeNull()
+        ->and($converted['to_pay']['sources']['USD']['amount_minor'])->toBe(1000);
+
+    $save('MYR', 'USD', '0.25', today($profile->timezone)->subDays(31)->toDateString());
+    $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
+    expect($converted['to_pay']['amount_minor'])->toBe(4475)
+        ->and($converted['to_pay']['sources']['MYR']['stale'])->toBeTrue()
+        ->and($converted['to_pay']['sources']['JPY']['stale'])->toBeFalse();
+
+    $save('MYR', 'JPY', '35.5', today($profile->timezone)->toDateString());
+    $save('USD', 'JPY', '150', today($profile->timezone)->toDateString());
+    $converted = app(ConvertedView::class)->forProfile($profile, 'JPY', $user);
+    expect($converted['to_pay']['amount_minor'])->toBe(6550)
+        ->and($converted['to_pay']['sources']['MYR']['amount_minor'])->toBe(3550);
 });

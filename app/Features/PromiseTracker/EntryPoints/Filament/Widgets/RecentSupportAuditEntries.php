@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Filament\Widgets;
 
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class RecentSupportAuditEntries extends TableWidget
 {
+    #[\Override]
     protected int|string|array $columnSpan = 'full';
 
     public static function canView(): bool
@@ -21,13 +24,18 @@ class RecentSupportAuditEntries extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => SupportAuditEntry::query()->with('actor')->orderByDesc('created_at')->limit(6))
+            ->heading(__('staff.recent_audit_entries'))
+            ->query(function (): Builder {
+                abort_unless(static::canView(), 403);
+
+                return SupportAuditEntry::query()->with('actor')->orderByDesc('created_at')->limit(6);
+            })
             ->columns([
-                TextColumn::make('action'),
-                TextColumn::make('actor.name')->label('Staff member'),
-                TextColumn::make('metadata.resource')->label('Viewed data'),
-                TextColumn::make('metadata.status')->label('Status'),
-                TextColumn::make('created_at')->dateTime(),
+                TextColumn::make('action')->label(__('staff.action')),
+                TextColumn::make('actor.name')->label(__('staff.staff_member')),
+                TextColumn::make('metadata.resource')->label(__('staff.viewed_data')),
+                TextColumn::make('metadata.status')->label(__('staff.status')),
+                TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime(),
             ])
             ->paginated(false);
     }

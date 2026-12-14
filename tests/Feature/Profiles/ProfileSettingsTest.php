@@ -1,5 +1,7 @@
 <?php
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
+use AIArmada\Addressing\Features\Geography\Models\AddressCountry;
 use App\Features\PromiseTracker\Actions\Data\CreateApiTokenData;
 use App\Features\PromiseTracker\Actions\Data\UpdateFinancialProfileData;
 use App\Features\PromiseTracker\Actions\Profiles\CreateApiToken;
@@ -26,11 +28,13 @@ test('profile settings update the name, timezone, and interest-free preference',
     app(UpdateFinancialProfile::class)->handle($user, $profile, UpdateFinancialProfileData::fromInput([
         'name' => 'Household',
         'timezone' => 'UTC',
+        'countryCode' => 'SG',
         'interestFreeMode' => false,
     ]));
 
     expect($profile->fresh()->name)->toBe('Household')
         ->and($profile->fresh()->timezone)->toBe('UTC')
+        ->and($profile->fresh()->country_code)->toBe('SG')
         ->and($profile->fresh()->interest_free_mode)->toBeFalse()
         ->and($profile->fresh()->base_currency)->toBe($originalCurrency);
 });
@@ -81,7 +85,7 @@ test('the profile switcher lists accessible profiles and changes only the route 
     $response->assertOk()
         ->assertSee($firstProfile->name)
         ->assertSee($secondProfile->name)
-        ->assertSee(route('promises.index', ['profile' => $secondProfile]));
+        ->assertSee(route('today.index', ['profile' => $secondProfile]));
 });
 
 test('profile settings save through the owner-only livewire component', function () {
@@ -92,6 +96,7 @@ test('profile settings save through the owner-only livewire component', function
     Livewire::test(ProfileSettings::class, ['profile' => $profile])
         ->set('name', 'Renamed profile')
         ->set('timezone', 'Europe/London')
+        ->set('countryCode', 'GB')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -99,6 +104,7 @@ test('profile settings save through the owner-only livewire component', function
         'id' => $profile->getKey(),
         'name' => 'Renamed profile',
         'timezone' => 'Europe/London',
+        'country_code' => 'GB',
         'base_currency' => 'MYR',
     ]);
 });
@@ -140,4 +146,70 @@ test('tokens cannot be revoked through another profile', function () {
 
     expect(fn () => app(RevokeApiToken::class)->handle($user, $otherProfile, $token))
         ->toThrow(AuthorizationException::class);
+});
+
+test('new profile market defaults are deployment configuration and not inferred from language', function () {
+    config([
+        'ipromise.defaults.country' => 'JP',
+        'ipromise.defaults.currency' => 'JPY',
+        'ipromise.defaults.timezone' => 'Asia/Tokyo',
+    ]);
+
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+
+    expect($profile->country_code)->toBe('JP')
+        ->and($profile->base_currency)->toBe('JPY')
+        ->and($profile->timezone)->toBe('Asia/Tokyo');
+
+    Livewire::actingAs($user)->test(ProfileSettings::class, ['profile' => $profile])
+        ->set('countryCode', 'ZZ')
+        ->call('save')
+        ->assertHasErrors(['countryCode']);
+
+    expect($profile->fresh()->country_code)->toBe('JP');
+});
+
+test('regional settings are bilingual and state the limits of regional capabilities', function () {
+    $user = User::factory()->create(['locale' => 'ms']);
+    $profile = $user->financialProfiles()->firstOrFail();
+    app()->setLocale('ms');
+
+    Livewire::actingAs($user)->test(ProfileSettings::class, ['profile' => $profile])
+        ->assertSee(__('app.profile_settings_title'))
+        ->assertSee(__('app.profile_market_availability'))
+        ->set('countryCode', 'GB')
+        ->set('timezone', 'Europe/London')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee(__('app.profile_settings_saved'));
+
+    expect($profile->refresh()->country_code)->toBe('GB')
+        ->and($profile->timezone)->toBe('Europe/London')
+        ->and($profile->base_currency)->toBe('MYR')
+        ->and($user->refresh()->locale)->toBe('ms');
+});
+
+test('profile country preferences use the seeded addressing catalogue without coupling market settings', function () {
+    $countries = app(AreaReferenceReader::class);
+    $malaysia = AddressCountry::query()->where('iso2', 'MY')->sole();
+    expect($countries->countryCodes())->toHaveCount(249)
+        ->toContain('MY', 'SG', 'XK')
+        ->not->toContain('IL', 'ZZ')
+        ->and($malaysia->phone_code)->toBe('60')
+        ->and($malaysia->currencies()->where('code', 'MYR')->exists())->toBeTrue()
+        ->and($malaysia->timezones()->where('name', 'Asia/Kuala_Lumpur')->exists())->toBeTrue();
+
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $component = Livewire::actingAs($user)->test(ProfileSettings::class, ['profile' => $profile]);
+    $component->set('countryCode', 'XK')->call('save')->assertHasNoErrors();
+    expect($profile->refresh()->country_code)->toBe('XK')
+        ->and($profile->base_currency)->toBe('MYR')
+        ->and($profile->timezone)->toBe('Asia/Kuala_Lumpur');
+
+    $component->set('countryCode', 'IL')->call('save')->assertHasErrors(['countryCode']);
+    expect($profile->refresh()->country_code)->toBe('XK');
+    $component->set('countryCode', '')->call('save')->assertHasNoErrors();
+    expect($profile->refresh()->country_code)->toBeNull();
 });

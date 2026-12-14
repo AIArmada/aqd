@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -14,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class ObligationFactory extends Factory
 {
+    #[\Override]
     protected $model = Obligation::class;
 
     /**

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Commands;
 
 use App\Features\PromiseTracker\Actions\Support\ExpireSupportAccessGrants as ExpireSupportAccessGrantsAction;

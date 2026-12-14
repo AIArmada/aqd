@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -15,15 +17,21 @@ use Illuminate\Support\Carbon;
  * @property Carbon $expires_at
  * @property Carbon|null $accepted_at
  * @property Carbon|null $revoked_at
+ * @property-read FinancialProfile $profile
  */
-class ProfileInvite extends Model
+final class ProfileInvite extends Model
 {
+    #[\Override]
     protected $table = 'profile_invites';
 
     /** @use HasFactory<ProfileInviteFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['profile_id', 'email', 'role', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at'];
+
+    #[\Override]
+    protected $hidden = ['token_hash', 'token'];
 
     protected function casts(): array
     {

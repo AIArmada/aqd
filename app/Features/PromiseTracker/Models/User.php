@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use AIArmada\CommerceSupport\Features\UserPreferences\Concerns\HasNotificationPreferences;
@@ -43,16 +45,17 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password', 'locale'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, MustVerifyEmail, PasskeyUser
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'])]
+final class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, MustVerifyEmail, PasskeyUser
 {
+    #[\Override]
     protected $table = 'users';
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasNotificationPreferences, HasRoles, HasUuids, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /** @var list<string> */
-    public const STAFF_ROLES = ['support_agent', 'support_lead', 'support_auditor', 'security_admin'];
+    public const array STAFF_ROLES = ['support_agent', 'support_lead', 'support_auditor', 'security_admin'];
 
     public function canAccessPanel(Panel $panel): bool
     {
@@ -105,9 +108,6 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $this->hasMany(FinancialProfile::class, 'owner_user_id');
     }
 
-    /**
-     * Get the user's initials
-     */
     public function initials(): string
     {
         $initials = Str::initials($this->name, true);

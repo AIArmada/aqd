@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +19,7 @@ return new class extends Migration
             $table->string('label', 255);
             $table->string('value', 255);
             $table->boolean('is_primary')->default(false);
-            $table->foreignUuid('created_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('created_by');
             $table->timestamps();
             $table->index(['party_id', 'is_primary']);
         });

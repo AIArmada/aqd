@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Support;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
 use App\Features\PromiseTracker\Models\SupportAccessGrant;
 
-final class ExpireSupportAccessGrants
+final readonly class ExpireSupportAccessGrants
 {
     public function handle(): int
     {

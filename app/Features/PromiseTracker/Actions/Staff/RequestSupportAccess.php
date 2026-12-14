@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Staff;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
@@ -12,11 +14,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-class RequestSupportAccess
+final readonly class RequestSupportAccess
 {
+    public function __construct(private SupportAuditLogger $auditLogger) {}
+
     public function handle(User $requester, SupportCase $case): SupportAccessGrant
     {
         return DB::transaction(function () use ($requester, $case): SupportAccessGrant {
+            $requester = User::query()->whereKey($requester->getKey())->lockForUpdate()->firstOrFail();
             $lockedCase = SupportCase::query()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($requester)->authorize('request', [SupportAccessGrant::class, $lockedCase]);
 
@@ -37,9 +42,9 @@ class RequestSupportAccess
                 'status' => SupportAccessGrantStatus::Pending,
             ]);
 
-            app(SupportAuditLogger::class)->record($requester, 'support_access.requested', $lockedCase, $lockedCase->profile, $grant, ['status' => 'pending']);
+            $this->auditLogger->record($requester, 'support_access.requested', $lockedCase, $lockedCase->profile, $grant, ['status' => 'pending']);
 
             return $grant;
-        });
+        }, attempts: 3);
     }
 }

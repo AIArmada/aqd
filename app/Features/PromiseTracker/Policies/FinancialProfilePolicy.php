@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Policies;
 
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -29,7 +31,7 @@ class FinancialProfilePolicy
 
     public function view(User $user, FinancialProfile $profile): bool
     {
-        return $user->can('profile.viewSummary') || app(ProfileAccess::class)->can($user, $profile, [
+        return app(ProfileAccess::class)->can($user, $profile, [
             MemberRole::Owner,
             MemberRole::Editor,
             MemberRole::Viewer,

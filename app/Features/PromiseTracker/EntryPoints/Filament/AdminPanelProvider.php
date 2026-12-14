@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Filament;
 
 use App\Features\PromiseTracker\EntryPoints\Filament\Auth\StaffLogin;

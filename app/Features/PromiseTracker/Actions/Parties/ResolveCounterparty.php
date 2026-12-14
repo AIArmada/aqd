@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Parties;
 
 use App\Features\PromiseTracker\Actions\Data\ResolveCounterpartyData;
@@ -10,14 +12,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-final class ResolveCounterparty
+final readonly class ResolveCounterparty
 {
-    public function handle(FinancialProfile $profile, ResolveCounterpartyData $data): Party
+    public function handle(FinancialProfile $profile, ResolveCounterpartyData $data, ?string $privateOwnerId): Party
     {
         $normalisedName = Str::lower($data->name);
 
         if ($data->partyId !== null) {
-            $party = $profile->parties()
+            $party = $profile->parties()->inNamespace($privateOwnerId)
                 ->whereKey($data->partyId)
                 ->where('status', PartyStatus::Active->value)
                 ->first();
@@ -29,7 +31,7 @@ final class ResolveCounterparty
             return $party;
         }
 
-        $existing = $profile->parties()
+        $existing = $profile->parties()->inNamespace($privateOwnerId)
             ->where('status', PartyStatus::Active->value)
             ->whereRaw('LOWER(display_name) = ?', [$normalisedName])
             ->first();
@@ -40,6 +42,7 @@ final class ResolveCounterparty
 
         try {
             return $profile->parties()->create([
+                'private_owner_id' => $privateOwnerId,
                 'kind' => $data->kind,
                 'display_name' => $data->name,
                 'status' => PartyStatus::Active,
@@ -47,7 +50,7 @@ final class ResolveCounterparty
         } catch (QueryException $exception) {
             $isUniqueViolation = $exception->getCode() === '23505'
                 || ($exception->errorInfo[0] ?? null) === '23505';
-            if (! $isUniqueViolation || ! str_contains($exception->getMessage(), 'parties_profile_display_name_active_unique')) {
+            if (! $isUniqueViolation || ! (str_contains($exception->getMessage(), 'parties_profile_display_name_active_unique') || str_contains($exception->getMessage(), 'parties_private_display_name_active_unique'))) {
                 throw $exception;
             }
 

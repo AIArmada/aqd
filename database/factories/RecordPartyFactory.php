@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<RecordParty> */
 class RecordPartyFactory extends Factory
 {
+    #[\Override]
     protected $model = RecordParty::class;
 
     /** @return array<string, mixed> */

@@ -1,11 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
 
 final readonly class RecordQuantityReturnData
 {
@@ -20,7 +21,7 @@ final readonly class RecordQuantityReturnData
     {
         return [
             'quantity' => ['required', 'string', 'regex:/^\d+(?:\.\d{1,4})?$/'],
-            'returnedOn' => ['required', 'date'],
+            'returnedOn' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:4000'],
         ];
     }
@@ -33,12 +34,8 @@ final readonly class RecordQuantityReturnData
         /** @var array{quantity:string, returnedOn:string, note:string|null} $validated */
         $validated = Validator::make($input, self::rules())->validate();
 
-        if (QuantityValidator::isZero($validated['quantity'])) {
-            throw ValidationException::withMessages(['quantity' => 'Enter a positive quantity.']);
-        }
-
         return new self(
-            $validated['quantity'],
+            QuantityValidator::positive($validated['quantity'], 'quantity'),
             $validated['returnedOn'],
             StringNormalizer::optionalTrimmed($validated['note'] ?? null),
         );

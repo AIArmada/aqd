@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -14,13 +16,13 @@ return new class extends Migration
         Schema::create('support_access_grants', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('case_id')->constrained('support_cases')->restrictOnDelete();
-            $table->foreignUuid('requested_by')->constrained('users')->restrictOnDelete();
-            $table->foreignUuid('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('requested_by');
+            $table->uuid('approved_by')->nullable();
             $table->string('status', 20)->default('pending');
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamp('revoked_at')->nullable();
-            $table->foreignUuid('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('revoked_by')->nullable();
             $table->timestamps();
             $table->index(['case_id', 'status', 'expires_at']);
         });

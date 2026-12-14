@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Enums;
 
 use AIArmada\CommerceSupport\Features\UserPreferences\Api\NotificationChannel;
@@ -7,7 +9,7 @@ use AIArmada\CommerceSupport\Features\UserPreferences\Api\NotificationChannel;
 enum NotificationType: string
 {
     case ReminderDue = 'reminder_due';
-    case ShareAccepted = 'share_accepted';
+    case ShareAcknowledged = 'share_acknowledged';
     case ShareDisputed = 'share_disputed';
 
     /** @return list<NotificationChannel> */
@@ -15,7 +17,7 @@ enum NotificationType: string
     {
         return match ($this) {
             self::ReminderDue => [NotificationChannel::InApp, NotificationChannel::Email],
-            self::ShareAccepted, self::ShareDisputed => [NotificationChannel::InApp],
+            self::ShareAcknowledged, self::ShareDisputed => [NotificationChannel::InApp],
         };
     }
 }

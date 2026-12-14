@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
@@ -9,14 +11,19 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** @property PartyRelationshipKind $kind */
-class PartyRelationship extends Model
+/** @property PartyRelationshipKind $kind * @property-read FinancialProfile $profile
+ * @property-read Party $fromParty
+ * @property-read Party $toParty
+ */
+final class PartyRelationship extends Model
 {
+    #[\Override]
     protected $table = 'party_relationships';
 
     /** @use HasFactory<PartyRelationshipFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['profile_id', 'from_party_id', 'to_party_id', 'kind', 'created_by'];
 
     protected function casts(): array

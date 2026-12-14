@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
@@ -17,16 +19,20 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at
  * @property AttachmentCategory $category
  * @property int|null $size_bytes
+ * @property-read FinancialProfile $profile
  */
-class Attachment extends Model
+final class Attachment extends Model
 {
+    #[\Override]
     protected $table = 'attachments';
 
     /** @use HasFactory<AttachmentFactory> */
     use HasFactory, HasUuids, SoftDeletes;
 
+    #[\Override]
     public $timestamps = false;
 
+    #[\Override]
     protected $fillable = [
         'profile_id', 'attachable_type', 'attachable_id', 'disk_path', 'link_url',
         'original_name', 'mime', 'size_bytes', 'category', 'recorded_by', 'created_at',

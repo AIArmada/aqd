@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
@@ -27,7 +29,7 @@ final readonly class AttachEvidenceData
                 'max:10240',
                 'mimetypes:application/pdf,image/jpeg,image/png,image/webp,text/plain,text/csv,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ],
-            'linkUrl' => ['nullable', 'url', 'max:2048'],
+            'linkUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'category' => ['required', Rule::enum(AttachmentCategory::class)],
         ];
     }

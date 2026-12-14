@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Platform\Http\Middleware;
 
 use Closure;
@@ -8,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class UseStandardAlpineForAdmin
 {
-    private const PREVIOUS_CSP_SAFE_ATTRIBUTE = 'livewire.csp_safe.before_admin';
+    private const string PREVIOUS_CSP_SAFE_ATTRIBUTE = 'livewire.csp_safe.before_admin';
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
@@ -22,7 +24,6 @@ class UseStandardAlpineForAdmin
         return $next($request);
     }
 
-    /** Restore the setting after Livewire injects its scripts on RequestHandled. */
     public function terminate(Request $request, Response $response): void
     {
         config([

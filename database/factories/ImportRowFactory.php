@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
@@ -10,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<ImportRow> */
 class ImportRowFactory extends Factory
 {
+    #[\Override]
     protected $model = ImportRow::class;
 
     public function definition(): array

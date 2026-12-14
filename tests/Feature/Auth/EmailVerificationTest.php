@@ -10,7 +10,7 @@ use Laravel\Fortify\Features;
 pest()->use(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::emailVerification());
+    $this->requireFortifyFeature(Features::emailVerification());
 });
 
 test('email verification screen can be rendered', function () {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Actions\Data\GenerateInstalmentScheduleData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Data\SettleObligationData;
@@ -12,10 +13,14 @@ use App\Features\PromiseTracker\Actions\Money\RegenerateInstalments;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\SettleObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
+use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Queries\DueDateQuery;
+use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -122,7 +127,7 @@ test('confirmed partial and full settlements allocate oldest instalments and voi
 
     expect($obligation->instalments()->orderBy('sequence')->pluck('paid_minor')->all())->toBe([5000, 1000])
         ->and((int) $secondPayment->instalmentAllocations()->sum('amount_minor'))->toBe(3500)
-        ->and($obligation->instalments()->orderBy('sequence')->firstOrFail()->status())->toBe(InstalmentStatus::Settled);
+        ->and($obligation->instalments()->orderBy('sequence')->firstOrFail()->status($record->profile->timezone))->toBe(InstalmentStatus::Settled);
 
     app(VoidMovement::class)->handle($user, $secondPayment, VoidMovementData::fromInput(['reason' => 'Wrong amount']));
     expect($obligation->instalments()->orderBy('sequence')->pluck('paid_minor')->all())->toBe([2500, 0])
@@ -130,7 +135,7 @@ test('confirmed partial and full settlements allocate oldest instalments and voi
 
     app(SettleObligation::class)->handle($user, $obligation->fresh(), SettleObligationData::fromInput([]));
     expect($obligation->instalments()->orderBy('sequence')->pluck('paid_minor')->all())->toBe([5000, 5000])
-        ->and($obligation->instalments()->get()->every(fn (Instalment $instalment): bool => $instalment->status() === InstalmentStatus::Settled))->toBeTrue();
+        ->and($obligation->instalments()->get()->every(fn (Instalment $instalment): bool => $instalment->status($record->profile->timezone) === InstalmentStatus::Settled))->toBeTrue();
 });
 
 test('a confirmed proposed settlement allocates only when confirmed and regeneration refuses allocated payments', function () {
@@ -174,8 +179,62 @@ test('due queries use the next unpaid instalment instead of final maturity', fun
     $dueDateQuery = app(DueDateQuery::class);
 
     expect($dueDateQuery->recordIsOverdue($record))->toBeFalse()
-        ->and($dueDateQuery->dueSoon(Record::query()->whereKey($record->getKey()))->exists())->toBeTrue();
+        ->and($dueDateQuery->dueSoon(Record::query()->whereKey($record->getKey()), $record->profile)->exists())->toBeTrue();
 
     $obligation->instalments()->firstOrFail()->forceFill(['due_on' => today()->subDay()])->save();
     expect($dueDateQuery->recordIsOverdue($record->fresh()))->toBeTrue();
+});
+
+test('the first unpaid instalment becomes overdue at workspace midnight rather than UTC midnight', function () {
+    $this->travelTo(Carbon::parse('2026-05-20 16:30:00', 'UTC'));
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['timezone' => 'Asia/Kuala_Lumpur'])->save();
+    [$record, $obligation] = instalmentPromise($user, '30.00', '2026-06-20');
+    $obligation->instalments()->create([
+        'sequence' => 1,
+        'due_on' => '2026-05-20',
+        'amount_minor' => 1000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+    $obligation->instalments()->create([
+        'sequence' => 2,
+        'due_on' => '2026-05-22',
+        'amount_minor' => 2000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+
+    $dates = app(DueDateQuery::class);
+    expect($dates->recordIsOverdue($record))->toBeTrue()
+        ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBeFalse();
+
+    $first = $obligation->instalments()->firstOrFail();
+    expect($first->status('Asia/Kuala_Lumpur'))->toBe(InstalmentStatus::Overdue)
+        ->and($first->status('America/Los_Angeles'))->toBe(InstalmentStatus::Pending);
+
+    $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput([]))['share'];
+    $view = app(RecordShareView::class)->forShare($share);
+    expect(array_column($view['instalments'], 'status'))->toBe(['overdue', 'pending']);
+    $this->actingAs($user)->get(route('promises.show', [$profile, $record]))
+        ->assertOk()
+        ->assertSee(__('promises.instalment_statuses.overdue'));
+});
+
+test('confirming a final proposed payment records the same closure reason as direct settlement', function () {
+    $user = User::factory()->create();
+    [, $obligation] = instalmentPromise($user, '20.00');
+    $proposal = MoneyMovement::factory()->proposed()->create([
+        'obligation_id' => $obligation->getKey(),
+        'entry' => MoneyEntry::Payment,
+        'amount_minor' => 2000,
+        'currency' => 'MYR',
+        'recorded_by' => $user->getKey(),
+    ]);
+
+    app(ConfirmProposedMovement::class)->handle($user, $proposal);
+
+    expect($obligation->fresh()->status)->toBe(ObligationStatus::Settled)
+        ->and($obligation->fresh()->closure_reason)->toBe(ClosureReason::Paid);
 });
