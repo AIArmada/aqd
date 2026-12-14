@@ -112,8 +112,8 @@ final readonly class ImportProfileExport
 
     /**
      * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
+     * @param  list<string>  $writtenPaths
      */
-    /** @param list<string> $writtenPaths */
     private function restore(User $user, array $payload, ZipArchive $archive, ProfileArchiveLimits $budget, array &$writtenPaths): FinancialProfile
     {
         $profilePayload = $payload['profile'];
@@ -760,8 +760,8 @@ final readonly class ImportProfileExport
     /**
      * @param  list<array<string, mixed>>  $attachments
      * @param  array<string, mixed>  $maps
+     * @param  list<string>  $writtenPaths
      */
-    /** @param list<string> $writtenPaths */
     private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive, ProfileArchiveLimits $budget, array &$writtenPaths): void
     {
         $parents = [$this->morphKey((new FinancialProfile)->getMorphClass(), $sourceProfileId) => $profile];

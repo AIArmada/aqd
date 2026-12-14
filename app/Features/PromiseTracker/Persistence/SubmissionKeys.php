@@ -93,7 +93,10 @@ final readonly class SubmissionKeys
         return (string) $exception->getCode() === '23505';
     }
 
-    /** @param  array<string, mixed>  $payload @return array<string, mixed> */
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
     private function canonical(array $payload): array
     {
         foreach ($payload as $field => $value) {

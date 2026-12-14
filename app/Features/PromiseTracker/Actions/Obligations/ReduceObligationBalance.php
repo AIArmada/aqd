@@ -90,14 +90,15 @@ final readonly class ReduceObligationBalance
                 fn (Collection $movements): array => [
                     'movement_ids' => $movements->map(fn (MoneyMovement $movement): string => (string) $movement->getKey())->values()->all(),
                 ],
-                /** @return Collection<int, MoneyMovement> */
+                /** @param array{movement_ids: list<string>} $stored */
                 function (array $stored) use ($user, $locked): Collection {
                     $fresh = Obligation::query()->whereKey($locked->getKey())->with('record.profile')->firstOrFail();
                     Gate::forUser($user)->authorize('recordMovement', $fresh);
 
-                    return new Collection(collect($stored['movement_ids'])
-                        ->map(fn (string $id): MoneyMovement => MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($id)->firstOrFail())
-                        ->all());
+                    return new Collection(array_map(
+                        fn (string $id): MoneyMovement => MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($id)->firstOrFail(),
+                        $stored['movement_ids'],
+                    ));
                 },
             );
         });
