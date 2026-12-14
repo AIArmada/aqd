@@ -31,12 +31,12 @@ final readonly class PromiseFreeProjection
 
     /**
      * @return array{
-     *     months_to_free: int,
+     *     months_to_free: int|null,
      *     total_estimated_charges_minor: int,
      *     extra_capacity_minor: int,
-     *     extra_months_to_free: int,
-     *     months_earlier: int,
-     *     charges_saved_minor: int,
+     *     extra_months_to_free: int|null,
+     *     months_earlier: int|null,
+     *     charges_saved_minor: int|null,
      *     collect_first: list<array{title: string, party: string, amount_minor: int, currency: string}>
      * }
      */
@@ -136,14 +136,14 @@ final readonly class PromiseFreeProjection
             'total_estimated_charges_minor' => $base['charges'],
             'extra_capacity_minor' => $extraCapacity,
             'extra_months_to_free' => $extra['months'],
-            'months_earlier' => max(0, $base['months'] - $extra['months']),
-            'charges_saved_minor' => max(0, $base['charges'] - $extra['charges']),
+            'months_earlier' => $base['months'] !== null && $extra['months'] !== null ? max(0, $base['months'] - $extra['months']) : null,
+            'charges_saved_minor' => $base['months'] !== null && $extra['months'] !== null ? max(0, $base['charges'] - $extra['charges']) : null,
             'collect_first' => array_slice($receivables, 0, 3),
         ];
     }
 
     /** @param list<array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int}> $initialPromises
-     * @return array{months: int, charges: int}
+     * @return array{months: int|null, charges: int}
      */
     private function simulate(array $initialPromises, int $capacity, PlanStrategy $strategy): array
     {
@@ -185,7 +185,7 @@ final readonly class PromiseFreeProjection
             }
         }
 
-        return ['months' => 600, 'charges' => $estimatedCharges];
+        return ['months' => null, 'charges' => $estimatedCharges];
     }
 
     /** @param array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int} $promise */

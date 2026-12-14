@@ -315,3 +315,45 @@ test('hydrated plan pages deny access after workspace membership is revoked', fu
     $index->call('$refresh')->assertForbidden();
     $show->call('$refresh')->assertForbidden();
 });
+
+test('projection distinguishes an actual payoff at the horizon from an unresolved balance', function () {
+    $user = User::factory()->create();
+    planPromise($user, 'Long repayment', '600.00', today()->addDay()->toDateString());
+    $period = planBudget($user, '1.00');
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, $period, PlanStrategy::DueDate);
+
+    expect($projection['months_to_free'])->toBe(600)
+        ->and($projection['extra_months_to_free'])->toBe(546)
+        ->and($projection['months_earlier'])->toBe(54);
+
+    planPromise($user, 'Additional balance', '1.00', today()->addDay()->toDateString());
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, $period, PlanStrategy::DueDate);
+
+    expect($projection['months_to_free'])->toBeNull()
+        ->and($projection['extra_months_to_free'])->toBe(547)
+        ->and($projection['months_earlier'])->toBeNull()
+        ->and($projection['charges_saved_minor'])->toBeNull();
+});
+
+test('zero repayment capacity does not display an invented payoff date or savings', function () {
+    $user = User::factory()->create();
+    planPromise($user, 'Unfunded repayment', '100.00', today()->addDay()->toDateString());
+    $period = planBudget($user, '0');
+    $profile = $user->financialProfiles()->firstOrFail();
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, $period, PlanStrategy::DueDate);
+
+    expect($projection['months_to_free'])->toBeNull()
+        ->and($projection['extra_months_to_free'])->toBeNull()
+        ->and($projection['months_earlier'])->toBeNull()
+        ->and($projection['charges_saved_minor'])->toBeNull();
+
+    $this->actingAs($user)
+        ->get(route('plans.show', ['profile' => $profile, 'budgetPeriod' => $period]))
+        ->assertOk()
+        ->assertSee(__('plans.beyond_horizon'))
+        ->assertSee(__('plans.horizon_charges'))
+        ->assertDontSee(__('plans.months_earlier', ['months' => 0, 'amount' => 'MYR 0.00']));
+});

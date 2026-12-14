@@ -11,6 +11,7 @@ return [
     'planned' => 'Planned', 'paid' => 'Paid', 'generate_prompt' => 'Generate a plan to see suggested allocations.',
     'promise_free_projection' => 'Promise-free projection', 'projection_intro' => 'Estimates based on the current monthly capacity, selected strategy, and saved charge terms.',
     'estimated_time' => 'Estimated time', 'months' => 'months', 'estimated_charges' => 'Estimated charges',
+    'beyond_horizon' => 'Not repaid within 600 months', 'horizon_charges' => 'Estimated charges over 600 months',
     'with_extra' => 'With 10% extra', 'months_earlier' => ':months months earlier · :amount estimated charges saved',
     'collect_first' => 'Collect first', 'collect_first_intro' => 'Consider collecting these receivables before increasing repayments. This is advisory only.',
     'strategies' => ['due_date' => 'Due date', 'snowball' => 'Snowball', 'avalanche' => 'Avalanche', 'balanced' => 'Balanced'],
