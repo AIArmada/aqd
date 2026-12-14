@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const variants = [
     {
         locale: 'en',
-        viewport: { width: 1440, height: 900 },
         today: 'Today',
         create: 'New promise',
         who: 'Who?',
@@ -20,10 +20,16 @@ const variants = [
         target: 'Evidence will be attached to this promise.',
         hide: 'Hide balances',
         show: 'Show balances',
+        back: '← Back to promises',
+        people: 'People',
+        searchPeople: 'Search people in this profile',
+        privateNote: 'My private note',
+        saveNote: 'Save private note',
+        noteSaved: 'Private note saved.',
+        statement: 'Download CSV statement',
     },
     {
         locale: 'ms',
-        viewport: { width: 390, height: 844 },
         today: 'Hari ini',
         create: 'Janji baharu',
         who: 'Siapa?',
@@ -40,6 +46,13 @@ const variants = [
         target: 'Bukti akan dilampirkan pada janji ini.',
         hide: 'Sembunyikan baki',
         show: 'Paparkan baki',
+        back: '← Kembali ke janji',
+        people: 'Individu',
+        searchPeople: 'Cari individu dalam profil ini',
+        privateNote: 'Nota peribadi saya',
+        saveNote: 'Simpan nota peribadi',
+        noteSaved: 'Nota peribadi disimpan.',
+        statement: 'Muat turun penyata CSV',
     },
 ];
 
@@ -47,9 +60,14 @@ async function expectNoOverflow(page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 }
 
-for (const variant of variants) {
-    test.describe(variant.locale, () => {
-        test.use({ viewport: variant.viewport, hasTouch: variant.locale === 'ms', isMobile: variant.locale === 'ms' });
+const viewports = [
+    { name: 'desktop', viewport: { width: 1440, height: 900 }, mobile: false },
+    { name: 'mobile', viewport: { width: 390, height: 844 }, mobile: true },
+];
+
+for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ...locale, ...viewport })))) {
+    test.describe(variant.locale + ' ' + variant.name, () => {
+        test.use({ viewport: variant.viewport, hasTouch: variant.mobile, isMobile: variant.mobile });
 
         test('private capture, payment, evidence and navigation work in the browser', async ({ page }) => {
             const pageErrors = [];
@@ -88,18 +106,33 @@ for (const variant of variants) {
 
             await main.getByRole('link', { name: variant.create, exact: true }).click();
             await expect(page).toHaveURL(/\/promises\/create$/);
-            const party = 'Browser ' + variant.locale + ' ' + Date.now();
+            const party = 'Browser ' + variant.locale + ' ' + variant.name + ' ' + Date.now();
             await expect(main.getByLabel(variant.visibility)).toHaveValue('private');
             await main.getByLabel(variant.who, { exact: true }).fill(party);
             await main.getByLabel(variant.amount, { exact: true }).fill('25.00');
             await expectNoOverflow(page);
             await expect(main.locator('form[wire\\:submit="save"]')).toHaveAttribute('data-dirty', 'true');
+            await main.getByRole('link', { name: variant.back, exact: true }).click();
+            await expect(page).toHaveURL(/\/promises\/create$/);
+            expect(dialogs).toEqual(['confirm']);
+            await expect(main.getByLabel(variant.who, { exact: true })).toHaveValue(party);
+            await expect(main.getByLabel(variant.amount, { exact: true })).toHaveValue('25.00');
+            dialogs.length = 0;
+
+            await main.getByLabel(variant.amount, { exact: true }).fill('invalid');
+            await main.getByRole('button', { name: variant.save, exact: true }).click();
+            await expect(main.getByRole('alert').first()).toBeVisible();
+            await expect(page).toHaveURL(/\/promises\/create$/);
+            await expect(main.locator('form[data-dirty]')).toHaveAttribute('data-dirty', 'true');
+            expect(dialogs).toEqual([]);
+            await main.getByLabel(variant.amount, { exact: true }).fill('25.00');
+
             const captureStarted = Date.now();
             await main.getByRole('button', { name: variant.save, exact: true }).click();
             await expect(page).toHaveURL(/\/promises\/[0-9a-f-]{36}$/);
             expect(dialogs).toEqual([]);
             await expect(main.getByText(variant.private, { exact: true }).first()).toBeVisible();
-            console.log(variant.locale + ' capture submission: ' + (Date.now() - captureStarted) + 'ms');
+            console.log(variant.locale + ' ' + variant.name + ' capture submission: ' + (Date.now() - captureStarted) + 'ms');
             await expectNoOverflow(page);
 
             const summary = main.locator('#promise-summary');
@@ -116,6 +149,28 @@ for (const variant of variants) {
             await evidence.getByRole('button', { name: variant.saveEvidence, exact: true }).click();
             await expect(evidence.getByRole('link', { name: 'example.test', exact: true })).toBeVisible();
             await expectNoOverflow(page);
+            await page.getByRole('link', { name: variant.people, exact: true }).first().click();
+            await expect(page).toHaveURL(/\/people$/);
+            await main.getByLabel(variant.searchPeople, { exact: true }).fill(party);
+            await main.getByRole('link').filter({ hasText: party }).click();
+            await expect(page).toHaveURL(/\/people\/[0-9a-f-]{36}$/);
+            await expect(main.getByText(party, { exact: true }).first()).toBeVisible();
+            await expectNoOverflow(page);
+            const note = 'Browser-only private note ' + party;
+            await main.getByLabel(variant.privateNote, { exact: true }).fill(note);
+            await main.getByRole('button', { name: variant.saveNote, exact: true }).click();
+            await expect(main.getByText(variant.noteSaved, { exact: true })).toBeVisible();
+            await page.reload();
+            await expect(main.getByLabel(variant.privateNote, { exact: true })).toHaveValue(note);
+            const [download] = await Promise.all([
+                page.waitForEvent('download'),
+                main.getByRole('link', { name: variant.statement, exact: true }).click(),
+            ]);
+            expect(download.suggestedFilename()).toBe('ipromise-relationship-statement.csv');
+            const csv = await readFile(await download.path(), 'utf8');
+            expect(csv).toContain(party);
+            expect(csv).toMatch(/current_balance,,,,to_pay,,,MYR,2000,/);
+            expect(csv).not.toContain(note);
             expect(pageErrors).toEqual([]);
         });
     });
