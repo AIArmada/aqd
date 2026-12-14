@@ -24,6 +24,7 @@ final readonly class ApproveSupportAccess
         }
 
         return DB::transaction(function () use ($approver, $grant, $durationMinutes): SupportAccessGrant {
+            $approver = User::query()->whereKey($approver->getKey())->lockForUpdate()->firstOrFail();
             $lockedGrant = SupportAccessGrant::query()->whereKey($grant->getKey())->lockForUpdate()->firstOrFail();
             $case = SupportCase::query()->whereKey($lockedGrant->case_id)->lockForUpdate()->firstOrFail();
             $lockedGrant->setRelation('supportCase', $case);
@@ -43,6 +44,6 @@ final readonly class ApproveSupportAccess
             $this->auditLogger->record($approver, 'support_access.approved', $case, $case->profile, $lockedGrant, ['status' => 'approved']);
 
             return $lockedGrant->refresh();
-        });
+        }, attempts: 3);
     }
 }

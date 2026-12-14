@@ -20,7 +20,11 @@ final readonly class ReviewAccountDeletion
         Gate::forUser($actor)->authorize('review', $review);
 
         return DB::transaction(function () use ($actor, $review): AccountDeletionReview {
-            $user = User::query()->whereKey($review->user_id)->lockForUpdate()->firstOrFail();
+            $accounts = User::query()->whereKey([$actor->getKey(), $review->user_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $accounts->get($actor->getKey());
+            $user = $accounts->get($review->user_id);
+            abort_unless($actor instanceof User, 403);
+            abort_unless($user instanceof User, 404);
             $locked = AccountDeletionReview::query()->whereKey($review->getKey())->where('user_id', $user->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('review', $locked);
 

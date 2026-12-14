@@ -19,6 +19,7 @@ final readonly class RevokeSupportAccess
     public function handle(User $actor, SupportAccessGrant $grant): SupportAccessGrant
     {
         return DB::transaction(function () use ($actor, $grant): SupportAccessGrant {
+            $actor = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
             $lockedGrant = SupportAccessGrant::query()->whereKey($grant->getKey())->lockForUpdate()->firstOrFail();
             $case = SupportCase::query()->whereKey($lockedGrant->case_id)->lockForUpdate()->firstOrFail();
             $lockedGrant->setRelation('supportCase', $case);
@@ -32,6 +33,6 @@ final readonly class RevokeSupportAccess
             $this->auditLogger->record($actor, 'support_access.revoked', $case, $case->profile, $lockedGrant, ['status' => 'revoked']);
 
             return $lockedGrant->refresh();
-        });
+        }, attempts: 3);
     }
 }

@@ -32,7 +32,13 @@ final readonly class RevokeStaffRole
         }
 
         DB::transaction(function () use ($actor, $roleName, $role, $target): void {
-            $lockedTarget = User::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $accounts = User::query()->whereKey([$actor->getKey(), $target->getKey()])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $accounts->get($actor->getKey());
+            $lockedTarget = $accounts->get($target->getKey());
+            abort_unless($actor instanceof User, 403);
+            abort_unless($lockedTarget instanceof User, 404);
+            Gate::forUser($actor)->authorize('staffAccess.assign');
+
 
             if (! $lockedTarget->hasRole($role, 'web')) {
                 throw ValidationException::withMessages(['role' => 'The user does not have the selected seeded staff role.']);
@@ -43,6 +49,6 @@ final readonly class RevokeStaffRole
                 (string) $role->name,
             );
             $this->auditLogger->record($actor, 'staff.role.revoked', subject: $lockedTarget, metadata: ['result' => $roleName]);
-        });
+        }, attempts: 3);
     }
 }

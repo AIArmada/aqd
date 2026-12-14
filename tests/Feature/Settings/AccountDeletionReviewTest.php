@@ -2,6 +2,7 @@
 
 use App\Features\PromiseTracker\Actions\Auth\RequestAccountDeletionReview;
 use App\Features\PromiseTracker\Actions\Staff\ReviewAccountDeletion;
+use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Models\AccountDeletionReview;
 use App\Features\PromiseTracker\Models\Record;
@@ -143,4 +144,26 @@ test('account deletion purges only the deleting users database sessions', functi
 
     $this->assertDatabaseMissing('sessions', ['user_id' => $user->getKey()]);
     $this->assertDatabaseHas('sessions', ['user_id' => $other->getKey()]);
+});
+
+test('a revoked support lead cannot review an account deletion using stale permissions', function () {
+    $this->seed(StaffRolesAndPermissionsSeeder::class);
+    $user = User::factory()->create();
+    $lead = User::factory()->create();
+    $security = User::factory()->create();
+    $lead->assignRole('support_lead');
+    $security->assignRole('security_admin');
+    Record::factory()->create([
+        'profile_id' => $user->financialProfiles()->firstOrFail()->getKey(),
+        'created_by' => $user->getKey(),
+        'visibility' => RecordVisibility::Shared,
+    ]);
+    $review = app(RequestAccountDeletionReview::class)->handle($user);
+    expect($lead->can('accountDeletionReview.review'))->toBeTrue();
+
+    app(RevokeStaffRole::class)->handle($security, $lead, 'support_lead');
+
+    expect(fn () => app(ReviewAccountDeletion::class)->handle($lead, $review))->toThrow(AuthorizationException::class)
+        ->and($review->fresh()->reviewed_at)->toBeNull()
+        ->and(SupportAuditEntry::query()->where('actor_id', $lead->getKey())->count())->toBe(0);
 });

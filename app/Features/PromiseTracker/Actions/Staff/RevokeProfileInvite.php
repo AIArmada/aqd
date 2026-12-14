@@ -26,6 +26,7 @@ final readonly class RevokeProfileInvite
         }
 
         return DB::transaction(function () use ($actor, $invite, $case): ProfileInvite {
+            $actor = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
             FinancialProfile::query()->whereKey($case->profile_id)->lockForUpdate()->firstOrFail();
             $activeGrant = SupportAccessGrant::query()
                 ->where('case_id', $case->getKey())
@@ -53,6 +54,6 @@ final readonly class RevokeProfileInvite
             $this->auditLogger->record($actor, 'profile_invite.revoked', $lockedCase, $lockedInvite->profile, $lockedInvite, ['invite_id' => (string) $lockedInvite->getKey(), 'result' => 'revoked']);
 
             return $lockedInvite->refresh();
-        });
+        }, attempts: 3);
     }
 }

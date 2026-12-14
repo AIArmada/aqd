@@ -25,7 +25,13 @@ final readonly class AssignStaffRole
         }
 
         DB::transaction(function () use ($actor, $roleName, $target): void {
-            $lockedTarget = User::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $accounts = User::query()->whereKey([$actor->getKey(), $target->getKey()])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $accounts->get($actor->getKey());
+            $lockedTarget = $accounts->get($target->getKey());
+            abort_unless($actor instanceof User, 403);
+            abort_unless($lockedTarget instanceof User, 404);
+            Gate::forUser($actor)->authorize('staffAccess.assign');
+
             $assigned = $this->roles->assignExistingRole(
                 new RecordReference($lockedTarget->getMorphClass(), (string) $lockedTarget->getKey()),
                 $roleName,
@@ -38,6 +44,6 @@ final readonly class AssignStaffRole
             }
 
             $this->auditLogger->record($actor, 'staff.role.assigned', subject: $lockedTarget, metadata: ['result' => $roleName]);
-        });
+        }, attempts: 3);
     }
 }

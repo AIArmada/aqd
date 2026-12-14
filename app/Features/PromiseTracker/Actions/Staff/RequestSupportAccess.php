@@ -21,6 +21,7 @@ final readonly class RequestSupportAccess
     public function handle(User $requester, SupportCase $case): SupportAccessGrant
     {
         return DB::transaction(function () use ($requester, $case): SupportAccessGrant {
+            $requester = User::query()->whereKey($requester->getKey())->lockForUpdate()->firstOrFail();
             $lockedCase = SupportCase::query()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($requester)->authorize('request', [SupportAccessGrant::class, $lockedCase]);
 
@@ -44,6 +45,6 @@ final readonly class RequestSupportAccess
             $this->auditLogger->record($requester, 'support_access.requested', $lockedCase, $lockedCase->profile, $grant, ['status' => 'pending']);
 
             return $grant;
-        });
+        }, attempts: 3);
     }
 }
