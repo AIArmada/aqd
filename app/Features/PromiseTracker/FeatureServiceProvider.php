@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Commands\DisposeDetachedEvidence;
 use App\Features\PromiseTracker\Commands\ExpireProfileExports;
 use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
+use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
 use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -78,6 +79,7 @@ final class FeatureServiceProvider extends ServiceProvider
             ExpireProfileExports::class,
             ExpireSupportAccessGrants::class,
             GenerateDueCharges::class,
+            ReconcileEvidenceUploads::class,
             SendDueReminders::class,
         ]);
 
