@@ -48,12 +48,14 @@ final class Index extends Component
 
         return view('livewire.today.index', [
             'totals' => $this->showBalances ? $totals->forProfile($this->profile, $user) : null,
-            'overdue' => $dates->overdue(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
-            'dueSoon' => $dates->dueSoon(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
-            'disputed' => (clone $records)->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Disputed->value))->oldest('created_at')->oldest('id')->limit(5)->get(),
-            'proposed' => $attention->proposedMovements(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
-            'returns' => $attention->openReturns(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
-            'instalments' => $attention->unpaidInstalments(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+            'attentionGroups' => collect([
+                'overdue' => $dates->overdue(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+                'disputed' => (clone $records)->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Disputed->value))->oldest('created_at')->oldest('id')->limit(5)->get(),
+                'proposed' => $attention->proposedMovements(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+                'due-soon' => $dates->dueSoon(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+                'returns' => $attention->openReturns(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+                'instalments' => $attention->unpaidInstalments(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+            ])->filter(fn ($items): bool => $items->isNotEmpty()),
             'pendingImports' => ImportRow::query()->where('status', ImportRowStatus::Pending->value)
                 ->whereHas('batch', fn (Builder $batches): Builder => $batches->where('profile_id', $this->profile->getKey())->where('created_by', $user->getKey()))
                 ->count(),

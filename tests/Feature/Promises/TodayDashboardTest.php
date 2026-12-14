@@ -188,3 +188,26 @@ test('today review categories and list filters preserve private record and state
         app(RecordVisibilityQuery::class)->forProfile($profile, $member),
     )->pluck('id')->all())->toBe([$proposed->getKey()]);
 });
+
+test('today prioritizes actionable categories and only shows one empty state', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+
+    $this->actingAs($user)->get(route('today.index', $profile))
+        ->assertOk()
+        ->assertSee(__('today.nothing_to_review'))
+        ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'overdue']), false);
+
+    $overdue = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => 'Priority overdue record']);
+    Obligation::factory()->for($overdue)->create(['due_on' => today()->subDay()->toDateString()]);
+    $disputed = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => 'Priority disputed record']);
+    Obligation::factory()->for($disputed)->create(['status' => ObligationStatus::Disputed]);
+    $dueSoon = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'title' => 'Priority upcoming record']);
+    Obligation::factory()->for($dueSoon)->create(['due_on' => today()->addDay()->toDateString()]);
+
+    $this->actingAs($user)->get(route('today.index', $profile))
+        ->assertOk()
+        ->assertSeeInOrder(['Priority overdue record', 'Priority disputed record', 'Priority upcoming record', __('today.goals')])
+        ->assertDontSee(__('today.nothing_to_review'))
+        ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'returns']), false);
+});

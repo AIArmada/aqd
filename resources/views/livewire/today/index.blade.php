@@ -10,6 +10,30 @@
         @endcan
     </div>
 
+    <section class="app-card space-y-5 rounded-2xl p-5">
+        <flux:heading size="lg">{{ __('today.attention') }}</flux:heading>
+        @foreach ($attentionGroups as $filter => $items)
+            <div wire:key="attention-{{ $filter }}" class="space-y-2">
+                <div class="flex items-center justify-between gap-3">
+                    <flux:heading>{{ __('promises.filters.'.$filter) }}</flux:heading>
+                    <a class="text-sm font-medium underline" href="{{ route('promises.index', ['profile' => $profile, 'statusFilter' => $filter]) }}" wire:navigate>{{ __('today.view_all') }}</a>
+                </div>
+                @foreach ($items as $record)
+                    <a wire:key="attention-{{ $filter }}-{{ $record->getKey() }}" href="{{ route('promises.show', [$profile, $record]) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $record->title }}</a>
+                @endforeach
+            </div>
+        @endforeach
+        @if ($attentionGroups->isEmpty() && $pendingImports === 0)
+            <flux:text>{{ __('today.nothing_to_review') }}</flux:text>
+        @endif
+        @if ($pendingImports > 0)
+            <div class="space-y-2">
+                <flux:heading>{{ __('today.statement_proposals') }}</flux:heading>
+                <a href="{{ route('imports.index', $profile) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ trans_choice('today.pending_imports', $pendingImports) }}</a>
+            </div>
+        @endif
+    </section>
+
     @can('createObligation', $profile)
         <section class="app-card space-y-3 rounded-2xl p-5">
             <flux:heading size="lg">{{ __('today.goals') }}</flux:heading>
@@ -72,29 +96,6 @@
         @else
             <flux:text>{{ __('today.no_plan') }}</flux:text>
             <flux:button :href="route('plans.index', $profile)" wire:navigate variant="ghost">{{ __('app.plans') }}</flux:button>
-        @endif
-    </section>
-
-    <section class="app-card space-y-5 rounded-2xl p-5">
-        <flux:heading size="lg">{{ __('today.attention') }}</flux:heading>
-        @foreach (['overdue' => $overdue, 'due-soon' => $dueSoon, 'disputed' => $disputed, 'proposed' => $proposed, 'returns' => $returns, 'instalments' => $instalments] as $filter => $items)
-            <div class="space-y-2">
-                <div class="flex items-center justify-between gap-3">
-                    <flux:heading>{{ __('promises.filters.'.$filter) }}</flux:heading>
-                    <a class="text-sm font-medium underline" href="{{ route('promises.index', ['profile' => $profile, 'statusFilter' => $filter]) }}" wire:navigate>{{ __('today.view_all') }}</a>
-                </div>
-                @forelse ($items as $record)
-                    <a href="{{ route('promises.show', [$profile, $record]) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $record->title }}</a>
-                @empty
-                    <flux:text>{{ __('today.nothing_to_review') }}</flux:text>
-                @endforelse
-            </div>
-        @endforeach
-        @if ($pendingImports > 0)
-            <div class="space-y-2">
-                <flux:heading>{{ __('today.statement_proposals') }}</flux:heading>
-                <a href="{{ route('imports.index', $profile) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ trans_choice('today.pending_imports', $pendingImports) }}</a>
-            </div>
         @endif
     </section>
 
