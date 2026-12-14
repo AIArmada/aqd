@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Models\SupportAccessGrant;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -323,4 +324,66 @@ test('account deletion preserves another contributor movement in an owned privat
     expect($owner->fresh())->not->toBeNull()
         ->and($record->fresh())->not->toBeNull()
         ->and($movement->fresh()->recorded_by)->toBe($contributor->getKey());
+});
+
+test('reviewed account deletion schedules only the owners private evidence for durable disposal', function () {
+    Storage::fake('private');
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'visibility' => RecordVisibility::Private]);
+    $path = 'attachments/owned-private.pdf';
+    Storage::disk('private')->put($path, 'private evidence');
+    $attachment = Attachment::factory()->create([
+        'profile_id' => $profile->getKey(), 'attachable_id' => $record->getKey(), 'recorded_by' => $owner->getKey(),
+        'disk_path' => $path, 'link_url' => null,
+    ]);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->set('disposeOwnedEvidence', true)
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors(['account']);
+
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $path]);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->call('reviewDeletion')
+        ->assertSee(__('app.account_deletion_evidence_consent'))
+        ->set('disposeOwnedEvidence', true)
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasNoErrors()
+        ->assertRedirect('/');
+
+    expect($owner->fresh())->toBeNull()
+        ->and($attachment->fresh())->toBeNull();
+    $this->assertDatabaseHas('evidence_disposals', ['disk_path' => $path]);
+    Storage::disk('private')->assertExists($path);
+});
+
+test('private evidence disposal consent never overrides another contributors history', function () {
+    Storage::fake('private');
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'visibility' => RecordVisibility::Private]);
+    $path = 'attachments/other-contributor.pdf';
+    Storage::disk('private')->put($path, 'another persons evidence');
+    $attachment = Attachment::factory()->create([
+        'profile_id' => $profile->getKey(), 'attachable_id' => $record->getKey(), 'recorded_by' => $other->getKey(),
+        'disk_path' => $path, 'link_url' => null,
+    ]);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->call('reviewDeletion')
+        ->set('disposeOwnedEvidence', true)
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors(['account'])
+        ->assertSee(__('app.account_deletion_history_review'));
+
+    expect($owner->fresh())->not->toBeNull()
+        ->and($attachment->fresh())->not->toBeNull();
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $path]);
+    Storage::disk('private')->assertExists($path);
 });

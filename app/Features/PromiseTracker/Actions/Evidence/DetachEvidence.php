@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 
 final readonly class DetachEvidence
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly ScheduleEvidenceDisposal $scheduleEvidenceDisposal) {}
 
     public function handle(User $user, Attachment $attachment): void
     {
@@ -27,7 +27,7 @@ final readonly class DetachEvidence
             Gate::forUser($user)->authorize('delete', $attachment);
 
             if ($attachment->disk_path !== null) {
-                DB::table('evidence_disposals')->insert(['disk_path' => $attachment->disk_path]);
+                $this->scheduleEvidenceDisposal->handle($attachment->disk_path);
             }
 
             $this->activityLogger->record(

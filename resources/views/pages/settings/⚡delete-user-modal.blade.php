@@ -14,6 +14,8 @@ new class extends Component {
 
     public string $password = '';
 
+    public bool $disposeOwnedEvidence = false;
+
     #[Locked]
     public bool $reviewed = false;
 
@@ -37,7 +39,7 @@ new class extends Component {
 
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $delete->handle($user);
+        $delete->handle($user, $this->reviewed && $this->disposeOwnedEvidence);
         $logout();
 
         $this->redirect('/', navigate: true);
@@ -66,6 +68,9 @@ new class extends Component {
                             <li>{{ __($blocker) }}</li>
                         @endforeach
                     </ul>
+                    @if (in_array('app.account_deletion_evidence_review', $blockers, true))
+                        <flux:checkbox wire:model="disposeOwnedEvidence" :label="__('app.account_deletion_evidence_consent')" />
+                    @endif
                     <flux:link :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:link>
                 @endif
             </div>

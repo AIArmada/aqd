@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
 final class AccountDeletionReadiness
 {
     /** @return list<string> */
-    public function blockers(User $user, bool $lockOwnedProfiles = false): array
+    public function blockers(User $user, bool $lockOwnedProfiles = false, bool $disposeOwnedEvidence = false): array
     {
         $userId = $user->getKey();
         $ownedProfilesQuery = FinancialProfile::query()
@@ -98,7 +98,7 @@ final class AccountDeletionReadiness
             $blockers[] = 'app.account_deletion_support_review';
         }
 
-        if ($ownedStoredFiles) {
+        if ($ownedStoredFiles && ! $disposeOwnedEvidence) {
             $blockers[] = 'app.account_deletion_evidence_review';
         }
 

@@ -176,6 +176,7 @@ return [
     'private_recovery_empty' => 'There are no departed workspaces to recover.',
     'private_recovery_back' => 'Back to account settings',
     'account_deletion_support_review' => 'Your account or owned workspace has retained support history. Contact support for a reviewed deletion; immutable audit entries cannot be erased here.',
-    'account_deletion_evidence_review' => 'Your private evidence files must be resolved first. Export your data and remove the stored files you intend to delete before trying again.',
-    'account_deletion_history_review' => 'You have recorded financial, evidence or membership history in another workspace. Contact support for a reviewed deletion that preserves that history.',
+    'account_deletion_evidence_review' => 'Export your data before deleting private evidence. You may explicitly consent to permanent disposal of your own private evidence below.',
+    'account_deletion_evidence_consent' => 'I understand that my own private evidence files will be permanently deleted and cannot be recovered.',
+    'account_deletion_history_review' => 'Your account or owned workspace contains financial, evidence or membership history involving another person. Contact support for a reviewed deletion that preserves that history.',
 ];
