@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
+use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
@@ -38,6 +39,7 @@ final readonly class SetObligationShares
             $partyIds = array_column($data->shares, 'partyId');
             $profilePartyIds = Party::query()->inNamespace($record->visibility->partyOwnerId($user->getKey()))
                 ->where('profile_id', $lockedObligation->record->profile_id)
+                ->where('status', PartyStatus::Active->value)
                 ->whereIn('id', $partyIds)
                 ->pluck('id')
                 ->map(static fn (mixed $id): string => (string) $id)

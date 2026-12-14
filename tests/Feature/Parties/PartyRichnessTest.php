@@ -2,16 +2,20 @@
 
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
+use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
+use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
 use App\Features\PromiseTracker\Actions\Parties\AddPartyContact;
 use App\Features\PromiseTracker\Actions\Parties\AddPartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\AddPaymentDestination;
+use App\Features\PromiseTracker\Actions\Parties\ArchiveParty;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyContactData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyRelationshipData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PaymentDestinationData;
 use App\Features\PromiseTracker\Actions\Parties\RemovePartyContact;
 use App\Features\PromiseTracker\Actions\Parties\RemovePartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\RemovePaymentDestination;
+use App\Features\PromiseTracker\Actions\Parties\RestoreParty;
 use App\Features\PromiseTracker\Actions\Parties\RevealPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\SetPrimaryContact;
 use App\Features\PromiseTracker\Actions\Parties\VerifyPaymentDestination;
@@ -367,4 +371,35 @@ test('relationship history includes split records and archived movements without
         ->assertSee('Archived return reference')
         ->assertSee(__('app.party_history_statuses.voided'))
         ->assertDontSee('Hidden history reference');
+});
+
+test('a split participant with an open obligation cannot be archived or assigned while archived', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $party = $profile->parties()->create([
+        'kind' => PartyKind::Individual,
+        'display_name' => 'Split participant',
+        'status' => PartyStatus::Active,
+    ]);
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Principal counterparty',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+        'visibility' => RecordVisibility::Shared->value,
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $shares = SetObligationSharesData::fromInput(['shares' => [['partyId' => $party->getKey(), 'shareBps' => 10000]]]);
+
+    app(ArchiveParty::class)->handle($owner, $party);
+    expect(fn () => app(SetObligationShares::class)->handle($owner, $obligation, $shares))->toThrow(ValidationException::class)
+        ->and($obligation->shares()->count())->toBe(0);
+
+    app(RestoreParty::class)->handle($owner, $party);
+    app(SetObligationShares::class)->handle($owner, $obligation, $shares);
+    expect(fn () => app(ArchiveParty::class)->handle($owner, $party))->toThrow(ValidationException::class)
+        ->and($party->refresh()->status)->toBe(PartyStatus::Active)
+        ->and($obligation->shares()->count())->toBe(1);
+
+    app(SetObligationShares::class)->handle($owner, $obligation, SetObligationSharesData::fromInput(['shares' => []]));
+    expect(app(ArchiveParty::class)->handle($owner, $party)->status)->toBe(PartyStatus::Archived);
 });

@@ -34,8 +34,13 @@ final readonly class ArchiveParty
             $locked->loadMissing('profile');
             Gate::forUser($user)->authorize('update', $locked);
             $hasOpenObligation = $this->recordVisibilityQuery->forProfile($locked->profile, $user)
-                ->whereHas('partyLinks', fn (Builder $query): Builder => $query->where('party_id', $locked->getKey()))
-                ->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value))
+                ->where(fn (Builder $records): Builder => $records
+                    ->where(fn (Builder $linked): Builder => $linked
+                        ->whereHas('partyLinks', fn (Builder $query): Builder => $query->where('party_id', $locked->getKey()))
+                        ->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value)))
+                    ->orWhereHas('obligations', fn (Builder $query): Builder => $query
+                        ->where('status', '!=', ObligationStatus::Settled->value)
+                        ->whereHas('shares', fn (Builder $shares): Builder => $shares->where('party_id', $locked->getKey()))))
                 ->exists();
 
             if ($hasOpenObligation) {
