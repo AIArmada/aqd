@@ -76,10 +76,10 @@ test('upload reconciliation skips uncommitted writers and removes only rolled-ba
         'created_by' => $user->getKey(),
         'title' => 'Evidence upload journal',
     ]);
-    $upload = fn () => app(AttachEvidence::class)->handle(
+    $upload = fn (string $content = 'committed-receipt-bytes') => app(AttachEvidence::class)->handle(
         $user,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->createWithContent('receipt.pdf', $content)),
     );
     $committed = $upload();
     $disk = Storage::disk('private');
@@ -90,7 +90,7 @@ test('upload reconciliation skips uncommitted writers and removes only rolled-ba
     $writer->beginTransaction();
 
     try {
-        $rolledBack = $upload();
+        $rolledBack = $upload('rolled-back-receipt-bytes');
         expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(2);
         DB::setDefaultConnection('upload_reader');
 
