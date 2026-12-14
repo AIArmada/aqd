@@ -113,15 +113,5 @@
         </section>
         @endif
 
-        @if ($canViewRecords)
-        <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
-            <h2 class="text-lg font-semibold">Imports</h2>
-            @forelse ($imports as $import)
-                <p class="text-sm">{{ $import['filename'] }} · {{ $import['row_count'] }} rows · {{ $import['created_at'] }}</p>
-            @empty
-                <p class="text-sm text-gray-500">No imports.</p>
-            @endforelse
-        </section>
-        @endif
     @endif
 </x-filament-panels::page>

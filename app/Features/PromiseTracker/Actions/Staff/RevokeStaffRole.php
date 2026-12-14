@@ -39,7 +39,6 @@ final readonly class RevokeStaffRole
             abort_unless($lockedTarget instanceof User, 404);
             Gate::forUser($actor)->authorize('staffAccess.assign');
 
-
             if (! $lockedTarget->hasRole($role, 'web')) {
                 throw ValidationException::withMessages(['role' => 'The user does not have the selected seeded staff role.']);
             }

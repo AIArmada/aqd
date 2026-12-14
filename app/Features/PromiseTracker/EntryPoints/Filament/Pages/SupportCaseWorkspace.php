@@ -12,7 +12,6 @@ use App\Features\PromiseTracker\Domain\Presenters\PaymentDestinationPresenter;
 use App\Features\PromiseTracker\Domain\Queries\AttachmentVisibilityQuery;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ImportBatch;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
@@ -83,7 +82,6 @@ class SupportCaseWorkspace extends Page
                 'parties' => [],
                 'members' => [],
                 'invites' => [],
-                'imports' => [],
             ];
         }
 
@@ -94,7 +92,6 @@ class SupportCaseWorkspace extends Page
         $parties = [];
         $members = [];
         $invites = [];
-        $imports = [];
 
         if ($canViewRecords) {
             $sharedRecords = Record::query()->where('records.profile_id', $profile->getKey())->where('visibility', RecordVisibility::Shared->value);
@@ -133,10 +130,6 @@ class SupportCaseWorkspace extends Page
                     'contacts' => $party->contacts->map(fn (PartyContact $contact): array => ['label' => $contact->label, 'value' => $contact->value])->all(),
                     'destinations' => $party->paymentDestinations->map(fn (PaymentDestination $destination): string => app(PaymentDestinationPresenter::class)->masked($destination))->all(),
                 ],
-            )->all();
-
-            $imports = $profile->importBatches()->latest()->get(['id', 'filename', 'row_count', 'created_at'])->map(
-                fn (ImportBatch $batch): array => ['filename' => $batch->filename, 'row_count' => $batch->row_count, 'created_at' => $batch->created_at?->toDateTimeString()],
             )->all();
 
             $attachments = app(AttachmentVisibilityQuery::class)->forRecords($profile, (clone $sharedRecords)->select('records.id'))->latest('created_at')->get([
@@ -186,7 +179,7 @@ class SupportCaseWorkspace extends Page
 
         abort_unless($grantIsStillActive, 403);
 
-        return compact('supportCase', 'profile', 'grant', 'canViewRecords', 'canViewMembers', 'records', 'attachments', 'parties', 'members', 'invites', 'imports');
+        return compact('supportCase', 'profile', 'grant', 'canViewRecords', 'canViewMembers', 'records', 'attachments', 'parties', 'members', 'invites');
     }
 
     public function revokeInvite(string $inviteId): void
