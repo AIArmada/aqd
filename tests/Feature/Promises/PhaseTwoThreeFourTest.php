@@ -380,22 +380,22 @@ test('currency estimates respect native precision and disclose every source and 
     $save = fn (string $from, string $to, string $rate, string $date) => app(SetExchangeRate::class)->handle($user, $profile, SetExchangeRateData::fromInput([
         'from' => $from, 'to' => $to, 'rate' => $rate, 'ratedOn' => $date, 'source' => 'manual',
     ]));
-    $save('JPY', 'USD', '0.0065', today()->toDateString());
-    $save('JPY', 'USD', '99', today()->addDay()->toDateString());
+    $save('JPY', 'USD', '0.0065', today($profile->timezone)->toDateString());
+    $save('JPY', 'USD', '99', today($profile->timezone)->addDay()->toDateString());
     $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
     expect($converted['to_pay']['amount_minor'])->toBeNull()
         ->and($converted['to_pay']['sources']['JPY']['amount_minor'])->toBe(975)
         ->and($converted['to_pay']['sources']['MYR']['amount_minor'])->toBeNull()
         ->and($converted['to_pay']['sources']['USD']['amount_minor'])->toBe(1000);
 
-    $save('MYR', 'USD', '0.25', today()->subDays(31)->toDateString());
+    $save('MYR', 'USD', '0.25', today($profile->timezone)->subDays(31)->toDateString());
     $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
     expect($converted['to_pay']['amount_minor'])->toBe(4475)
         ->and($converted['to_pay']['sources']['MYR']['stale'])->toBeTrue()
         ->and($converted['to_pay']['sources']['JPY']['stale'])->toBeFalse();
 
-    $save('MYR', 'JPY', '35.5', today()->toDateString());
-    $save('USD', 'JPY', '150', today()->toDateString());
+    $save('MYR', 'JPY', '35.5', today($profile->timezone)->toDateString());
+    $save('USD', 'JPY', '150', today($profile->timezone)->toDateString());
     $converted = app(ConvertedView::class)->forProfile($profile, 'JPY', $user);
     expect($converted['to_pay']['amount_minor'])->toBe(6550)
         ->and($converted['to_pay']['sources']['MYR']['amount_minor'])->toBe(3550);

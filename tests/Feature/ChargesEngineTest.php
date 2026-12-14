@@ -641,7 +641,7 @@ test('confirmation rejects a proposed charge when its calculation hash is stale'
     ]);
     $terms->forceFill(['terms_hash' => app(ChargeTermsHash::class)->forObligation($obligation->fresh())])->save();
 
-    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::today()->addMonthNoOverflow());
+    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::today($profile->timezone)->addMonthNoOverflow());
     $proposal = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->firstOrFail();
     $terms->forceFill(['rate' => '0.02000000'])->save();
     $terms->forceFill(['terms_hash' => app(ChargeTermsHash::class)->forObligation($obligation->fresh())])->save();
