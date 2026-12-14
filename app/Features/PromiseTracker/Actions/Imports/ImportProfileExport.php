@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\DisputeAspect;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
+use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -27,6 +28,7 @@ use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
@@ -37,12 +39,14 @@ use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
+use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
+use App\Features\PromiseTracker\Models\TrustedContact;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Database\Eloquent\Model;
@@ -105,7 +109,7 @@ final readonly class ImportProfileExport
     }
 
     /**
-     * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
+     * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, trusted_contacts: list<array<string, mixed>>, legacy_access_requests: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
      */
     private function restore(User $user, array $payload, ZipArchive $archive, ProfileArchiveLimits $budget): FinancialProfile
     {
@@ -140,6 +144,7 @@ final readonly class ImportProfileExport
         ]);
 
         $partyIds = $this->restoreParties($profile, $user, $payload['parties']);
+        $trustedContactIds = $this->restoreTrustedContacts($profile, $user, $payload['trusted_contacts']);
         $maps = [
             'records' => [],
             'obligations' => [],
@@ -181,6 +186,8 @@ final readonly class ImportProfileExport
             $this->restoreRecordProposals($record, $recordData, $user, $maps['obligations'], $partyIds, $maps['shares'], $maps['proposals']);
         }
 
+        $this->restoreLegacyAccessRequests($profile, $user, $payload['legacy_access_requests'], $trustedContactIds);
+
         try {
             $this->moneyBalanceQuery->forObligations(array_values(array_map(
                 static fn (Obligation $obligation): string => (string) $obligation->getKey(),
@@ -212,7 +219,7 @@ final readonly class ImportProfileExport
         return $profile;
     }
 
-    /** @return array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, attachments: list<array<string, mixed>>} */
+    /** @return array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, trusted_contacts: list<array<string, mixed>>, legacy_access_requests: list<array<string, mixed>>, attachments: list<array<string, mixed>>} */
     private function validatedPayload(mixed $decoded): array
     {
         if (! is_array($decoded)) {
@@ -235,6 +242,8 @@ final readonly class ImportProfileExport
             'profile' => $decoded['profile'],
             'parties' => $this->listOfArrays($decoded['parties'] ?? null),
             'records' => $this->listOfArrays($decoded['records'] ?? null),
+            'trusted_contacts' => $this->listOfArrays($decoded['trusted_contacts'] ?? null),
+            'legacy_access_requests' => $this->listOfArrays($decoded['legacy_access_requests'] ?? null),
             'attachments' => $this->listOfArrays($decoded['attachments'] ?? null),
         ];
     }
@@ -334,6 +343,7 @@ final readonly class ImportProfileExport
             'title' => $this->requiredString($recordData, 'title'),
             'note' => $this->optionalString($recordData, 'note'),
             'is_archived' => $this->optionalBool($recordData, 'is_archived', false),
+            'is_handover_shared' => $this->optionalBool($recordData, 'is_handover_shared', false),
             'visibility' => $visibility,
         ]);
 
@@ -712,6 +722,63 @@ final readonly class ImportProfileExport
             ]);
             $obligation->setRelation('chargeTerms', $terms);
             $terms->forceFill(['terms_hash' => $this->chargeTermsHash->forObligation($obligation)])->save();
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $contacts
+     * @return array<string, TrustedContact>
+     */
+    private function restoreTrustedContacts(FinancialProfile $profile, User $user, array $contacts): array
+    {
+        $map = [];
+        foreach ($contacts as $contactData) {
+            $oldId = $this->requiredUuid($contactData, 'id');
+            if (isset($map[$oldId])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $status = TrustedContactStatus::tryFrom($this->requiredString($contactData, 'status'));
+            if ($status === null) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $map[$oldId] = TrustedContact::query()->create([
+                'financial_profile_id' => $profile->getKey(),
+                'nominated_by' => $user->getKey(),
+                'name' => $this->requiredString($contactData, 'name'),
+                'email' => $this->requiredString($contactData, 'email'),
+                'status' => $status,
+                'verified_at' => $status === TrustedContactStatus::Verified ? $this->optionalString($contactData, 'verified_at') : null,
+                'last_reviewed_at' => $this->optionalString($contactData, 'last_reviewed_at'),
+                'review_due_at' => $this->optionalString($contactData, 'review_due_at'),
+            ]);
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $requests
+     * @param  array<string, TrustedContact>  $trustedContactIds
+     */
+    private function restoreLegacyAccessRequests(FinancialProfile $profile, User $user, array $requests, array $trustedContactIds): void
+    {
+        foreach ($requests as $requestData) {
+            $contact = $trustedContactIds[$this->requiredUuid($requestData, 'trusted_contact_id')] ?? null;
+            $status = LegacyAccessStatus::tryFrom($this->requiredString($requestData, 'status'));
+            if ($contact === null || $status === null) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            LegacyAccessRequest::query()->create([
+                'financial_profile_id' => $profile->getKey(),
+                'trusted_contact_id' => $contact->getKey(),
+                'status' => $status,
+                'reason' => $this->requiredString($requestData, 'reason'),
+                'proof_reference' => $this->requiredString($requestData, 'proof_reference'),
+                'access_expires_at' => $this->optionalString($requestData, 'access_expires_at'),
+                'decided_by' => null,
+                'decision_note' => $this->optionalString($requestData, 'decision_note'),
+                'decided_at' => $this->optionalString($requestData, 'decided_at'),
+            ]);
         }
     }
 

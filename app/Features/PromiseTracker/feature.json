@@ -16,6 +16,7 @@
         "table:import_rows",
         "table:instalment_allocations",
         "table:instalments",
+        "table:legacy_access_requests",
         "table:money_movements",
         "table:money_subjects",
         "table:notifications",
@@ -43,6 +44,7 @@
         "table:support_access_grants",
         "table:support_audit_entries",
         "table:support_cases",
+        "table:trusted_contacts",
         "table:users"
     ],
     "exports": [

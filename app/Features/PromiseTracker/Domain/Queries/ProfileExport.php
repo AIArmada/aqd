@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Models\ExchangeRate;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\InstalmentAllocation;
+use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
@@ -33,6 +34,7 @@ use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
+use App\Features\PromiseTracker\Models\TrustedContact;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Generator;
@@ -314,7 +316,11 @@ final readonly class ProfileExport
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
-            $this->writeBytes($handle, "\n],\n\"attachments\":[", $archive);
+            $this->writeBytes($handle, "\n],\n\"trusted_contacts\":[", $archive);
+            $this->writeJsonRows($handle, $this->trustedContactRows($profile), $archive);
+            $this->writeBytes($handle, "],\n\"legacy_access_requests\":[", $archive);
+            $this->writeJsonRows($handle, $this->legacyAccessRequestRows($profile), $archive);
+            $this->writeBytes($handle, "],\n\"attachments\":[", $archive);
             $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $archive);
             $this->writeBytes($handle, "],\n\"activity\":[", $archive);
             $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds), $archive);
@@ -323,6 +329,40 @@ final readonly class ProfileExport
             return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, array_values(array_unique($partyIds)));
         } finally {
             fclose($records);
+        }
+    }
+
+    /** @return Generator<int, array<string, mixed>> */
+    private function trustedContactRows(FinancialProfile $profile): Generator
+    {
+        foreach (TrustedContact::query()->where('financial_profile_id', $profile->getKey())->oldest('created_at')->oldest('id')->lazy(200) as $contact) {
+            yield [
+                'id' => $contact->getKey(),
+                'name' => $contact->name,
+                'email' => $contact->email,
+                'status' => $contact->status->value,
+                'verified_at' => $contact->verified_at?->toIso8601String(),
+                'last_reviewed_at' => $contact->last_reviewed_at?->toIso8601String(),
+                'review_due_at' => $contact->review_due_at?->toIso8601String(),
+            ];
+        }
+    }
+
+    /** @return Generator<int, array<string, mixed>> */
+    private function legacyAccessRequestRows(FinancialProfile $profile): Generator
+    {
+        foreach (LegacyAccessRequest::query()->where('financial_profile_id', $profile->getKey())->with('decider')->oldest('created_at')->oldest('id')->lazy(200) as $request) {
+            yield [
+                'id' => $request->getKey(),
+                'trusted_contact_id' => $request->trusted_contact_id,
+                'status' => $request->status->value,
+                'reason' => $request->reason,
+                'proof_reference' => $request->proof_reference,
+                'access_expires_at' => $request->access_expires_at?->toIso8601String(),
+                'decided_by_name' => $request->decider?->name,
+                'decision_note' => $request->decision_note,
+                'decided_at' => $request->decided_at?->toIso8601String(),
+            ];
         }
     }
 
@@ -521,6 +561,7 @@ final readonly class ProfileExport
             'title' => $record->title,
             'note' => $record->note,
             'is_archived' => $record->is_archived,
+            'is_handover_shared' => $record->is_handover_shared,
             'visibility' => $record->visibility->value,
             'created_by_name' => $record->creator->name ?? ($record->created_by === null ? null : __('app.deleted_account')),
             'parties' => $record->partyLinks->sortBy('id')->map(fn (RecordParty $link): array => [

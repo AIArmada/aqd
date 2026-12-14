@@ -6,6 +6,7 @@ use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
+use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
@@ -79,6 +80,7 @@ class TranslationKeyCoverageTest extends TestCase
             'promises.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
             'share.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
             'promises.statuses' => array_map(static fn (ObligationStatus $status): string => $status->value, ObligationStatus::cases()),
+            'legacy.statuses' => array_map(static fn (LegacyAccessStatus $status): string => $status->value, LegacyAccessStatus::cases()),
             'promises.filters' => array_map(static fn (RecordArchiveFilter $filter): string => $filter->value, RecordArchiveFilter::cases()),
             'promises.directions' => array_map(static fn (Direction $direction): string => $direction->value, Direction::cases()),
             'promises.direction_descriptions.payable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
