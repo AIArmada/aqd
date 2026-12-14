@@ -901,7 +901,7 @@ final class Show extends Component
         return view('livewire.promises.show', [
             'obligation' => $obligation,
             'positions' => $positions,
-            'settlementLabel' => $obligation->direction->forBalance($balances[$obligation->moneySubject?->currency ?? ''] ?? 0) === Direction::Receivable
+            'settlementLabel' => $obligation->direction->forBalance($balances[$obligation->moneySubject->currency ?? ''] ?? 0) === Direction::Receivable
                 ? __('promises.record_collection')
                 : __('promises.record_payment'),
             'quantityPosition' => $quantityPosition,
