@@ -508,13 +508,22 @@ test('repayment allocations and projections use the current monetary direction a
     expect(app(PlanProgress::class)->forPlan($plan)[$allocation->getKey()]['paid_minor'])->toBe(500);
 });
 
-
 test('duplicate budget period dates return validation without replacing the original', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $original = planBudget($user, '100.00');
 
     expect(fn () => planBudget($user, '200.00'))->toThrow(ValidationException::class, __('plans.duplicate_period'));
+    Livewire::actingAs($user)->test(Index::class, ['profile' => $profile])
+        ->set('startsOn', $original->starts_on->toDateString())
+        ->set('endsOn', $original->ends_on->toDateString())
+        ->set('income', '200.00')
+        ->set('essentials', '0')
+        ->set('reserve', '0')
+        ->call('createPeriod')
+        ->assertHasErrors(['startsOn'])
+        ->assertSee(__('plans.duplicate_period'));
+
     expect($profile->budgetPeriods()->count())->toBe(1)
         ->and($original->refresh()->income_minor)->toBe(10000);
 
