@@ -1,209 +1,45 @@
 {
   "schema": 1,
   "name": "PromiseTracker",
-  "owns": {
-    "table:activity_entries": [
-      "App\\Features\\PromiseTracker\\Persistence\\ActivityLogger"
-    ],
-    "table:api_tokens": [
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\TouchApiToken",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\CreateApiToken",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\RevokeApiToken"
-    ],
-    "table:attachments": [
-      "App\\Features\\PromiseTracker\\Actions\\Evidence\\AttachEvidence",
-      "App\\Features\\PromiseTracker\\Actions\\Evidence\\DetachEvidence",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport"
-    ],
-    "table:budget_periods": [
-      "App\\Features\\PromiseTracker\\Actions\\Plans\\CreateBudgetPeriod"
-    ],
-    "table:commitment_subjects": [
-      "App\\Features\\PromiseTracker\\Persistence\\PromiseSubjectWriter",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\CompleteCommitment",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\ReopenCommitment"
-    ],
-    "table:exchange_rates": [
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\SetExchangeRate"
-    ],
-    "table:financial_profiles": [
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\SeedDemoAccount",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\CreatePersonalProfile",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\UpdateFinancialProfile"
-    ],
-    "table:import_batches": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportCsv"
-    ],
-    "table:import_rows": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ConfirmImportRow",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\DismissImportRow",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportCsv",
-      "App\\Features\\PromiseTracker\\Persistence\\ImportMatcher"
-    ],
-    "table:instalment_allocations": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Persistence\\InstalmentAllocator"
-    ],
-    "table:instalments": [
-      "App\\Features\\PromiseTracker\\Actions\\Money\\GenerateInstalmentSchedule",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\RegenerateInstalments",
-      "App\\Features\\PromiseTracker\\Persistence\\InstalmentAllocator"
-    ],
-    "table:money_movements": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\OffsetObligations",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\RecordMoneyMovement",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\VoidMovement",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\GenerateCharges",
-      "App\\Features\\PromiseTracker\\Persistence\\MovementConfirmation",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\DismissProposedMovement",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\SaveChargeTerms"
-    ],
-    "table:money_subjects": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Persistence\\PromiseSubjectWriter"
-    ],
-    "table:notifications": [
-      "App\\Features\\PromiseTracker\\Actions\\Notifications\\MarkNotificationsRead",
-      "App\\Features\\PromiseTracker\\Actions\\Reminders\\SendDueReminders"
-    ],
-    "table:obligation_charge_terms": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\SaveChargeTerms",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\GenerateCharges",
-      "App\\Features\\PromiseTracker\\Persistence\\MovementConfirmation",
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\AcknowledgeShare",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\RecordMoneyMovement"
-    ],
-    "table:obligation_shares": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\SetObligationShares"
-    ],
-    "table:obligations": [
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\AddObligation",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\ChangeObligationStatus",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\CompleteCommitment",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\CreatePromise",
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\DisputeShare",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\OffsetObligations",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\RecordMoneyMovement",
-      "App\\Features\\PromiseTracker\\Actions\\Obligations\\ReopenCommitment",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\UpdatePromiseDetails",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\VoidMovement",
-      "App\\Features\\PromiseTracker\\Actions\\Money\\GenerateCharges",
-      "App\\Features\\PromiseTracker\\Persistence\\MovementConfirmation",
-      "App\\Features\\PromiseTracker\\Actions\\Quantities\\CorrectQuantityReturn",
-      "App\\Features\\PromiseTracker\\Actions\\Quantities\\ReturnQuantity"
-    ],
-    "table:parties": [
-      "App\\Features\\PromiseTracker\\Actions\\Records\\AddRecordGuarantor",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\ArchiveParty",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\ResolveCounterparty",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\RestoreParty"
-    ],
-    "table:party_contacts": [
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\AddPartyContact",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\RemovePartyContact",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\SetPrimaryContact"
-    ],
-    "table:party_relationships": [
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\AddPartyRelationship",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\RemovePartyRelationship"
-    ],
-    "table:payment_destinations": [
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\AddPaymentDestination",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\RemovePaymentDestination",
-      "App\\Features\\PromiseTracker\\Actions\\Parties\\VerifyPaymentDestination"
-    ],
-    "table:plan_allocations": [
-      "App\\Features\\PromiseTracker\\Actions\\Plans\\GeneratePlan"
-    ],
-    "table:profile_invites": [
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\AcceptInvitation",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\InviteMember",
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\RevokeProfileInvite"
-    ],
-    "table:profile_members": [
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\SeedDemoAccount",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\AcceptInvitation",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\ChangeMemberRole",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\CreatePersonalProfile",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\RemoveMember"
-    ],
-    "table:quantity_returns": [
-      "App\\Features\\PromiseTracker\\Actions\\Quantities\\CorrectQuantityReturn",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Quantities\\ReturnQuantity"
-    ],
-    "table:quantity_subjects": [
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Persistence\\PromiseSubjectWriter"
-    ],
-    "table:record_parties": [
-      "App\\Features\\PromiseTracker\\Actions\\Records\\AddRecordGuarantor",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\CreatePromise",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\RemoveRecordGuarantor"
-    ],
-    "table:record_shares": [
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\AcknowledgeShare",
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\CreateRecordShare",
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\DisputeShare",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Shares\\RevokeRecordShare"
-    ],
-    "table:records": [
-      "App\\Features\\PromiseTracker\\Actions\\Records\\ArchiveRecord",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\CreatePromise",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\DeleteRecord",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\RestoreRecord",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\SaveNote",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\SetRecordVisibility",
-      "App\\Features\\PromiseTracker\\Actions\\Records\\UpdatePromiseDetails"
-    ],
-    "table:reminders": [
-      "App\\Features\\PromiseTracker\\Actions\\Reminders\\DismissReminder",
-      "App\\Features\\PromiseTracker\\Actions\\Reminders\\ScheduleReminder",
-      "App\\Features\\PromiseTracker\\Actions\\Reminders\\SnoozeReminder",
-      "App\\Features\\PromiseTracker\\Actions\\Reminders\\SendDueReminders"
-    ],
-    "table:repayment_plans": [
-      "App\\Features\\PromiseTracker\\Actions\\Plans\\GeneratePlan"
-    ],
-    "table:support_access_grants": [
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\ApproveSupportAccess",
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\RequestSupportAccess",
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\RevokeSupportAccess",
-      "App\\Features\\PromiseTracker\\Actions\\Support\\ExpireSupportAccessGrants"
-    ],
-    "table:support_audit_entries": [
-      "App\\Features\\PromiseTracker\\Persistence\\SupportAuditLogger"
-    ],
-    "table:support_cases": [
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\CloseSupportCase",
-      "App\\Features\\PromiseTracker\\Actions\\Staff\\OpenSupportCase"
-    ],
-    "table:users": [
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\CreateNewUser",
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\DeleteUserAccount",
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\ResetUserPassword",
-      "App\\Features\\PromiseTracker\\Actions\\Auth\\SeedDemoAccount",
-      "App\\Features\\PromiseTracker\\Actions\\Profiles\\UpdateUserLocale",
-      "App\\Features\\PromiseTracker\\Persistence\\SaveAppAuthenticationSecret"
-    ],
-    "store:private": [
-      "App\\Features\\PromiseTracker\\Actions\\Evidence\\AttachEvidence",
-      "App\\Features\\PromiseTracker\\Actions\\Evidence\\DetachEvidence",
-      "App\\Features\\PromiseTracker\\Actions\\Imports\\ImportProfileExport",
-      "App\\Features\\PromiseTracker\\Persistence\\ProfileExportStorage"
-    ]
-  },
-  "extensions": {}
+  "owns": [
+    "table:activity_entries",
+    "table:api_tokens",
+    "table:attachments",
+    "table:budget_periods",
+    "table:commitment_subjects",
+    "table:exchange_rates",
+    "table:financial_profiles",
+    "table:import_batches",
+    "table:import_rows",
+    "table:instalment_allocations",
+    "table:instalments",
+    "table:money_movements",
+    "table:money_subjects",
+    "table:notifications",
+    "table:obligation_charge_terms",
+    "table:obligation_shares",
+    "table:obligations",
+    "table:parties",
+    "table:party_contacts",
+    "table:party_relationships",
+    "table:payment_destinations",
+    "table:plan_allocations",
+    "table:profile_invites",
+    "table:profile_members",
+    "table:quantity_returns",
+    "table:quantity_subjects",
+    "table:record_parties",
+    "table:record_shares",
+    "table:records",
+    "table:reminders",
+    "table:repayment_plans",
+    "table:support_access_grants",
+    "table:support_audit_entries",
+    "table:support_cases",
+    "table:users",
+    "store:private"
+  ],
+  "exports": [
+    "FeatureServiceProvider.php"
+  ]
 }

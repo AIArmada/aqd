@@ -102,8 +102,82 @@ jobs:
       - name: Migrate test database
         run: php artisan migrate --force
 
-      - name: Canonical Dune CI
-        run: composer ci
+      - name: Prepare development cache
+        id: prepare-quality
+        run: mkdir -p .dune/cache
+
+      - name: Restore dune-analysis cache
+        id: dune-analysis-cache
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/phpstan/*/cache/resultCache.php
+          key: ${{ runner.os }}-${{ runner.arch }}-php86-dune-analysis-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-php86-dune-analysis-v2-
+
+      - name: Run dune-analysis
+        id: run-dune-analysis
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        run: |
+          status=0
+          composer dune:ci || status=$?
+          echo "result-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Save dune-analysis cache
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.dune-analysis-cache.outcome == 'success' && (steps.run-dune-analysis.outputs.result-status == '0' || steps.run-dune-analysis.outputs.result-status == '1') && hashFiles('.dune/cache/phpstan/*/cache/resultCache.php') != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/phpstan/*/cache/resultCache.php
+          key: ${{ steps.dune-analysis-cache.outputs.cache-primary-key }}
+
+      - name: Restore pint cache
+        id: pint-cache
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/pint.cache
+          key: ${{ runner.os }}-${{ runner.arch }}-php86-pint-v1-${{ hashFiles('composer.lock', 'pint.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-php86-pint-v1-${{ hashFiles('composer.lock', 'pint.json') }}-
+
+      - name: Run pint
+        id: run-pint
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        run: composer quality:pint
+
+      - name: Save pint cache
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.pint-cache.outcome == 'success' && steps.run-pint.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/pint.cache
+          key: ${{ steps.pint-cache.outputs.cache-primary-key }}
+
+      - name: Restore rector cache
+        id: rector-cache
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/rector
+          key: ${{ runner.os }}-${{ runner.arch }}-php86-rector-v1-${{ hashFiles('composer.lock', 'rector.php') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-php86-rector-v1-${{ hashFiles('composer.lock', 'rector.php') }}-
+
+      - name: Run rector
+        id: run-rector
+        if: ${{ !cancelled() && steps.prepare-quality.outcome == 'success' }}
+        run: composer quality:rector
+
+      - name: Save rector cache
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && steps.rector-cache.outcome == 'success' && steps.run-rector.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dune/cache/rector
+          key: ${{ steps.rector-cache.outputs.cache-primary-key }}
 
       - name: Verify production boot without dev dependencies
         env:

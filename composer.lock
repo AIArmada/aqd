@@ -12554,34 +12554,37 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/AIArmada/dune.git",
-                "reference": "a366248b0b3a27dbc09d6f0595889d1b244051bb668e18efbfaf8129cf03cea6"
+                "reference": "81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AIArmada/dune/zipball/a366248b0b3a27dbc09d6f0595889d1b244051bb668e18efbfaf8129cf03cea6",
-                "reference": "a366248b0b3a27dbc09d6f0595889d1b244051bb668e18efbfaf8129cf03cea6",
+                "url": "https://api.github.com/repos/AIArmada/dune/zipball/81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763",
+                "reference": "81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763",
                 "shasum": ""
             },
             "require": {
                 "ext-dom": "*",
                 "ext-libxml": "*",
                 "ext-tokenizer": "*",
-                "larastan/larastan": "^3.16.0",
-                "laravel/pint": "^1.32.3",
                 "league/commonmark": "^2.10.11",
+                "nette/neon": "^4.0.1",
                 "nikic/php-parser": "^5.10.0",
-                "pestphp/pest": "^5.4.0",
                 "php": "^8.6",
                 "phpstan/phpstan": "^2.4.0",
-                "rector/rector": "^2.9.3",
                 "symfony/process": "^8.2.0"
             },
             "require-dev": {
-                "laravel/framework": "^13.45.0"
+                "larastan/larastan": "^3.16.0",
+                "laravel/framework": "^13.46.0",
+                "laravel/pint": "^1.32.3",
+                "pestphp/pest": "^5.4.0",
+                "rector/rector": "^2.9.3"
             },
             "suggest": {
+                "larastan/larastan": "Optional Laravel-aware type inference for Dune ownership analysis",
                 "laravel/boost": "Optional Laravel ecosystem context and integration with Dune guidelines and skills",
-                "orchestra/testbench": "Boots a Laravel application for package integration tests"
+                "orchestra/testbench": "Boots a Laravel application for package integration tests",
+                "pestphp/pest": "Required by Dune's optional reconciled Pest test commands"
             },
             "default-branch": true,
             "bin": [
@@ -12594,68 +12597,17 @@
                 }
             },
             "scripts": {
-                "dune:check": [
-                    "@php bin/dune check"
-                ],
                 "test": [
-                    "Composer\\Config::disableProcessTimeout",
-                    "@dune:check",
-                    "@dune:tests"
+                    "@ci"
                 ],
                 "ci": [
                     "Composer\\Config::disableProcessTimeout",
-                    "@dune:ci"
-                ],
-                "dune:ci": [
+                    "@quality",
                     "@php bin/dune ci"
                 ],
-                "dune:architecture": [
-                    "@php bin/dune architecture"
-                ],
-                "dune:analyse": [
-                    "@php bin/dune analyse"
-                ],
-                "dune:lint": [
-                    "@php bin/dune lint"
-                ],
-                "dune:format": [
-                    "@php bin/dune format"
-                ],
-                "dune:refactor": [
-                    "@php bin/dune refactor"
-                ],
-                "dune:doctor": [
-                    "@php bin/dune doctor"
-                ],
-                "dune:sync": [
-                    "@php bin/dune sync"
-                ],
-                "dune:inventory": [
-                    "@php bin/dune inventory"
-                ],
-                "dune:rules": [
-                    "@php bin/dune rules"
-                ],
-                "dune:cache:check": [
-                    "@php bin/dune cache:check"
-                ],
-                "dune:routes:snapshot": [
-                    "@php bin/dune routes:snapshot"
-                ],
-                "dune:routes:compare": [
-                    "@php bin/dune routes:compare"
-                ],
-                "dune:coverage": [
-                    "@php bin/dune coverage"
-                ],
-                "dune:verify:map": [
-                    "@php bin/dune verify:map"
-                ],
-                "dune:tests": [
-                    "@php bin/dune tests"
-                ],
-                "dune:ci:prepare": [
-                    "@php bin/dune ci:prepare"
+                "quality": [
+                    "pint --test -v",
+                    "rector process --dry-run"
                 ]
             },
             "license": [
@@ -12666,7 +12618,7 @@
                 "source": "https://github.com/AIArmada/dune/tree/main",
                 "issues": "https://github.com/AIArmada/dune/issues"
             },
-            "time": "2026-12-10T07:38:12+00:00"
+            "time": "2026-12-12T07:31:33+00:00"
         },
         {
             "name": "brianium/paratest",
@@ -13928,6 +13880,79 @@
             ],
             "time": "2026-08-11T10:17:44+00:00",
             "published-time": "2026-08-11T10:29:20+00:00"
+        },
+        {
+            "name": "nette/neon",
+            "version": "v4.0.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/nette/neon.git",
+                "reference": "8fd6289466739c13f4b196936fa185bd933e1ddb"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/nette/neon/zipball/8fd6289466739c13f4b196936fa185bd933e1ddb",
+                "reference": "8fd6289466739c13f4b196936fa185bd933e1ddb",
+                "shasum": ""
+            },
+            "require": {
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "php": "8.4 - 8.6"
+            },
+            "require-dev": {
+                "nette/phpstan-rules": "^1.0",
+                "nette/tester": "^2.4",
+                "phpstan/extension-installer": "^1.4@stable",
+                "phpstan/phpstan": "^2.3@stable",
+                "tracy/tracy": "^2.7"
+            },
+            "bin": [
+                "bin/neon-lint"
+            ],
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-master": "4.0-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nette\\": "src"
+                },
+                "classmap": [
+                    "src/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "BSD-3-Clause",
+                "GPL-2.0-only",
+                "GPL-3.0-only"
+            ],
+            "authors": [
+                {
+                    "name": "David Grudl",
+                    "homepage": "https://davidgrudl.com"
+                }
+            ],
+            "description": "🍸 Nette NEON: a human-friendly data format, simpler than YAML and with entities for objects. Comes with a fast encoder and decoder.",
+            "homepage": "https://neon.nette.org",
+            "keywords": [
+                "config",
+                "configuration",
+                "data format",
+                "neon",
+                "nette",
+                "parser",
+                "yaml"
+            ],
+            "support": {
+                "issues": "https://github.com/nette/neon/issues",
+                "source": "https://github.com/nette/neon/tree/v4.0.1"
+            },
+            "time": "2026-11-06T01:23:16+00:00",
+            "published-time": "2026-11-06T01:28:03+00:00"
         },
         {
             "name": "nunomaduro/collision",
