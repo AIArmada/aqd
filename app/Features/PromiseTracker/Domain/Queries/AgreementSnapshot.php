@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -70,7 +71,7 @@ final readonly class AgreementSnapshot
                     'currency' => $movement->currency,
                     'occurred_on' => $movement->occurred_on->toDateString(),
                 ])->values()->all(),
-                'charge_terms' => $obligation->chargeTerms === null || $obligation->moneySubject === null ? null : $this->chargeTermsHash->canonical($obligation, (int) $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->currency === $obligation->moneySubject?->currency && in_array($movement->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))->sum('amount_minor')),
+                'charge_terms' => $obligation->chargeTerms === null || $obligation->moneySubject === null ? null : $this->chargeTermsHash->canonical($obligation, Money::sumMinor($obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->currency === $obligation->moneySubject?->currency && in_array($movement->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))->map(static fn (MoneyMovement $movement): int => $movement->amount_minor))),
                 'instalments' => $obligation->instalments->map(fn (Instalment $instalment): array => [
                     'sequence' => $instalment->sequence,
                     'due_on' => $instalment->due_on->toDateString(),

@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
@@ -176,7 +177,7 @@ final readonly class ChargeSchedulePreview
                 'basis' => (string) $terms->basis,
                 'estimated' => true,
             ];
-            $reservedProposed += $calculation['amount_minor'];
+            $reservedProposed = Money::addMinor($reservedProposed, $calculation['amount_minor']);
             $start = $next;
             $next = $this->nextPeriod($calculationAnchor, $start, (string) $terms->period);
         }
@@ -186,12 +187,12 @@ final readonly class ChargeSchedulePreview
 
     private function principalTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function openingDate(Obligation $obligation, string $currency): ?CarbonImmutable
@@ -209,7 +210,7 @@ final readonly class ChargeSchedulePreview
 
     private function proposedChargesTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Proposed->value)
@@ -220,7 +221,7 @@ final readonly class ChargeSchedulePreview
                 MoneyEntry::Fee->value,
                 MoneyEntry::Penalty->value,
             ])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function nextPeriod(CarbonImmutable $anchor, CarbonImmutable $date, string $period): CarbonImmutable

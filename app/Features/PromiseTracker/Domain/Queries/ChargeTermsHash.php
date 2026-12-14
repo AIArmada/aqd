@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
@@ -32,12 +33,12 @@ final class ChargeTermsHash
             throw new \InvalidArgumentException('Charge terms require a money obligation.');
         }
 
-        $principalMinor ??= (int) MoneyMovement::query()
+        $principalMinor ??= Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $obligation->moneySubject->currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
 
         $canonical = [
             'allocation_order' => $terms->allocation_order,

@@ -34,6 +34,7 @@ use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -417,6 +418,30 @@ class RestoreZipTest extends TestCase
                 self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
+        }
+    }
+
+    public function test_zip_restore_rejects_out_of_range_balances_without_persisting_a_profile(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Maximum restore',
+            'direction' => Direction::Payable->value,
+            'amount' => '92233720368547758.07',
+        ], 'MYR'));
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $movement = $payload['records'][0]['obligations'][0]['confirmed_movements'][0];
+        $movement['id'] = (string) Str::uuid();
+        $movement['entry'] = MoneyEntry::Advance->value;
+        $movement['amount_minor'] = 1;
+        $payload['records'][0]['obligations'][0]['confirmed_movements'][] = $movement;
+
+        try {
+            $this->restorePayload($user, $payload);
+            self::fail('An out of range balance must not be restored.');
+        } catch (ValidationException) {
+            self::assertSame(1, $user->financialProfiles()->count());
         }
     }
 

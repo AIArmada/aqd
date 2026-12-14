@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\BudgetPeriod;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -127,7 +128,7 @@ final readonly class PromiseFreeProjection
 
         usort($receivables, static fn (array $left, array $right): int => $right['amount_minor'] <=> $left['amount_minor']);
         $base = $this->simulate($payables, $period->capacity(), $strategy);
-        $extraCapacity = (int) bcdiv(bcadd(bcmul((string) $period->capacity(), '110', 0), '99', 0), '100', 0);
+        $extraCapacity = Money::checkedMinor(bcdiv(bcadd(bcmul((string) $period->capacity(), '110', 0), '99', 0), '100', 0));
         $extra = $this->simulate($payables, $extraCapacity, $strategy);
 
         return [
@@ -161,9 +162,9 @@ final readonly class PromiseFreeProjection
                     $charge = min($charge, $promise['cap_remaining']);
                     $promise['cap_remaining'] = max(0, $promise['cap_remaining'] - $charge);
                 }
-                $promise['charges_remaining'] = (int) $promise['charges_remaining'] + $charge;
-                $promise['balance'] = (int) $promise['principal_remaining'] + (int) $promise['charges_remaining'];
-                $estimatedCharges += $charge;
+                $promise['charges_remaining'] = Money::addMinor($promise['charges_remaining'], $charge);
+                $promise['balance'] = Money::addMinor($promise['principal_remaining'], $promise['charges_remaining']);
+                $estimatedCharges = Money::addMinor($estimatedCharges, $charge);
             }
             unset($promise);
 
@@ -206,10 +207,7 @@ final readonly class PromiseFreeProjection
         }
 
         $raw = bcdiv(bcmul((string) $amount, $annualRate, 12), '12', 12);
-        $whole = (int) bcadd($raw, '0', 0);
-        $fraction = bcsub($raw, (string) $whole, 12);
-
-        return bccomp($fraction, '0.5', 12) >= 0 ? $whole + 1 : $whole;
+        return Money::checkedMinor(bcadd($raw, '0.5', 0));
     }
 
     /** @param array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int} $promise */
@@ -224,7 +222,7 @@ final readonly class PromiseFreeProjection
             $promise['charges_remaining'] = (int) $promise['charges_remaining'] - $chargesPaid;
             $promise['principal_remaining'] = max(0, (int) $promise['principal_remaining'] - ($amount - $chargesPaid));
         }
-        $promise['balance'] = (int) $promise['principal_remaining'] + (int) $promise['charges_remaining'];
+        $promise['balance'] = Money::addMinor($promise['principal_remaining'], $promise['charges_remaining']);
     }
 
     /** @param list<array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int}> $promises

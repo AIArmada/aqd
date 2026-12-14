@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use OverflowException;
 
 final readonly class GenerateCharges
 {
@@ -59,6 +61,12 @@ final readonly class GenerateCharges
         foreach ($obligations as $obligation) {
             try {
                 $generated += $this->forObligation($obligation, $today);
+            } catch (OverflowException $exception) {
+                $skipped++;
+                Log::notice('Automatic charges exceeded the supported monetary range.', [
+                    'obligation_id' => $obligation->getKey(),
+                    'reason' => $exception->getMessage(),
+                ]);
             } catch (ValidationException $exception) {
                 $skipped++;
                 Log::notice('Automatic charges were skipped by the profile guard.', [
@@ -274,10 +282,10 @@ final readonly class GenerateCharges
                 if (! $created) {
                     $reservedProposed = max(0, $reservedProposed - (int) $movement->amount_minor);
                 }
-                $alreadyCharged += (int) $movement->amount_minor;
+                $alreadyCharged = Money::addMinor($alreadyCharged, $movement->amount_minor);
                 $this->outstandingBalance->forget($obligation);
             } elseif ($created && $movement->status === MovementStatus::Proposed) {
-                $reservedProposed += (int) $movement->amount_minor;
+                $reservedProposed = Money::addMinor($reservedProposed, $movement->amount_minor);
             }
 
             $generated += $created ? 1 : 0;
@@ -329,7 +337,7 @@ final readonly class GenerateCharges
             $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
             $overdueMinor = abs($balance);
             $rawPenalty = bcdiv(bcmul((string) $overdueMinor, (string) $terms->penalty_value, 12), '10000', 12);
-            $amountMinor = (int) bcadd($rawPenalty, '0.5', 0);
+            $amountMinor = Money::checkedMinor(bcadd($rawPenalty, '0.5', 0));
             $calculation['overdue_balance_minor'] = $overdueMinor;
             $calculation['basis_points'] = (int) $terms->penalty_value;
         }
@@ -403,17 +411,17 @@ final readonly class GenerateCharges
 
     private function principalTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function proposedChargesTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Proposed->value)
@@ -424,7 +432,7 @@ final readonly class GenerateCharges
                 MoneyEntry::Fee->value,
                 MoneyEntry::Penalty->value,
             ])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function openingDate(Obligation $obligation, string $currency): ?CarbonImmutable

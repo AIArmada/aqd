@@ -91,6 +91,17 @@ final readonly class Money
         return self::checkedMinor((string) BigInteger::of($left)->plus($right));
     }
 
+    /** @param iterable<int> $amounts */
+    public static function sumMinor(iterable $amounts): int
+    {
+        $total = BigInteger::zero();
+        foreach ($amounts as $amount) {
+            $total = $total->plus($amount);
+        }
+
+        return self::checkedMinor((string) $total);
+    }
+
     public static function display(int $amountMinor, string $currency): string
     {
         return MoneyFormatter::formatMinor($amountMinor, StringNormalizer::uppercase($currency));

@@ -29,6 +29,8 @@ use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
+use App\Features\PromiseTracker\Domain\Queries\PartyExposure;
+use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Index as PeopleComponent;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Create as CreatePromiseComponent;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as ShowPromiseComponent;
@@ -523,4 +525,19 @@ test('voiding a movement cannot produce an out of range outstanding balance', fu
         ->toThrow(ValidationException::class);
     expect($payment->fresh()->status)->toBe(MovementStatus::Confirmed)
         ->and(app(MoneyBalanceQuery::class)->forObligation($obligation))->toBe(['MYR' => PHP_INT_MAX]);
+});
+
+test('profile and counterparty totals fail explicitly rather than silently saturating', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    foreach (['92233720368547758.07', '0.01'] as $amount) {
+        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Aggregate counterparty',
+            'direction' => Direction::Payable->value,
+            'amount' => $amount,
+        ], 'MYR'));
+    }
+
+    expect(fn () => app(ProfileTotals::class)->forProfile($profile, $user))->toThrow(OverflowException::class)
+        ->and(fn () => app(PartyExposure::class)->forParty($profile->parties()->sole(), $user))->toThrow(OverflowException::class);
 });

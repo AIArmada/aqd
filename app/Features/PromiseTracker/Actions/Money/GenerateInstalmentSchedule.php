@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -51,7 +52,7 @@ final readonly class GenerateInstalmentSchedule
             $currency = (string) $locked->moneySubject->currency;
             $this->outstandingBalance->forget($locked);
             $balance = $this->outstandingBalance->forObligation($locked)[$currency] ?? 0;
-            $totalMinor = abs($balance) + $this->unpostedFixedTotalProfit($locked, $currency);
+            $totalMinor = Money::addMinor(abs($balance), $this->unpostedFixedTotalProfit($locked, $currency));
             if ($totalMinor <= 0) {
                 throw ValidationException::withMessages(['schedule' => 'A schedule needs a positive outstanding balance.']);
             }
@@ -89,27 +90,27 @@ final readonly class GenerateInstalmentSchedule
             return 0;
         }
 
-        $principalMinor = (int) MoneyMovement::query()
+        $principalMinor = Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
         $expectedProfit = max(0, (int) $terms->total_payable_minor - $principalMinor);
-        $confirmedProfit = (int) MoneyMovement::query()
+        $confirmedProfit = Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->where('entry', MoneyEntry::ProfitCharge->value)
             ->whereJsonContains('calculation', ['fixed_total' => true])
-            ->sum('amount_minor');
-        $proposedProfit = (int) MoneyMovement::query()
+            ->sum('amount_minor'));
+        $proposedProfit = Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Proposed->value)
             ->where('entry', MoneyEntry::ProfitCharge->value)
             ->whereJsonContains('calculation', ['fixed_total' => true])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
 
         return max(0, max($expectedProfit, $proposedProfit) - $confirmedProfit);
     }

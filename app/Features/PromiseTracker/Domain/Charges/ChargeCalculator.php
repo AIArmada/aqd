@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Charges;
 
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -78,7 +79,7 @@ final class ChargeCalculator
         }
 
         $rate = $terms->rate === null ? null : (string) $terms->rate;
-        $amountMinor = 0;
+        $roundedAmount = '0';
         if ($basis !== 'fixed_total'
             && $basisAmountMinor > 0
             && $rate !== null
@@ -89,18 +90,16 @@ final class ChargeCalculator
                 $periodFactor,
                 self::SCALE,
             );
-            $amountMinor = (int) bcadd($rawAmount, '0.5', 0);
+            $roundedAmount = bcadd($rawAmount, '0.5', 0);
         }
 
         $capMinor = $terms->cap_minor === null ? null : (int) $terms->cap_minor;
         $alreadyCharged = max(0, $alreadyChargedConfirmedTotalMinor);
         $reservedProposed = max(0, $reservedProposedTotalMinor);
-        $capUsed = $alreadyCharged + $reservedProposed;
+        $capUsed = Money::addMinor($alreadyCharged, $reservedProposed);
         $capRemaining = $capMinor === null ? null : max(0, $capMinor - $capUsed);
-        $capApplied = $capRemaining !== null && $amountMinor > $capRemaining;
-        if ($capApplied) {
-            $amountMinor = $capRemaining;
-        }
+        $capApplied = $capRemaining !== null && bccomp($roundedAmount, (string) $capRemaining, 0) > 0;
+        $amountMinor = $capApplied ? $capRemaining : Money::checkedMinor($roundedAmount);
 
         return [
             'amount_minor' => max(0, $amountMinor),

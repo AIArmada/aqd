@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\PlanAllocation;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ final class PlanProgress
                 ->get();
 
             foreach ($rows as $row) {
-                $paidByObligation[(string) $row->obligation_id][(string) $row->entry] = (int) $row->paid_minor;
+                $paidByObligation[(string) $row->obligation_id][(string) $row->entry] = Money::checkedMinor((string) $row->paid_minor);
             }
         }
 
