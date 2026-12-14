@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'export_private_statements' => 'Download my statement proposals',
+    'export_private_statements_intro' => 'Export your own uploaded statement rows, including former workspaces. The file excludes linked promise details. Keep it private.',
     'import_private_intro' => 'Statement proposals are private to the uploader. Confirming a row uses the normal movement action and the selected promise’s visibility.',
     'import_unavailable' => 'This statement cannot be imported into this workspace.',
     'ownership_offer_title' => 'Transfer workspace ownership',

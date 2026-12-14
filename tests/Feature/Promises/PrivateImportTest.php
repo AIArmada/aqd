@@ -53,6 +53,13 @@ test('statement proposals are private to the uploader and duplicate input cannot
     $screen->call('$refresh')->assertForbidden();
     expect(fn () => app(ConfirmImportRow::class)->handle($editor, $row))->toThrow(AuthorizationException::class);
     expect(fn () => app(DismissImportRow::class)->handle($editor, $row))->toThrow(AuthorizationException::class);
+    $url = route('private-statements.export');
+    $this->actingAs($editor)->get($url)->assertRedirect(route('password.confirm'));
+    $response = $this->withSession(['auth.password_confirmed_at' => time()])->get($url)->assertOk();
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    expect($response->streamedContent())->toContain('personal-statement.csv', 'Private bank narrative')->not->toContain('Private import match');
+    $foreign = $this->actingAs($owner)->get($url)->assertOk();
+    expect($foreign->streamedContent())->not->toContain('personal-statement.csv', 'Private bank narrative');
     expect($row->fresh()->status)->toBe(ImportRowStatus::Pending)
         ->and($profile->importBatches()->count())->toBe(1);
 });

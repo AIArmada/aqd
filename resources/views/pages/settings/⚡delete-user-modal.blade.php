@@ -101,7 +101,11 @@ new class extends Component {
                     @if (in_array('app.account_deletion_evidence_review', $blockers, true))
                         <flux:checkbox wire:model="disposeOwnedEvidence" :label="__('app.account_deletion_evidence_consent')" />
                     @endif
-                    <flux:link :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:link>
+                    <div class="flex flex-wrap gap-3">
+                        <flux:link :href="route('workspaces.index')">{{ __('app.workspace_memberships') }}</flux:link>
+                        <flux:link :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:link>
+                        <flux:link :href="route('private-statements.export')">{{ __('app.export_private_statements') }}</flux:link>
+                    </div>
                 @endif
             </div>
         @endif

@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'export_private_statements' => 'Muat turun cadangan penyata saya',
+    'export_private_statements_intro' => 'Eksport baris penyata yang anda muat naik sendiri, termasuk ruang kerja terdahulu. Fail ini tidak mengandungi butiran janji yang dipautkan. Simpan secara peribadi.',
     'import_private_intro' => 'Cadangan penyata hanya boleh dilihat oleh pemuat naik. Pengesahan baris menggunakan tindakan transaksi biasa dan keterlihatan janji yang dipilih.',
     'import_unavailable' => 'Penyata ini tidak boleh diimport ke ruang kerja ini.',
     'ownership_offer_title' => 'Pindahkan pemilikan ruang kerja',
