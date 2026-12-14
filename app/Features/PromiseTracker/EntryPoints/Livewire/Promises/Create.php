@@ -126,12 +126,16 @@ final class Create extends Component
 
     public function selectDirection(string $direction): void
     {
-        $this->direction = Direction::fromRequest($direction)->value;
+        $selected = Direction::tryFrom($direction);
+        abort_if($selected === null, 422);
+        $this->direction = $selected->value;
     }
 
     public function selectSubjectType(string $subjectType): void
     {
-        $this->subjectType = SubjectType::from($subjectType);
+        $selected = SubjectType::tryFrom($subjectType);
+        abort_if($selected === null, 422);
+        $this->subjectType = $selected;
     }
 
     public function save(CreatePromiseAction $createPromise): void
@@ -139,15 +143,19 @@ final class Create extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
 
+        if ($this->draftLoaded && $this->draftRevision !== $this->storedDraftRevision($user)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
+
         $data = CreatePromiseData::fromInput($this->captureInput(), $this->currency);
 
         $record = $createPromise->handle($user, $this->profile, $data);
 
-        if ($this->draftLoaded && $this->draftRevision === $this->storedDraftRevision($user)) {
+        if ($this->draftLoaded) {
             session()->forget($this->draftKey($user));
         }
 
-        session()->flash('promise-created', 'Promise added.');
+        session()->flash('promise-created', __('promises.promise_created'));
         $this->redirectRoute('promises.show', ['profile' => $this->profile, 'record' => $record], navigate: true);
     }
 
@@ -297,7 +305,7 @@ final class Create extends Component
             ? $partySearch->forProfile($this->profile, $this->partyName, $this->visibility->partyOwnerId($user->getKey()))
             : new Collection;
 
-        $hasDraft = session()->has($this->draftKey($user));
+        $hasDraft = $this->storedDraftRevision($user) !== null;
 
         return view('livewire.promises.create', compact('partyMatches', 'hasDraft'))
             ->layout('layouts.app', ['title' => __('promises.create_title')]);

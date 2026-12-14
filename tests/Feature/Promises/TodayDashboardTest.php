@@ -112,12 +112,13 @@ test('stale capture tabs cannot replace or discard a newer saved draft', functio
     $second->call('resumeDraft')->assertSet('partyName', 'First draft')->set('partyName', 'Updated draft')->call('saveDraft')->assertHasNoErrors();
     $first->call('discardDraft')->assertHasErrors('draft');
     $first->call('saveDraft')->assertHasErrors('draft');
-    $first->call('save')->assertRedirect();
+    $first->call('save')->assertHasErrors('draft');
+    expect($profile->records()->count())->toBe(0);
 
-    Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])
-        ->call('resumeDraft')->assertSet('partyName', 'Updated draft')
-        ->call('discardDraft')->assertHasNoErrors()->assertDontSee(__('promises.draft_available'));
+    $second->call('save')->assertRedirect();
+    $first->call('save')->assertHasErrors('draft');
     expect($profile->records()->count())->toBe(1);
+    Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])->assertDontSee(__('promises.draft_available'));
 });
 
 test('desktop and mobile navigation share the same authorized workspace destinations', function () {
@@ -128,4 +129,12 @@ test('desktop and mobile navigation share the same authorized workspace destinat
     foreach (['today.index', 'promises.index', 'promises.create', 'people.index', 'plans.index'] as $route) {
         expect(substr_count($response->getContent(), 'href="'.route($route, $profile).'"'))->toBeGreaterThanOrEqual(2);
     }
+});
+
+test('invalid capture selector values fail without a ledger write', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])->call('selectDirection', 'invalid')->assertStatus(422);
+    Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])->call('selectSubjectType', 'invalid')->assertStatus(422);
+    expect($profile->records()->count())->toBe(0);
 });

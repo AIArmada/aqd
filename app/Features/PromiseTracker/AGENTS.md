@@ -15,6 +15,7 @@ public boundary is worth introducing.
 | Quantity returns and corrections | `Actions/Quantities` |
 | Budget periods and repayment plans | `Actions/Plans` |
 | CSV and profile-export imports | `Actions/Imports` |
+| Consistent export snapshots | `Actions/Exports` |
 | Record shares and disputes | `Actions/Shares` |
 | Evidence attachments | `Actions/Evidence` |
 | Parties, contacts, payment destinations | `Actions/Parties` |
@@ -31,8 +32,7 @@ public boundary is worth introducing.
 Entrypoints adapt transport; concrete Actions implement local use cases.
 Add Api contracts/values only when another feature needs a public boundary.
 Read feature.json for durable resource ownership before changing writes.
-Keep Models internal. Named Actions/Persistence classes listed in feature.json may write owned state.
-If you add a write path, add its class to the matching resource in feature.json.
+Keep Models internal unless a real public boundary requires an explicit class-file export. The owning feature may mutate its declared resources using native Laravel behavior; resource ownership is not a per-class writer allowlist.
 If overriding FeatureServiceProvider::boot(), call parent::boot().
 
 Framework-managed tables (`sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
@@ -42,4 +42,4 @@ package `RoleAdministrationApi`, so `model_has_roles` has no application writer.
 
 ## Verification
 
-Run `vendor/bin/dune format && vendor/bin/dune refactor && vendor/bin/dune format && vendor/bin/dune sync && vendor/bin/dune doctor && composer ci` in a disposable PostgreSQL 19 environment. Use canonical Dune verification, not the removed local architecture or type-check commands.
+Run `vendor/bin/pint && vendor/bin/rector process && vendor/bin/pint && vendor/bin/dune sync && vendor/bin/dune doctor && composer ci` in a disposable PostgreSQL 19 environment. Use canonical Dune verification, not the removed local architecture or type-check commands.
