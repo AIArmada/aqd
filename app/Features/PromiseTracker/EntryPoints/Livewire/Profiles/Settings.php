@@ -56,6 +56,7 @@ final class Settings extends Component
                 'showHijri' => $this->showHijri,
             ]),
         );
+        $this->resetValidation();
         session()->flash('profile-settings-saved', __('app.profile_settings_saved'));
     }
 
