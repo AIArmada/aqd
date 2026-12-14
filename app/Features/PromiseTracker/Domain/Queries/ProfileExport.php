@@ -132,7 +132,7 @@ final readonly class ProfileExport
     }
 
     /**
-     * @param resource $handle
+     * @param  resource  $handle
      */
     public function write(FinancialProfile $profile, User $viewer, string $format, $handle): ProfileExportManifest
     {
@@ -174,17 +174,11 @@ final readonly class ProfileExport
                 return false;
             }
         }
-        foreach (array_chunk($manifest->activityIds, 1000) as $ids) {
-            if ($this->activityQuery($profile, $viewer, $manifest->recordIds)->whereKey($ids)->count() !== count($ids)) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all(array_chunk($manifest->activityIds, 1000), fn (array $ids): bool => $this->activityQuery($profile, $viewer, $manifest->recordIds)->whereKey($ids)->count() === count($ids));
     }
 
     /**
-     * @param resource $handle
+     * @param  resource  $handle
      */
     private function writeCsv(FinancialProfile $profile, User $viewer, $handle): ProfileExportManifest
     {

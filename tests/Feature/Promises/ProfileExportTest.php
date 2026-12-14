@@ -209,7 +209,7 @@ test('large exports are queued above the synchronous row cap', function () {
     $downloadUrl = (string) $response->json('download_url');
     $exportId = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
     Storage::disk('private')->put(GenerateProfileExport::path($profile->getKey(), $exportId, 'json'), 'private export');
-    Storage::disk('private')->put(GenerateProfileExport::manifestPath($profile->getKey(), $exportId), (new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], []))->toJson());
+    Storage::disk('private')->put(GenerateProfileExport::manifestPath($profile->getKey(), $exportId), new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], [])->toJson());
     $download = $this->actingAs($user)->get($downloadUrl)->assertOk();
     expect($download->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $this->actingAs($user)->get(str_replace('signature=', 'signature=invalid', $downloadUrl))->assertNotFound();
@@ -348,7 +348,7 @@ test('queued export downloads reject malformed and duplicate record manifests', 
         $this->actingAs($user)->get($downloadUrl)->assertNotFound();
     }
 
-    Storage::disk('private')->put($manifest, (new ProfileExportManifest($profile->getKey(), $user->getKey(), [$record->getKey()], [], [], []))->toJson());
+    Storage::disk('private')->put($manifest, new ProfileExportManifest($profile->getKey(), $user->getKey(), [$record->getKey()], [], [], [])->toJson());
     $this->actingAs($user)->get($downloadUrl)->assertOk();
 });
 
