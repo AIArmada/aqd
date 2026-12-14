@@ -53,7 +53,7 @@ final readonly class CreatePromiseData
         $purpose = StringNormalizer::optionalTrimmed($validated['purpose'] ?? null);
 
         if ($partyName === '') {
-            throw ValidationException::withMessages(['partyName' => 'Enter a person or organisation.']);
+            throw ValidationException::withMessages(['partyName' => __('Enter a person or organisation.')]);
         }
 
         return new self(

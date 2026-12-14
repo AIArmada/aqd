@@ -7,7 +7,6 @@ namespace App\Features\PromiseTracker\Actions\Data;
 use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
 
 final readonly class RecordQuantityReturnData
 {
@@ -35,12 +34,8 @@ final readonly class RecordQuantityReturnData
         /** @var array{quantity:string, returnedOn:string, note:string|null} $validated */
         $validated = Validator::make($input, self::rules())->validate();
 
-        if (QuantityValidator::isZero($validated['quantity'])) {
-            throw ValidationException::withMessages(['quantity' => 'Enter a positive quantity.']);
-        }
-
         return new self(
-            $validated['quantity'],
+            QuantityValidator::positive($validated['quantity'], 'quantity'),
             $validated['returnedOn'],
             StringNormalizer::optionalTrimmed($validated['note'] ?? null),
         );

@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
 use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
+use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
@@ -34,17 +35,17 @@ final readonly class CorrectQuantityReturn
         Gate::forUser($user)->authorize('recordMovement', $quantityReturn->obligation);
 
         return DB::transaction(function () use ($user, $quantityReturn, $data): QuantityReturn {
-            $lockedReturn = QuantityReturn::query()
+            $obligation = Obligation::query()->whereKey($quantityReturn->obligation->getKey())->lockForUpdate()->firstOrFail();
+            $obligation->loadMissing('record.profile', 'quantitySubject');
+            $lockedReturn = $obligation->quantityReturns()
                 ->whereKey($quantityReturn->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
-            $lockedReturn->loadMissing('obligation.record.profile', 'obligation.quantitySubject');
 
             if ($lockedReturn->getRawOriginal('status') !== MovementStatus::Confirmed->value) {
                 throw ValidationException::withMessages(['return' => 'Only confirmed returns can be corrected.']);
             }
 
-            $obligation = $lockedReturn->obligation;
             Gate::forUser($user)->authorize('recordMovement', $obligation);
 
             if ($obligation->subject_type !== SubjectType::Quantity || $obligation->quantitySubject === null) {

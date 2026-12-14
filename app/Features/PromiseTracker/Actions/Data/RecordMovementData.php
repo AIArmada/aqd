@@ -48,11 +48,11 @@ final readonly class RecordMovementData
         try {
             $money = Money::parseMajor($validated['amount'], $currency);
         } catch (\InvalidArgumentException $exception) {
-            throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+            throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
         }
 
         if ($money->amountMinor <= 0) {
-            throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+            throw ValidationException::withMessages(['amount' => __('Enter a positive amount.')]);
         }
 
         return self::settlement(
