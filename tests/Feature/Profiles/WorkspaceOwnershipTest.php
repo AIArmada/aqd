@@ -1,14 +1,19 @@
 <?php
 
 use App\Features\PromiseTracker\Actions\Data\ChangeMemberRoleData;
+use App\Features\PromiseTracker\Actions\Data\CreateApiTokenData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
+use App\Features\PromiseTracker\Actions\Data\SetExchangeRateData;
 use App\Features\PromiseTracker\Actions\Profiles\AcceptWorkspaceOwnership;
 use App\Features\PromiseTracker\Actions\Profiles\ChangeMemberRole;
+use App\Features\PromiseTracker\Actions\Profiles\CreateApiToken;
 use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
 use App\Features\PromiseTracker\Actions\Profiles\OfferWorkspaceOwnership;
 use App\Features\PromiseTracker\Actions\Profiles\RecoverPrivateWorkspace;
+use App\Features\PromiseTracker\Actions\Profiles\RevokeApiToken;
+use App\Features\PromiseTracker\Actions\Profiles\SetExchangeRate;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -16,11 +21,13 @@ use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Members\Index;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Memberships;
+use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Tokens;
 use App\Features\PromiseTracker\Models\ApiToken;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\ProfileOwnershipOffer;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -109,4 +116,24 @@ test('role changes invalidate ownership offers and expired offers cannot be acce
     $this->travel(8)->days();
     expect(fn () => app(AcceptWorkspaceOwnership::class)->handle($recipient, $offer->getKey()))->toThrow(ValidationException::class);
     expect($profile->fresh()->owner_user_id)->toBe($owner->getKey());
+});
+
+test('former owner cannot manage tokens or exchange rates from stale models or hydrated screens', function () {
+    $owner = User::factory()->create();
+    $recipient = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $member = ProfileMember::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $recipient->getKey(), 'role' => MemberRole::Editor]);
+    $screen = Livewire::actingAs($owner)->test(Tokens::class, ['profile' => $profile]);
+    $offer = app(OfferWorkspaceOwnership::class)->handle($owner, $profile, $member->getKey());
+    app(AcceptWorkspaceOwnership::class)->handle($recipient, $offer->getKey());
+    $newToken = app(CreateApiToken::class)->handle($recipient, $profile, CreateApiTokenData::fromInput(['name' => 'New owner only']));
+    expect(fn () => app(CreateApiToken::class)->handle($owner, $profile, CreateApiTokenData::fromInput(['name' => 'Stale owner'])))->toThrow(AuthorizationException::class);
+    expect(fn () => app(RevokeApiToken::class)->handle($owner, $profile, $newToken))->toThrow(AuthorizationException::class);
+    expect(fn () => app(SetExchangeRate::class)->handle($owner, $profile, SetExchangeRateData::fromInput([
+        'from' => 'MYR', 'to' => 'USD', 'rate' => '0.25', 'ratedOn' => today()->toDateString(), 'source' => 'Manual',
+    ])))->toThrow(AuthorizationException::class);
+
+    $screen->call('$refresh')->assertForbidden();
+    expect($newToken->fresh())->not->toBeNull()
+        ->and($profile->exchangeRates()->count())->toBe(0);
 });
