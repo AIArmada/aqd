@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyRelationship;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class AddPartyRelationship
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
     public function handle(User $user, Party $fromParty, PartyRelationshipData $data): PartyRelationship
     {
@@ -39,7 +40,7 @@ final readonly class AddPartyRelationship
 
         try {
             return DB::transaction(function () use ($user, $fromParty, $data): PartyRelationship {
-                $parties = Party::query()->whereIn('id', [$fromParty->getKey(), $data->toPartyId])->orderBy('id')->lockForUpdate()->get();
+                $parties = $this->partyWriteLock->parties($fromParty, [(string) $fromParty->getKey(), $data->toPartyId]);
                 $fromParty = $parties->firstWhere('id', $fromParty->getKey());
                 $toParty = $parties->firstWhere('id', $data->toPartyId);
                 if (! $fromParty instanceof Party || ! $toParty instanceof Party

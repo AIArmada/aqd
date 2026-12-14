@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Parties;
 
-use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PaymentDestination;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 final readonly class VerifyPaymentDestination
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
     public function handle(User $user, PaymentDestination $destination): PaymentDestination
     {
@@ -21,7 +21,7 @@ final readonly class VerifyPaymentDestination
         Gate::forUser($user)->authorize('managePaymentDestinations', $destination->party);
 
         return DB::transaction(function () use ($user, $destination): PaymentDestination {
-            $party = Party::query()->whereKey($destination->party_id)->lockForUpdate()->firstOrFail();
+            $party = $this->partyWriteLock->party($destination->party);
             Gate::forUser($user)->authorize('managePaymentDestinations', $party);
             $locked = PaymentDestination::query()->whereKey($destination->getKey())->where('party_id', $party->getKey())->lockForUpdate()->firstOrFail();
             $party->loadMissing('profile');

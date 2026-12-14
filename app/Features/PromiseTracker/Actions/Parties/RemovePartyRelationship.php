@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Parties;
 
-use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyRelationship;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 final readonly class RemovePartyRelationship
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
     public function handle(User $user, PartyRelationship $relationship): void
     {
@@ -21,7 +21,7 @@ final readonly class RemovePartyRelationship
         Gate::forUser($user)->authorize('manageRelationships', $relationship->fromParty);
 
         DB::transaction(function () use ($user, $relationship): void {
-            $party = Party::query()->whereKey($relationship->from_party_id)->lockForUpdate()->firstOrFail();
+            $party = $this->partyWriteLock->party($relationship->fromParty);
             Gate::forUser($user)->authorize('manageRelationships', $party);
             $locked = PartyRelationship::query()->whereKey($relationship->getKey())->where('from_party_id', $party->getKey())->lockForUpdate()->firstOrFail();
             $party->loadMissing('profile');
