@@ -4,27 +4,24 @@
 
 The authoritative post-require sequence and completion gate are in [bootstrap-and-conversion.md](bootstrap-and-conversion.md). Run after implementation changes and before declaring adoption complete:
 ```sh
-vendor/bin/dune format
-vendor/bin/dune refactor
-vendor/bin/dune format
 vendor/bin/dune sync
 vendor/bin/dune doctor
-composer ci
+vendor/bin/dune ci
 ```
-`composer test` is an intermediate development gate; full adoption additionally requires applicable route comparisons, verification maps/journeys and clean no-dev runtime proof. Report unexecuted checks rather than claiming completion.
+Consumer `composer test` is an intermediate development command; full adoption additionally requires applicable route comparisons, verification maps/journeys and clean no-dev runtime proof. Report unexecuted checks rather than claiming completion.
 
 Gate conditions:
-- Never hand-edit `.dune/phpstan.neon`, `.dune/rector.php`, `.dune/pint.json`, `.github/workflows/dune.yml`, Dune-managed Composer scripts, or reserved `dune-development/` skill files; update via `vendor/bin/dune sync` (preview with `--dry-run`). Run `vendor/bin/dune sync && vendor/bin/dune doctor` after `php artisan boost:install` or `boost:update`.
-- `Runner::ci()` executes `composer test` with `COMPOSER` pinned to the repo root `composer.json` and `COMPOSER_SKIP_SCRIPTS=false`, then runs `cache:check` when an application directory exists. `doctor` also verifies managed agent resources (`AGENTS.md`, `CLAUDE.md`, `.agents/skills/dune-development/`, and selected `extra.dune.agents` destinations) have zero drift, duplicated blocks, or unowned files.
+- Dune enforces PHPStan Level 8 with its only ignore entry `identifier: 'missingType.generics'` and `reportUnmatched: false` for that entry. It runs native rules and Dune ownership rules independently in each observed Composer context; missing source coverage blocks. Separate applications may share a namespace. Only additive `stubFiles`, `scanFiles` and explicit PHP-file `paths` are imported from native PHPStan configuration in the observed Composer context. Relative paths are resolved from the declaring configuration, with native `%currentWorkingDirectory%` and `%rootDir%` (the root PHPStan installation directory) supported. Missing, malformed, symlinked, outside-workspace or out-of-member local evidence fails; unsupported placeholders (including `%configDir%`) and glob expressions in imported entries fail with a literal-path remedy. After validating path syntax and workspace containment, generated `.dune/`, dependency, `.git` and `node_modules` configuration includes and supplemental analysis paths are intentionally skipped before regular-file and symlink validation; executable PHP includes are not executed. Outside-workspace paths always fail, even if they refer to a dependency. Explicit regular-file vendor stubs and scan files are allowed only within observed members and without symlink traversal. Directory entries in consumer `paths` do not replace canonical discovery. Consumer lower levels, baselines, excludes, ignores, services and certainty-policy settings cannot weaken the mandatory gate. Review the accuracy of stubs and sync after evidence declarations change. Scope is production PSR-4 roots and canonical auxiliary PHP source (not generated caches or the separate Pest suite). Use installed Larastan for Laravel-aware inference. Run consumer formatting/refactoring tools directly; install Pest for reconciled tests.
+- Never hand-edit `.dune/phpstan.neon` or reserved `dune-development/` skill files; update via `vendor/bin/dune sync` (preview with `--dry-run`). Run `vendor/bin/dune sync && vendor/bin/dune doctor` after `php artisan boost:install` or `boost:update`.
+- `vendor/bin/dune ci` runs Dune check and reconciled tests directly, then `cache:check` for every discovered application member. Consumer Composer scripts and CI workflows remain untouched; invoke the appropriate Dune commands from your own workflow. `doctor` also verifies the integrity of managed agent resources.
 
 ## 2. Laravel cache parity (`dune cache:check`)
 
 Behavior & invariants:
-- Isolates all 5 cache paths into a temporary `0700` directory via env vars: `APP_ROUTES_CACHE`, `APP_CONFIG_CACHE`, `APP_PLATFORM_CACHE`, `APP_SERVICES_CACHE`, `APP_PACKAGES_CACHE`. External `APP_PLATFORM_CACHE` rejects traversal, NUL bytes and symlinks anywhere along its full ancestor path, except validated Darwin system aliases `/tmp` to `/private/tmp` and `/var` to `/private/var`; descendant symlinks still fail. Pre-existing live cache files under `bootstrap/cache/` are never modified or deleted.
-- Runs an `APP_PLATFORM_CACHE` preflight probe on `App\Platform\FeatureCatalog::cachePath()` BEFORE invoking `platform:cache` or `platform:clear`. If missing or stale, run `vendor/bin/dune scaffold:sync <app-src> --apply`.
-- Zero-route applications skip `route:cache`, still run `platform:cache` (when present) and `config:cache`, verify `routesCached: false` and unchanged route snapshots, and exit `0`. Non-empty apps require route artifact verification and `routesCached: true`.
-- Instrumented uncached route capture requires complete, schema-valid, readable, non-symlinked registration and handler provenance with exact signature multiplicity. Project registration is governed even for vendor controllers, redirects, views and custom `/up` routes. Genuine framework health and vendor registrations remain exempt. Route verification checks route identity and middleware parity, not behavioral equivalence.
-- Feature console commands and schedules MUST be loaded cleanly once by `App\Platform\FeatureModule::boot()` under `$this->app->runningInConsole()` (`require $root.'/Routes/console.php'`)—never re-`require` it in `FeatureServiceProvider::boot()` and never call `loadRoutesFrom()`. Use non-static `Artisan::command(..., function (): int { ... })` closures so `php artisan optimize` preserves commands and schedules without duplication.
+- Isolates native Laravel `APP_ROUTES_CACHE`, `APP_CONFIG_CACHE`, `APP_SERVICES_CACHE`, and `APP_PACKAGES_CACHE` into a temporary `0700` directory without altering live caches.
+- Runs `config:cache`; zero-route apps skip `route:cache`. Non-empty apps require a verified route cache artifact and `routesCached: true`.
+- Resolves the HTTP kernel during artisan route capture so expanded middleware can be compared. Compare route identity, middleware order and multiplicity; unchanged empty middleware is valid. Verify authorization and behavior using consumer integration tests.
+- Register console commands and schedules once through native Laravel mechanisms. When using feature-local console files, load them from an ordinary provider under `$this->app->runningInConsole()` or retain the application's existing registration. Non-static Artisan closure commands can bind `$this`. Verify command and schedule parity through native `php artisan optimize`.
 
 ## 3. Verification maps (`verify/feature-map/*.md` + `dune verify:map`)
 
@@ -34,12 +31,7 @@ Required file layout (non-`README.md` `*.md` files under `verify/feature-map/`, 
 3. `## Driving it with <harness>` — MUST begin with literal line `Preconditions:` followed by at least one instruction or fenced command block
 4. `## Gotchas` — nonempty constraints/failure modes
 
-Parser rules:
-- Exactly these 4 `## ` H2 headings outside code fences (`~~~` or triple-backtick opening lines).
-- HTML comments (`<!-- ... -->`) are stripped outside inline backtick spans before checking opening fences or empty sections (`<!-- ... -->`-wrapped fences are ignored rather than treated as code blocks).
-- Top-level code fences (` ``` ` or `~~~`) must be explicitly closed before EOF (fences inside container blocks such as blockquotes or list items close automatically when their container ends).
-- CommonMark 0.31.2 HTML blocks (Types 1–7, including `<pre>`, `<script>`, `<style>`, `<div>` / block tags, and blank-line-delimited custom tags), link reference definitions (including multiline destinations/titles), and container lazy-continuation rules apply.
-- Must not contain real secrets/credentials; non-rendering constructs (empty links, whitespace-only multiline code spans, inline comments, link ref definitions) do not count as visible instructions after `Preconditions:`.
+The map must contain visible instructions rather than placeholders or comments. CommonMark parsing distinguishes headings from fenced code, comments and container blocks. Keep credentials out of evidence.
 
 ## 4. Verification harness (`verify/harness.json` + `dune verify:run <journey>`)
 
@@ -70,11 +62,11 @@ Execution invariants:
 Strict test enforcement (`vendor/bin/dune tests`):
 - `phpunit.xml` / `phpunit.xml.dist` cannot declare `defaultTestSuite` or `<groups>` filters.
 - Test impact analysis is explicitly disabled (`--no-tia`). Strict failure flags (`--fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-empty-test-suite`) are always active.
-- Every `*Test.php` in root/package `tests/` MUST be discovered by Pest, except pure abstract declaration-only `*Test.php` base classes (any concrete class or top-level Pest calls like `it()`/`test()` removes the exemption). Keep suites run via Dune in `*Test.php` files (on Pest 5.4, unsharded `vendor/bin/dune tests` throws `Not an instance of TestMethod` in JUnit on `.phpt` files, while sharded `tests:shard` exits `0` omitting them from JUnit so `tests:reconcile` reports zero executions).
+- Every `*Test.php` in root/package `tests/` MUST be discovered by Pest, except pure abstract declaration-only `*Test.php` base classes (any concrete class or top-level Pest calls like `it()`/`test()` removes the exemption). Keep suites in `*Test.php` files; Pest 5.4 does not provide usable `.phpt` JUnit identities.
 - Empty discovery fails (`Discovery selected no test identities.`).
-- Worker parallelism: serial default; opt in via `DUNE_TEST_PROCESSES=auto` or `1`..`32`.
+- Worker parallelism: serial default; opt in via `DUNE_TEST_PROCESSES=auto` or a positive integer supported by PHP; worker capacity and isolation are consumer-owned.
 
-Distributed shard pipeline (parent directories like `artifacts/` must exist before creating new shard/discovery output subdirectories; keep suites run via Dune in `*Test.php` files because on Pest 5.4, sharded `tests:shard` exits `0` while omitting `.phpt` tests from JUnit and `tests:reconcile` then reports zero executions, whereas unsharded `vendor/bin/dune tests` fails with `Not an instance of TestMethod`):
+Distributed shard pipeline (parent directories like `artifacts/` must exist):
 1. Discovery job (full suite checkout):
    ```sh
    mkdir -p artifacts

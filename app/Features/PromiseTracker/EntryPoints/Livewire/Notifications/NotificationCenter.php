@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Actions\Reminders\SnoozeReminder;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\Reminder;
@@ -28,7 +29,7 @@ final class NotificationCenter extends Component
 {
     public function markRead(string $notificationId, MarkNotificationsRead $markNotificationsRead): void
     {
-        $markNotificationsRead->one($this->notificationForUser($notificationId));
+        $markNotificationsRead->one($this->user(), $this->notificationForUser($notificationId));
     }
 
     public function markAllRead(MarkNotificationsRead $markNotificationsRead): void
@@ -47,7 +48,7 @@ final class NotificationCenter extends Component
         $record = $recordVisibilityQuery->forProfile($profile, $user)
             ->whereKey($recordId)
             ->firstOrFail();
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
         $this->redirectRoute('promises.show', ['profile' => $profile, 'record' => $record], navigate: true);
     }
 
@@ -56,7 +57,7 @@ final class NotificationCenter extends Component
         $notification = $this->notificationForUser($notificationId);
         $reminder = $this->reminderForNotification($notification);
         $dismissReminder->handle($this->user(), $reminder);
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
     }
 
     public function snooze(string $notificationId, SnoozeReminder $snoozeReminder, MarkNotificationsRead $markNotificationsRead): void
@@ -64,15 +65,15 @@ final class NotificationCenter extends Component
         $notification = $this->notificationForUser($notificationId);
         $reminder = $this->reminderForNotification($notification);
         $snoozeReminder->handle($this->user(), $reminder, SnoozeReminderData::fromInput([
-            'until' => today()->addDay()->toDateString(),
+            'until' => today($reminder->obligation->record->profile->timezone)->addDay()->toDateString(),
         ]));
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
     }
 
     public function render(): View
     {
         $user = $this->user();
-        $notifications = $user->notifications()
+        $notifications = app(NotificationVisibilityQuery::class)->forUser($user)
             ->latest()
             ->get();
 
@@ -161,10 +162,7 @@ final class NotificationCenter extends Component
     private function notificationForUser(string $notificationId): DatabaseNotification
     {
         abort_unless(Str::isUuid($notificationId), 404);
-        $notification = $this->user()->notifications()->whereKey($notificationId)->firstOrFail();
-        abort_unless(NotificationType::tryFrom($notification->type) !== null, 404);
-
-        return $notification;
+        return app(NotificationVisibilityQuery::class)->forUser($this->user())->whereKey($notificationId)->firstOrFail();
     }
 
     private function reminderForNotification(DatabaseNotification $notification): Reminder

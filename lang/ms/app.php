@@ -142,6 +142,7 @@ return [
     'share_disputed_help' => 'Beritahu saya apabila seseorang mempertikaikan janji dikongsi.',
     'notification_preference_enabled' => 'Pemberitahuan diaktifkan.',
     'notification_preference_disabled' => 'Pemberitahuan dinyahaktifkan.',
+    'unread_notifications' => ':count pemberitahuan belum dibaca',
     'notifications_title' => 'Pemberitahuan',
     'notifications_intro' => 'Kemas kini profil dan janji yang boleh anda ambil tindakan.',
     'mark_all_read' => 'Tandakan semua telah dibaca',

@@ -142,6 +142,7 @@ return [
     'share_disputed_help' => 'Notify me when someone disputes a shared promise.',
     'notification_preference_enabled' => 'Notifications enabled.',
     'notification_preference_disabled' => 'Notifications disabled.',
+    'unread_notifications' => ':count unread notifications',
     'notifications_title' => 'Notifications',
     'notifications_intro' => 'Updates for the profiles and promises you can act on.',
     'mark_all_read' => 'Mark all read',

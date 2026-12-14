@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker;
 use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
+use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\EntryPoints\Auth\FortifyServiceProvider;
 use App\Features\PromiseTracker\EntryPoints\Filament\AdminPanelProvider;
@@ -85,7 +86,7 @@ final class FeatureServiceProvider extends FeatureModule
 
         View::composer('*::app.sidebar', function (ViewContract $view): void {
             $user = Auth::user();
-            $view->with('unreadNotificationCount', $user instanceof User ? once(fn (): int => $user->unreadNotifications()->count()) : 0);
+            $view->with('unreadNotificationCount', $user instanceof User ? once(fn (): int => app(NotificationVisibilityQuery::class)->forUser($user)->whereNull('read_at')->count()) : 0);
         });
     }
 }
