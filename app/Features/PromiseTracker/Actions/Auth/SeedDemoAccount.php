@@ -9,18 +9,22 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 final readonly class SeedDemoAccount
 {
     /** @return array{User, FinancialProfile} */
     public function handle(): array
     {
+        if (! app()->environment('local', 'testing')) {
+            throw new RuntimeException('Demo accounts may only be seeded in local and testing environments.');
+        }
+
         return DB::transaction(function (): array {
             $user = User::query()->firstOrCreate(
                 ['email' => 'test@example.com'],
                 ['name' => 'Test User', 'password' => Hash::make('password'), 'email_verified_at' => now()],
             );
-            $user->forceFill(['name' => 'Test User', 'password' => Hash::make('password'), 'email_verified_at' => now()])->save();
 
             $profile = $user->financialProfiles()->firstOrCreate([
                 'name' => 'Personal',

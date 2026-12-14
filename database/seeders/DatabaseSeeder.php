@@ -14,6 +14,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment('local', 'testing')) {
+            $this->call(StaffRolesAndPermissionsSeeder::class);
+
+            return;
+        }
+
         [$user, $profile] = app(SeedDemoAccount::class)->handle();
 
         $this->call(StaffRolesAndPermissionsSeeder::class);
