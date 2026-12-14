@@ -21,6 +21,7 @@ return new class extends Migration
                 ApiTokenAbility::Read->value,
                 ApiTokenAbility::Write->value,
             ], JSON_THROW_ON_ERROR));
+            $table->timestampTz('expires_at');
             $table->timestamp('last_used_at')->nullable();
             $table->timestamps();
             $table->index(['profile_id', 'user_id']);

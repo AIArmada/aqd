@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\ConvertedView;
+use App\Features\PromiseTracker\Models\ApiToken;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\ProfileMember;
@@ -290,4 +291,24 @@ test('movement API does not disclose private obligations to a workspace owner', 
     }
 
     expect($money->moneyMovements()->count())->toBe(1);
+});
+
+test('owner API credentials expire at the issued boundary and cannot be used again', function () {
+    $this->freezeTime();
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $token = app(CreateApiToken::class)->handle($owner, $profile, CreateApiTokenData::fromInput(['name' => 'Expiring integration']));
+    $plainToken = (string) $token->getAttribute('plain_token');
+    expect($token->expires_at->equalTo(now()->addDays(ApiToken::LIFETIME_DAYS)))->toBeTrue()
+        ->and($token->toArray())->not->toHaveKeys(['token_hash', 'plain_token']);
+
+    $this->withHeader('Authorization', 'Bearer '.$plainToken)->getJson('/api/v1/promises')->assertOk();
+    $this->travelTo($token->expires_at);
+    $this->getJson('/api/v1/promises')->assertUnauthorized();
+    $this->postJson('/api/v1/promises', [
+        'partyName' => 'Expired token write',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ])->assertUnauthorized();
+    expect($profile->records()->count())->toBe(0);
 });

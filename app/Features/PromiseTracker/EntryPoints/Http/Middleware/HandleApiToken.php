@@ -40,7 +40,7 @@ final readonly class HandleApiToken
             $profile = FinancialProfile::query()->whereKey($candidate->profile_id)->lockForUpdate()->first();
             $token = ApiToken::query()->where('profile_id', $candidate->profile_id)->where('user_id', $candidate->user_id)->where('token_hash', $hash)->lockForUpdate()->first();
 
-            if ($user === null || $profile === null || $token === null || $profile->is_archived) {
+            if ($user === null || $profile === null || $token === null || $profile->is_archived || ! $token->expires_at->isFuture()) {
                 return response()->json(['message' => 'Authentication required.'], 401);
             }
 

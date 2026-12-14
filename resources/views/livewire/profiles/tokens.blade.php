@@ -3,7 +3,7 @@
         <a href="{{ route('profile-settings.edit', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('app.token_back') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('app.token_title') }}</flux:heading>
-        <flux:text class="mt-2">{{ __('app.token_intro') }}</flux:text>
+        <flux:text class="mt-2">{{ __('app.token_intro', ['days' => \App\Features\PromiseTracker\Models\ApiToken::LIFETIME_DAYS]) }}</flux:text>
     </div>
 
     @if ($latestPlainToken)
@@ -46,7 +46,7 @@
                 <div wire:key="token-{{ $token->id }}" class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <div class="font-medium">{{ $token->name }}</div>
-                        <div class="text-sm text-zinc-500">{{ collect($token->abilities ?? [])->map(fn (string $ability): string => $ability === 'read' ? __('app.token_read') : __('app.token_write'))->join(', ') }} · {{ __('app.token_created', ['date' => $token->created_at->format('d M Y')]) }}@if ($token->last_used_at) · {{ __('app.token_last_used', ['date' => $token->last_used_at->format('d M Y')]) }}@else · {{ __('app.token_unused') }} @endif</div>
+                        <div class="text-sm text-zinc-500">{{ collect($token->abilities ?? [])->map(fn (string $ability): string => $ability === 'read' ? __('app.token_read') : __('app.token_write'))->join(', ') }} · {{ __('app.token_created', ['date' => $token->created_at->format('d M Y')]) }} · {{ __('app.token_expires', ['date' => $token->expires_at->copy()->setTimezone($profile->timezone)->format('d M Y H:i')]) }}@if (! $token->expires_at->isFuture()) · {{ __('app.token_expired') }}@endif@if ($token->last_used_at) · {{ __('app.token_last_used', ['date' => $token->last_used_at->format('d M Y')]) }}@else · {{ __('app.token_unused') }} @endif</div>
                     </div>
                     <flux:button wire:click="revoke('{{ $token->id }}')" wire:confirm="{{ __('app.token_revoke_question') }}" variant="ghost" wire:loading.attr="disabled">{{ __('app.token_revoke') }}</flux:button>
                 </div>
