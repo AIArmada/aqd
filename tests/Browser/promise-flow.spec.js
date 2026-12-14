@@ -254,3 +254,38 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
         });
     });
 }
+
+test('narrow viewport landing keeps policy links, explanatory text and keyboard FAQ usable with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+
+    for (const width of [320, 720]) {
+        await page.setViewportSize({ width, height: 900 });
+
+        for (const locale of ['en', 'ms']) {
+            await page.goto('/');
+            await page.locator('.landing-language-switch a[lang="' + locale + '"]').click();
+            await expect(page.locator('html')).toHaveAttribute('lang', locale);
+            await expectNoOverflow(page);
+            expect(await page.locator('.landing-feature-card p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
+            expect(await page.locator('html').evaluate(element => getComputedStyle(element).scrollBehavior)).toBe('auto');
+
+            const faq = page.locator('.landing-faq').first();
+            const summary = faq.locator('summary');
+            await summary.focus();
+            await expect(summary).toBeFocused();
+            if (await faq.getAttribute('open') === null) {
+                await summary.press('Enter');
+            }
+            await expect(faq).toHaveAttribute('open', '');
+            expect(await faq.locator('p').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
+
+            const deletion = page.locator('.landing-footer a[href$="/legal/deletion"]');
+            await deletion.scrollIntoViewIfNeeded();
+            await deletion.focus();
+            await expect(deletion).toBeFocused();
+            await expect(deletion).toBeInViewport();
+            expect(await deletion.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+            await expectNoOverflow(page);
+        }
+    }
+});

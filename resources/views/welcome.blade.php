@@ -457,6 +457,11 @@
         .landing-footer-links { gap: 4px 16px; }
         .landing-footer-links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
         .landing-footer-links a:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
+        @media (min-width: 681px) and (max-width: 900px) {
+            .landing-container { width: calc(100% - 48px); }
+            .landing-nav-links { display: none; }
+            .landing-nav-inner { gap: 16px; }
+        }
         @media (max-width: 900px) {
             .landing-section-heading p, .landing-feature-card p, .landing-step p, .landing-principle p, .landing-faq p, .landing-trust-item > span:last-child > span { font-size: max(14px, 1rem); line-height: 1.5; }
             .landing-feature-card h3, .landing-step h3, .landing-principle h3, .landing-faq h3 { font-size: max(16px, 1rem); line-height: 1.3; }
