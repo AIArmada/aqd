@@ -812,3 +812,39 @@ test('interactive charge generation denies read-only members at the action bound
 
     expect($obligation->moneyMovements()->count())->toBe(1);
 });
+
+test('live charge preview rejects malformed and disallowed unsaved terms without changing the ledger', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Preview validation',
+        'direction' => Direction::Payable->value,
+        'amount' => '1000.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->firstOrFail();
+    $component = Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->set('chargeMode', 'auto_propose')
+        ->set('chargeKind', 'interest')
+        ->set('chargeBasis', 'flat')
+        ->set('chargeRate', '1e-2')
+        ->assertHasNoErrors()
+        ->call('saveChargeTerms')
+        ->assertHasErrors('rate');
+
+    $profile->forceFill(['interest_free_mode' => true])->save();
+    $query = app(ChargeSchedulePreview::class);
+    $input = [
+        'currency' => 'MYR', 'mode' => 'auto_propose', 'kind' => 'interest',
+        'basis' => 'flat', 'period' => 'monthly', 'rate' => '0.01', 'graceDays' => 0,
+        'penaltyKind' => 'none', 'allocationOrder' => 'charges_first',
+        'isFormal' => false, 'fixedTotalAgreedUpfront' => false,
+    ];
+    expect($query->forDraft($obligation->fresh(), $input, now()))->toBe([])
+        ->and($obligation->moneyMovements()->count())->toBe(1)
+        ->and($obligation->chargeTerms()->exists())->toBeFalse();
+
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    expect($query->forDraft($obligation->fresh(), $input, now()))->toHaveCount(6);
+    expect($query->forDraft($obligation->fresh(), array_replace($input, ['cap' => 'invalid']), now()))->toBe([]);
+});

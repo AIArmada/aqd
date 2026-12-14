@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
 use App\Features\PromiseTracker\Domain\Charges\ChargeAnniversary;
 use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
+use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -13,13 +15,64 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Validation\ValidationException;
 
 final readonly class ChargeSchedulePreview
 {
     public function __construct(
         private ChargeCalculator $calculator,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeGuard $chargeGuard,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return list<array{period_start: string, period_end: string, amount_minor: int, currency: string, basis: string, estimated: bool}>
+     */
+    public function forDraft(Obligation $obligation, array $input, CarbonInterface $fromDate): array
+    {
+        if (! in_array($input['mode'] ?? null, ['auto_propose', 'auto_apply'], true)) {
+            return [];
+        }
+
+        try {
+            $data = SaveChargeTermsData::fromInput($input);
+            $this->chargeGuard->assertTermsAllowed(
+                $obligation->record->profile,
+                $data->kind,
+                $data->basis,
+                $data->penaltyKind,
+                $data->fixedTotalAgreedUpfront,
+            );
+        } catch (ValidationException) {
+            return [];
+        }
+
+        if ($data->currency !== $obligation->moneySubject?->currency || $data->kind === 'none'
+            || $data->basis === null || $data->period === null
+            || ($data->basis === 'fixed_total' && $data->kind !== 'profit')) {
+            return [];
+        }
+
+        $stored = $obligation->chargeTerms;
+        $terms = new ObligationChargeTerm([
+            'obligation_id' => $obligation->getKey(),
+            'mode' => $data->mode,
+            'kind' => $data->kind,
+            'rate' => $data->rate,
+            'basis' => $data->basis,
+            'period' => $data->period,
+            'grace_days' => $data->graceDays,
+            'cap_minor' => $data->capMinor,
+            'total_payable_minor' => $data->totalPayableMinor,
+            'allocation_order' => $data->allocationOrder,
+            'fixed_total_posted_at' => $stored?->fixed_total_posted_at,
+            'last_charge_on' => $stored?->last_charge_on,
+            'next_charge_on' => $stored?->next_charge_on,
+        ]);
+
+        return $this->forTerms($obligation, $terms, $data->currency, $fromDate);
+    }
 
     /**
      * @return list<array{
@@ -39,10 +92,9 @@ final readonly class ChargeSchedulePreview
     ): array {
         $today = CarbonImmutable::parse(($fromDate ?? today())->toDateString());
         $principalMinor = $this->principalTotal($obligation, $currency);
-        $originalTerms = $obligation->chargeTerms;
-        $obligation->setRelation('chargeTerms', $terms);
-        $balance = $this->balanceBreakdown->forCurrency($obligation, $currency);
-        $obligation->setRelation('chargeTerms', $originalTerms);
+        $previewObligation = clone $obligation;
+        $previewObligation->setRelation('chargeTerms', $terms);
+        $balance = $this->balanceBreakdown->forCurrency($previewObligation, $currency);
         $alreadyCharged = $balance['charges_in'];
         $reservedProposed = $this->proposedChargesTotal($obligation, $currency);
 
@@ -70,7 +122,7 @@ final readonly class ChargeSchedulePreview
         if (! in_array($terms->basis, ['flat', 'reducing_simple'], true)
             || ! in_array($terms->period, ['daily', 'monthly', 'yearly'], true)
             || $rate === null
-            || ! is_numeric($rate)
+            || preg_match('/^\d{1,4}(?:\.\d{1,8})?$/D', $rate) !== 1
             || bccomp($rate, '0', 8) <= 0) {
             return [];
         }

@@ -222,7 +222,6 @@ final class Show extends Component
     public string $evidenceCategory = AttachmentCategory::Other->value;
 
     /** @var array<string, list<array{partyId: string, percentage: string}>> */
-    /** @var array<string, list<array{partyId: string, percentage: string}>> */
     public array $shareRows = [];
 
     public string $guarantorPartyId = '';
@@ -626,22 +625,7 @@ final class Show extends Component
     public function saveChargeTerms(SaveChargeTerms $saveChargeTerms): void
     {
         $obligation = $this->moneyObligation();
-        $saveChargeTerms->handle($this->user(), $obligation, SaveChargeTermsData::fromInput([
-            'currency' => $this->chargeCurrency,
-            'mode' => $this->chargeMode,
-            'kind' => $this->chargeKind,
-            'rate' => $this->chargeRate,
-            'basis' => $this->chargeBasis,
-            'period' => $this->chargePeriod,
-            'graceDays' => $this->chargeGraceDays,
-            'cap' => $this->chargeCap,
-            'totalPayable' => $this->chargeTotalPayable,
-            'penaltyKind' => $this->chargePenaltyKind,
-            'penaltyValue' => $this->chargePenaltyValue,
-            'allocationOrder' => $this->chargeAllocationOrder,
-            'isFormal' => $this->chargeIsFormal,
-            'fixedTotalAgreedUpfront' => $this->fixedTotalAgreedUpfront,
-        ]));
+        $saveChargeTerms->handle($this->user(), $obligation, SaveChargeTermsData::fromInput($this->chargeInput()));
         $this->record->refresh();
         $this->loadChargeForm();
     }
@@ -895,45 +879,11 @@ final class Show extends Component
                 $chargeTermsAttested = $chargeTermsHash->isAttested($chargeTerms, $currentTermsHash);
             }
 
-            $previewTerms = new ObligationChargeTerm([
-                'obligation_id' => $chargeObligation->getKey(),
-                'mode' => $this->chargeMode,
-                'kind' => $this->chargeKind,
-                'rate' => $this->chargeRate === '' ? null : $this->chargeRate,
-                'basis' => $this->chargeBasis,
-                'period' => $this->chargePeriod,
-                'grace_days' => $this->chargeGraceDays,
-                'cap_minor' => null,
-                'total_payable_minor' => null,
-                'allocation_order' => $this->chargeAllocationOrder,
-                'fixed_total_posted_at' => $chargeTerms?->fixed_total_posted_at,
-                'last_charge_on' => $chargeTerms?->last_charge_on,
-                'next_charge_on' => $chargeTerms?->next_charge_on,
-            ]);
-            if ($this->chargeCap !== '') {
-                try {
-                    $previewTerms->forceFill([
-                        'cap_minor' => Money::parseMajor($this->chargeCap, (string) $chargeObligation->moneySubject->currency)->amountMinor,
-                    ]);
-                } catch (\InvalidArgumentException) {
-                    $previewTerms->forceFill(['cap_minor' => null]);
-                }
-            }
-            if ($this->chargeTotalPayable !== '') {
-                try {
-                    $previewTerms->forceFill([
-                        'total_payable_minor' => Money::parseMajor($this->chargeTotalPayable, (string) $chargeObligation->moneySubject->currency)->amountMinor,
-                    ]);
-                } catch (\InvalidArgumentException) {
-                    $previewTerms->forceFill(['total_payable_minor' => null]);
-                }
-            }
             $proposedCharges = $chargeObligation->moneyMovements->where('status', MovementStatus::Proposed)->values();
-            if (in_array($this->chargeMode, ['auto_propose', 'auto_apply'], true)) {
-                $chargePreview = $chargeSchedulePreview->forTerms(
+            if (Gate::allows('update', $this->record)) {
+                $chargePreview = $chargeSchedulePreview->forDraft(
                     $chargeObligation,
-                    $previewTerms,
-                    (string) $chargeObligation->moneySubject->currency,
+                    $this->chargeInput(),
                     now($this->profile->timezone),
                 );
             }
@@ -972,6 +922,27 @@ final class Show extends Component
             'guarantors' => $this->record->partyLinks->where('role', PartyRole::Guarantor),
             'hijriDueDates' => $hijriDueDates,
         ])->layout('layouts.app', ['title' => $this->record->title]);
+    }
+
+    /** @return array<string, string|int|bool|null> */
+    private function chargeInput(): array
+    {
+        return [
+            'currency' => $this->chargeCurrency,
+            'mode' => $this->chargeMode,
+            'kind' => $this->chargeKind,
+            'rate' => $this->chargeRate,
+            'basis' => $this->chargeBasis,
+            'period' => $this->chargePeriod,
+            'graceDays' => $this->chargeGraceDays,
+            'cap' => $this->chargeCap,
+            'totalPayable' => $this->chargeTotalPayable,
+            'penaltyKind' => $this->chargePenaltyKind,
+            'penaltyValue' => $this->chargePenaltyValue,
+            'allocationOrder' => $this->chargeAllocationOrder,
+            'isFormal' => $this->chargeIsFormal,
+            'fixedTotalAgreedUpfront' => $this->fixedTotalAgreedUpfront,
+        ];
     }
 
     private function instalmentScheduleData(): GenerateInstalmentScheduleData
