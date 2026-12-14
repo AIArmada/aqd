@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 final class PromiseShowData
 {
@@ -69,19 +70,24 @@ final class PromiseShowData
         return $prefill;
     }
 
-    public function evidenceParent(Record $record, ?string $movementId, ?string $returnId): Model
+    public function evidenceParent(Record $record, string $obligationId, ?string $movementId, ?string $returnId): Model
     {
+        abort_unless($movementId === null || $returnId === null, 404);
         if ($movementId !== null) {
+            abort_unless(Str::isUuid($movementId), 404);
+
             return MoneyMovement::query()
                 ->whereKey($movementId)
-                ->whereIn('obligation_id', $record->obligations()->select('obligations.id'))
+                ->whereIn('obligation_id', $record->obligations()->whereKey($obligationId)->select('obligations.id'))
                 ->firstOrFail();
         }
 
         if ($returnId !== null) {
+            abort_unless(Str::isUuid($returnId), 404);
+
             return QuantityReturn::query()
                 ->whereKey($returnId)
-                ->whereIn('obligation_id', $record->obligations()->select('obligations.id'))
+                ->whereIn('obligation_id', $record->obligations()->whereKey($obligationId)->select('obligations.id'))
                 ->firstOrFail();
         }
 

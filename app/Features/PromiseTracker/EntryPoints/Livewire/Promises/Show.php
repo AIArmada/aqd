@@ -231,8 +231,10 @@ final class Show extends Component
 
     public bool $showEvidenceForm = false;
 
+    #[Locked]
     public ?string $evidenceMovementId = null;
 
+    #[Locked]
     public ?string $evidenceReturnId = null;
 
     public function mount(FinancialProfile $profile, Record $record): void
@@ -507,20 +509,25 @@ final class Show extends Component
 
     public function prepareRecordEvidence(): void
     {
+        Gate::authorize('update', $this->record);
         $this->showEvidenceForm = true;
         $this->evidenceMovementId = null;
         $this->evidenceReturnId = null;
     }
 
-    public function prepareMovementEvidence(string $movementId): void
+    public function prepareMovementEvidence(string $movementId, PromiseShowData $promiseShowData): void
     {
+        Gate::authorize('update', $this->record);
+        $promiseShowData->evidenceParent($this->record, $this->selectedObligationId, $movementId, null);
         $this->showEvidenceForm = true;
         $this->evidenceMovementId = $movementId;
         $this->evidenceReturnId = null;
     }
 
-    public function prepareReturnEvidence(string $returnId): void
+    public function prepareReturnEvidence(string $returnId, PromiseShowData $promiseShowData): void
     {
+        Gate::authorize('update', $this->record);
+        $promiseShowData->evidenceParent($this->record, $this->selectedObligationId, null, $returnId);
         $this->showEvidenceForm = true;
         $this->evidenceMovementId = null;
         $this->evidenceReturnId = $returnId;
@@ -541,7 +548,7 @@ final class Show extends Component
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $attachEvidence->handle($user, $promiseShowData->evidenceParent($this->record, $this->evidenceMovementId, $this->evidenceReturnId), AttachEvidenceData::fromInput([
+        $attachEvidence->handle($user, $promiseShowData->evidenceParent($this->record, $this->selectedObligationId, $this->evidenceMovementId, $this->evidenceReturnId), AttachEvidenceData::fromInput([
             'linkUrl' => $this->evidenceLinkUrl,
             'category' => $this->evidenceCategory,
         ], $this->evidenceFile));
@@ -555,6 +562,7 @@ final class Show extends Component
 
     public function detachEvidence(string $attachmentId, DetachEvidence $detachEvidence, AttachmentVisibilityQuery $attachments, RecordVisibilityQuery $records): void
     {
+        abort_unless(Str::isUuid($attachmentId), 404);
         $user = $this->user();
         $recordIds = $records->forProfile($this->profile, $user)->whereKey($this->record->getKey())->select('records.id');
         $attachment = $attachments->forRecords($this->profile, $recordIds, false)->whereKey($attachmentId)->firstOrFail();

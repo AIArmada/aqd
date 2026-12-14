@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
@@ -8,6 +9,7 @@ use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
 use App\Features\PromiseTracker\Actions\Evidence\DetachEvidence;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
+use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -137,7 +139,8 @@ test('evidence downloads require the signed profile-scoped route', function () {
         'attachment' => $attachment,
     ]);
 
-    $this->actingAs($owner)->get($url)->assertOk();
+    $response = $this->actingAs($owner)->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $this->actingAs($other)->get($url)->assertNotFound();
     $this->actingAs($owner)->get(str_replace('signature=', 'signature=invalid', $url))->assertNotFound();
     $expiredUrl = URL::temporarySignedRoute('attachments.download', now()->subMinute(), [
@@ -231,4 +234,45 @@ test('promise detail cannot detach evidence belonging to another promise in the 
         ->call('detachEvidence', $attachment->getKey())->assertNotFound();
 
     expect($attachment->fresh()->deleted_at)->toBeNull();
+});
+
+test('evidence history target is restricted to the currently selected promise part', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Part evidence',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $second = app(AddObligation::class)->handle($user, $record, AddObligationData::fromInput([
+        'direction' => Direction::Receivable->value,
+        'amount' => '50.00',
+    ], 'MYR'));
+    $movement = $second->moneyMovements()->firstOrFail();
+
+    Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->call('prepareMovementEvidence', $movement->getKey())->assertNotFound();
+    Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->call('prepareMovementEvidence', 'malformed')->assertNotFound();
+    Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->call('selectObligation', $second->getKey())
+        ->call('prepareMovementEvidence', $movement->getKey())
+        ->set('evidenceLinkUrl', 'https://example.test/receipt')
+        ->call('saveEvidence')->assertHasNoErrors();
+
+    expect($movement->attachments()->count())->toBe(1);
+});
+
+test('external evidence redirects do not expose a private signed referrer or cache the response', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = $profile->records()->create(['created_by' => $owner->getKey(), 'title' => 'External evidence']);
+    $attachment = app(AttachEvidence::class)->handle($owner, $record, AttachEvidenceData::fromInput([
+        'category' => AttachmentCategory::Receipt->value,
+        'linkUrl' => 'https://example.test/receipt',
+    ]));
+    $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), ['profile' => $profile, 'attachment' => $attachment]);
+
+    $response = $this->actingAs($owner)->get($url)->assertRedirect('https://example.test/receipt')->assertHeader('Referrer-Policy', 'no-referrer');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
 });
