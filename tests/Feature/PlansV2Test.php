@@ -507,3 +507,17 @@ test('repayment allocations and projections use the current monetary direction a
 
     expect(app(PlanProgress::class)->forPlan($plan)[$allocation->getKey()]['paid_minor'])->toBe(500);
 });
+
+
+test('duplicate budget period dates return validation without replacing the original', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $original = planBudget($user, '100.00');
+
+    expect(fn () => planBudget($user, '200.00'))->toThrow(ValidationException::class, __('plans.duplicate_period'));
+    expect($profile->budgetPeriods()->count())->toBe(1)
+        ->and($original->refresh()->income_minor)->toBe(10000);
+
+    $other = User::factory()->create();
+    expect(planBudget($other, '200.00')->income_minor)->toBe(20000);
+});
