@@ -315,7 +315,7 @@ class RestoreZipTest extends TestCase
         }
     }
 
-    public function test_failed_zip_restore_preserves_a_durable_cleanup_intent_for_written_evidence(): void
+    public function test_invalid_attachment_metadata_is_rejected_before_creating_evidence_upload_intents(): void
     {
         Storage::fake('private');
         $user = User::factory()->create();
@@ -358,12 +358,8 @@ class RestoreZipTest extends TestCase
             self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
             self::assertSame(1, $user->financialProfiles()->count());
             self::assertSame(1, Attachment::query()->count());
-            $markers = Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY);
-            self::assertCount(1, $markers);
-            $restoredPath = Storage::disk('private')->get($markers[0]);
-            self::assertIsString($restoredPath);
-            self::assertTrue(EvidenceUploadIntent::pathIsValid($restoredPath));
-            self::assertSame($bytes, Storage::disk('private')->get($restoredPath));
+            self::assertSame([], Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY));
+            self::assertSame([$path], Storage::disk('private')->allFiles('attachments'));
         } finally {
             @unlink($zipPath);
         }
@@ -663,6 +659,45 @@ class RestoreZipTest extends TestCase
         } catch (HttpException $exception) {
             self::assertSame(422, $exception->getStatusCode());
             self::assertSame(__('promises.export_zip_too_large'), $exception->getMessage());
+        }
+    }
+
+    public function test_zip_restore_uses_measured_attachment_size_instead_of_manifest_metadata(): void
+    {
+        Storage::fake('private');
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Measured attachment',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        $path = 'attachments/source/receipt.txt';
+        $bytes = 'actual evidence bytes';
+        Storage::disk('private')->put($path, $bytes);
+        $record->attachments()->create([
+            'profile_id' => $profile->getKey(),
+            'disk_path' => $path,
+            'original_name' => 'receipt.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => 1,
+            'category' => AttachmentCategory::Other,
+            'recorded_by' => $user->getKey(),
+            'created_at' => now(),
+        ]);
+        $this->actingAs($user);
+        $response = app(ProfileExportController::class)->zip($profile, app(ProfileExport::class));
+        $restorer = User::factory()->create();
+        $zipPath = $response->getFile()->getPathname();
+        try {
+            $restored = app(ImportProfileExport::class)->handle($restorer, ImportProfileExportData::fromInput([
+                'file' => new UploadedFile($zipPath, 'measured.zip', 'application/zip', UPLOAD_ERR_OK, true),
+            ]));
+            $attachment = Attachment::query()->where('profile_id', $restored->getKey())->sole();
+            self::assertSame(strlen($bytes), $attachment->size_bytes);
+            self::assertSame($bytes, Storage::disk('private')->get($attachment->disk_path));
+        } finally {
+            @unlink($zipPath);
         }
     }
 

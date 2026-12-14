@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 use ZipArchive;
 
 final readonly class ImportProfileExport
@@ -81,8 +82,12 @@ final readonly class ImportProfileExport
             }
             $payload = $this->validatedPayload($decoded);
             $this->validateArchiveEntries($archive, $payload['attachments']);
+            $budget = new ProfileArchiveLimits;
+            if (! $budget->add('export.json', strlen($json))) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
+            }
 
-            return DB::transaction(fn (): FinancialProfile => $this->restore($user, $payload, $archive));
+            return DB::transaction(fn (): FinancialProfile => $this->restore($user, $payload, $archive, $budget));
         } finally {
             $archive->close();
         }
@@ -91,7 +96,7 @@ final readonly class ImportProfileExport
     /**
      * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
      */
-    private function restore(User $user, array $payload, ZipArchive $archive): FinancialProfile
+    private function restore(User $user, array $payload, ZipArchive $archive, ProfileArchiveLimits $budget): FinancialProfile
     {
         $profilePayload = $payload['profile'];
         $baseCurrency = strtoupper($this->requiredString($profilePayload, 'base_currency'));
@@ -180,6 +185,7 @@ final readonly class ImportProfileExport
             $payload['attachments'],
             $maps,
             $archive,
+            $budget,
         );
         $this->activityLogger->record(
             $profile,
@@ -702,7 +708,7 @@ final readonly class ImportProfileExport
      * @param  list<array<string, mixed>>  $attachments
      * @param  array<string, mixed>  $maps
      */
-    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive): void
+    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive, ProfileArchiveLimits $budget): void
     {
         $parents = [$this->morphKey((new FinancialProfile)->getMorphClass(), $sourceProfileId) => $profile];
         foreach (['records', 'obligations', 'movements', 'returns'] as $type) {
@@ -710,54 +716,106 @@ final readonly class ImportProfileExport
                 $parents[$this->morphKey($model->getMorphClass(), (string) $oldId)] = $model;
             }
         }
-        $disk = Storage::disk('private');
+        $validated = [];
         foreach ($attachments as $attachmentData) {
             $parent = $parents[$this->morphKey(
                 $this->requiredString($attachmentData, 'parent_type'),
                 $this->requiredUuid($attachmentData, 'parent_id'),
             )] ?? null;
-            if (! $parent instanceof Model) {
+            $category = AttachmentCategory::tryFrom($this->requiredString($attachmentData, 'category'));
+            if (! $parent instanceof Model || $category === null) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
-            $linkUrl = $this->optionalString($attachmentData, 'link_url');
+
+            $validated[] = [
+                'parent' => $parent,
+                'category' => $category,
+                'id' => $this->requiredUuid($attachmentData, 'id'),
+                'name' => basename($this->requiredString($attachmentData, 'original_name')),
+                'link' => $this->optionalString($attachmentData, 'link_url'),
+                'mime' => $this->optionalString($attachmentData, 'mime'),
+                'created_at' => $this->optionalString($attachmentData, 'created_at') ?? now(),
+            ];
+        }
+
+        $disk = Storage::disk('private');
+        foreach ($validated as $attachment) {
             $diskPath = null;
-            if ($linkUrl === null) {
-                $oldId = $this->requiredUuid($attachmentData, 'id');
-                $entryName = 'files/'.$oldId.'/'.basename($this->requiredString($attachmentData, 'original_name'));
-                $stream = $archive->getStream($entryName);
-                if (! is_resource($stream)) {
-                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
-                }
-                $directory = 'attachments/'.$profile->getKey().'/'.Str::uuid();
-                $extension = strtolower(preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($entryName, PATHINFO_EXTENSION)) ?? '');
-                $filename = Str::uuid().'-'.Str::slug(pathinfo($entryName, PATHINFO_FILENAME)).($extension === '' ? '' : '.'.$extension);
-                $diskPath = $directory.'/'.$filename;
+            $size = null;
+            if ($attachment['link'] === null) {
+                $entryName = 'files/'.$attachment['id'].'/'.$attachment['name'];
+                [$buffer, $size] = $this->verifiedAttachment($archive, $entryName, $budget);
                 try {
+                    $directory = 'attachments/'.$profile->getKey().'/'.Str::uuid();
+                    $extension = strtolower(preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($entryName, PATHINFO_EXTENSION)) ?? '');
+                    $filename = Str::uuid().'-'.Str::slug(pathinfo($entryName, PATHINFO_FILENAME)).($extension === '' ? '' : '.'.$extension);
+                    $diskPath = $directory.'/'.$filename;
                     $this->prepareUpload->handle($diskPath);
-                    if (! $disk->put($diskPath, $stream)) {
+                    if (! $disk->put($diskPath, $buffer)) {
                         throw ValidationException::withMessages(['file' => __('promises.restore_file_store_failed')]);
                     }
                 } finally {
-                    fclose($stream);
+                    fclose($buffer);
                 }
             }
-            $category = AttachmentCategory::tryFrom($this->requiredString($attachmentData, 'category'));
-            if ($category === null) {
-                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
-            }
+
             Attachment::query()->create([
                 'profile_id' => $profile->getKey(),
-                'attachable_type' => $parent->getMorphClass(),
-                'attachable_id' => $parent->getKey(),
+                'attachable_type' => $attachment['parent']->getMorphClass(),
+                'attachable_id' => $attachment['parent']->getKey(),
                 'disk_path' => $diskPath,
-                'link_url' => $linkUrl,
-                'original_name' => Str::limit(basename($this->requiredString($attachmentData, 'original_name')), 255, ''),
-                'mime' => $this->optionalString($attachmentData, 'mime'),
-                'size_bytes' => $this->optionalInt($attachmentData, 'size_bytes'),
-                'category' => $category,
+                'link_url' => $attachment['link'],
+                'original_name' => Str::limit($attachment['name'], 255, ''),
+                'mime' => $attachment['mime'],
+                'size_bytes' => $size,
+                'category' => $attachment['category'],
                 'recorded_by' => $user->getKey(),
-                'created_at' => $this->optionalString($attachmentData, 'created_at') ?? now(),
+                'created_at' => $attachment['created_at'],
             ]);
+        }
+    }
+
+    /** @return array{resource, int} */
+    private function verifiedAttachment(ZipArchive $archive, string $name, ProfileArchiveLimits $budget): array
+    {
+        $stat = $archive->statName($name);
+        $source = $archive->getStream($name);
+        if (! is_resource($source)) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+
+        $buffer = fopen('php://temp', 'w+b');
+        if ($buffer === false) {
+            fclose($source);
+            throw ValidationException::withMessages(['file' => __('promises.restore_file_store_failed')]);
+        }
+
+        try {
+            $size = stream_copy_to_stream($source, $buffer, $budget->remainingBytes() + 1);
+            if ($size === false || $stat === false) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            if (! $budget->add($name, $size)) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
+            }
+            if ($size !== $stat['size'] || ! feof($source)) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+
+            rewind($buffer);
+            $hash = hash_init('crc32b');
+            hash_update_stream($hash, $buffer);
+            if (hash_final($hash) !== sprintf('%08x', $stat['crc'])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            rewind($buffer);
+
+            return [$buffer, $size];
+        } catch (Throwable $exception) {
+            fclose($buffer);
+            throw $exception;
+        } finally {
+            fclose($source);
         }
     }
 

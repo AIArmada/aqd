@@ -33,6 +33,11 @@ final class ProfileArchiveLimits
         return true;
     }
 
+    public function remainingBytes(): int
+    {
+        return $this->remaining;
+    }
+
     public static function assertManifestBytes(int $bytes): void
     {
         if ($bytes > self::MAX_MANIFEST_BYTES) {
