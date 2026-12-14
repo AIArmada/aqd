@@ -47,9 +47,11 @@ final readonly class DisputeShare
                 throw ValidationException::withMessages(['obligationId' => 'Only an open or paused obligation can be disputed using this link.']);
             }
 
-            $hash = $this->agreementSnapshot->hash($this->agreementSnapshot->forRecord($record));
-            if (! hash_equals($hash, $data->agreementHash)) {
-                throw ValidationException::withMessages(['agreementHash' => 'The displayed agreement has changed. Reload this page and review it again.']);
+            $snapshot = $this->agreementSnapshot->forRecord($record);
+            $hash = $this->agreementSnapshot->hash($snapshot);
+            $disputeHash = $this->agreementSnapshot->disputeHash($record, $snapshot);
+            if (! hash_equals($disputeHash, $data->disputeHash)) {
+                throw ValidationException::withMessages(['disputeHash' => 'The displayed promise or financial state has changed. Reload this page and review it again.']);
             }
 
             $beforeStatus = $obligation->status->value;
@@ -74,6 +76,7 @@ final readonly class DisputeShare
                     'dispute_note' => $data->note,
                     'disputed_obligation_id' => $obligation->getKey(),
                     'agreement_hash' => $hash,
+                    'dispute_hash' => $disputeHash,
                 ],
             );
 

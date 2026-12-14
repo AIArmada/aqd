@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationShare;
+use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -72,19 +73,52 @@ final readonly class AgreementSnapshot
                     'occurred_on' => $movement->occurred_on->toDateString(),
                 ])->values()->all(),
                 'charge_terms' => $obligation->chargeTerms === null || $obligation->moneySubject === null ? null : $this->chargeTermsHash->canonical($obligation, Money::sumMinor($obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->currency === $obligation->moneySubject?->currency && in_array($movement->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))->map(static fn (MoneyMovement $movement): int => $movement->amount_minor))),
-                'instalments' => $obligation->instalments->map(fn (Instalment $instalment): array => [
+                'instalments' => $obligation->instalments->sortBy('sequence')->map(fn (Instalment $instalment): array => [
                     'sequence' => $instalment->sequence,
                     'due_on' => $instalment->due_on->toDateString(),
                     'amount_minor' => $instalment->amount_minor,
                     'currency' => $instalment->currency,
                 ])->values()->all(),
-                'shares' => $obligation->shares->map(fn (ObligationShare $share): array => [
+                'shares' => $obligation->shares->sortBy('party_id')->map(fn (ObligationShare $share): array => [
                     'party_id' => $share->party_id,
                     'name' => $share->party->display_name,
                     'share_bps' => $share->share_bps,
                 ])->values()->all(),
             ])->values()->all(),
         ];
+    }
+
+    /** @param array<string, mixed> $snapshot */
+    public function disputeHash(Record $record, array $snapshot): string
+    {
+        return $this->hash([
+            'agreement_hash' => $this->hash($snapshot),
+            'profile_timezone' => $record->profile->timezone,
+            'archived' => $record->is_archived,
+            'obligations' => $record->obligations->sortBy('id')->map(fn (Obligation $obligation): array => [
+                'id' => $obligation->getKey(),
+                'status' => $obligation->status->value,
+                'completed_at' => $obligation->commitmentSubject?->completed_at?->toIso8601String(),
+                'movements' => $obligation->moneyMovements->sortBy('id')->map(fn (MoneyMovement $movement): array => [
+                    'id' => $movement->getKey(),
+                    'entry' => $movement->entry->value,
+                    'amount_minor' => $movement->amount_minor,
+                    'currency' => $movement->currency,
+                    'occurred_on' => $movement->occurred_on->toDateString(),
+                    'signed_effect' => $movement->calculation['signed_effect'] ?? null,
+                ])->values()->all(),
+                'returns' => $obligation->quantityReturns->sortBy('id')->map(fn (QuantityReturn $return): array => [
+                    'id' => $return->getKey(),
+                    'quantity' => $return->quantity,
+                    'occurred_on' => $return->occurred_on->toDateString(),
+                ])->values()->all(),
+                'instalments' => $obligation->instalments->sortBy('sequence')->map(fn (Instalment $instalment): array => [
+                    'sequence' => $instalment->sequence,
+                    'paid_minor' => $instalment->paid_minor,
+                    'status' => $instalment->status($record->profile->timezone)->value,
+                ])->values()->all(),
+            ])->values()->all(),
+        ]);
     }
 
     /** @param array<string, mixed> $snapshot */

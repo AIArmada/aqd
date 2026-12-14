@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class DisputeShareData
 {
-    private function __construct(public string $name, public string $obligationId, public string $agreementHash, public ?string $note) {}
+    private function __construct(public string $name, public string $obligationId, public string $disputeHash, public ?string $note) {}
 
     /** @return array<string, array<int, string>> */
     public static function rules(): array
@@ -18,7 +18,7 @@ final readonly class DisputeShareData
         return [
             'name' => ['required', 'string', 'max:255'],
             'obligationId' => ['required', 'uuid'],
-            'agreementHash' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
+            'disputeHash' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
             'note' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -26,7 +26,7 @@ final readonly class DisputeShareData
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input): self
     {
-        /** @var array{name: string, obligationId: string, agreementHash: string, note?: string|null} $validated */
+        /** @var array{name: string, obligationId: string, disputeHash: string, note?: string|null} $validated */
         $validated = Validator::make($input, self::rules())->validate();
         $name = StringNormalizer::trimmed($validated['name']);
 
@@ -34,6 +34,6 @@ final readonly class DisputeShareData
             throw ValidationException::withMessages(['name' => 'Enter your name to dispute this promise.']);
         }
 
-        return new self($name, $validated['obligationId'], $validated['agreementHash'], StringNormalizer::optionalTrimmed($validated['note'] ?? null));
+        return new self($name, $validated['obligationId'], $validated['disputeHash'], StringNormalizer::optionalTrimmed($validated['note'] ?? null));
     }
 }

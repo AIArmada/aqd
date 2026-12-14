@@ -134,6 +134,7 @@ final readonly class RecordShareView
                 ->all(),
             'terms' => $terms,
             'agreement_hash' => $hash,
+            'dispute_hash' => $this->agreementSnapshot->disputeHash($record, $snapshot),
             'agreement' => $snapshot,
             'acknowledgement_current' => $share->acknowledged_hash === $hash,
             'balances' => $balances,
