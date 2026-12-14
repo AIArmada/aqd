@@ -32,7 +32,7 @@ final readonly class SendDueReminders
 
     public function handle(): int
     {
-        $moneyBalanceQuery = $this->outstandingBalance;
+        $moneyBalanceQuery = $this->moneyBalanceQuery;
         $count = 0;
         $this->dismissInactiveReminders();
 
