@@ -30,6 +30,7 @@ use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -1013,7 +1014,7 @@ test('charge proposals cannot be confirmed after the promise becomes ineligible'
 
     $balance = app(OutstandingBalance::class)->forObligation($obligation->fresh());
     expect(fn () => app(ConfirmProposedMovement::class)->handle($user, $proposal))->toThrow(
-        $change === 'profile archived' ? \Illuminate\Auth\Access\AuthorizationException::class : ValidationException::class,
+        $change === 'profile archived' ? AuthorizationException::class : ValidationException::class,
     )->and($proposal->fresh()->status)->toBe(MovementStatus::Proposed)
         ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh()))->toBe($balance)
         ->and(app(GenerateCharges::class)->forObligation($obligation->fresh(), $asOf->addMonth()))->toBe(0)

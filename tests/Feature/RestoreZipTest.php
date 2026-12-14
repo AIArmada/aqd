@@ -653,6 +653,7 @@ class RestoreZipTest extends TestCase
             'size_bytes' => 7,
             'category' => AttachmentCategory::Other,
             'recorded_by' => $user->getKey(),
+            'created_at' => now(),
         ]);
         $this->actingAs($user);
 
