@@ -86,14 +86,14 @@ test('only a distinct authorized lead can review and the review never overrides 
 
     $review = app(ReviewAccountDeletion::class)->handle($lead, $review);
     expect($review->reviewed_at)->not->toBeNull()
-        ->and($review->blockers)->toBe(['app.account_deletion_workspace_review']);
+        ->and($review->blockers)->toBe(['app.account_deletion_staff_review', 'app.account_deletion_workspace_review']);
     expect(fn () => app(ReviewAccountDeletion::class)->handle($lead, $review))->toThrow(AuthorizationException::class);
 
     $entry = SupportAuditEntry::query()->where('action', 'account_deletion.reviewed')->sole();
     expect($entry->actor_id)->toBe($lead->getKey())
         ->and($entry->subject_id)->toBe($review->getKey())
         ->and($entry->profile_id)->toBeNull()
-        ->and($entry->metadata)->toBe(['count' => 1, 'status' => 'blocked']);
+        ->and($entry->metadata)->toBe(['count' => 2, 'status' => 'blocked']);
 
     Livewire::actingAs($user)->test('pages::settings.delete-user-modal')
         ->assertSee(__('app.account_deletion_review_returned'))
