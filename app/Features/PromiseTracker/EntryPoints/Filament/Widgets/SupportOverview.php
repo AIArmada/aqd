@@ -30,9 +30,9 @@ class SupportOverview extends StatsOverviewWidget
         abort_unless(static::canView(), 403);
 
         return [
-            Stat::make('Open cases', SupportCase::query()->where('status', SupportCaseStatus::Open->value)->count()),
-            Stat::make('Pending access requests', SupportAccessGrant::query()->where('status', SupportAccessGrantStatus::Pending->value)->count()),
-            Stat::make('Grants expiring within 15 minutes', SupportAccessGrant::query()
+            Stat::make(__('staff.open_cases'), SupportCase::query()->where('status', SupportCaseStatus::Open->value)->count()),
+            Stat::make(__('staff.pending_access_requests'), SupportAccessGrant::query()->where('status', SupportAccessGrantStatus::Pending->value)->count()),
+            Stat::make(__('staff.expiring_grants'), SupportAccessGrant::query()
                 ->where('status', SupportAccessGrantStatus::Approved->value)
                 ->whereNull('revoked_at')
                 ->where('starts_at', '<=', now())

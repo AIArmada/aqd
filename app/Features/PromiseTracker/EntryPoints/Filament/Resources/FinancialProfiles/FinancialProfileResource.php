@@ -33,8 +33,20 @@ class FinancialProfileResource extends Resource
     #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleGroup;
 
-    #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Directory';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.directory');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.financial_profile');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.financial_profiles');
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -56,14 +68,14 @@ class FinancialProfileResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('name')->searchable()->sortable(),
-                TextColumn::make('owner.name')->label('Owner name')->searchable(),
-                TextColumn::make('owner.email')->label('Owner email')->searchable(),
-                TextColumn::make('base_currency')->label('Base currency'),
-                TextColumn::make('timezone'),
-                TextColumn::make('members_count')->label('Members')->numeric(),
-                TextColumn::make('records_count')->label('Shared records')->numeric(),
-                TextColumn::make('created_at')->dateTime()->sortable(),
+                TextColumn::make('name')->label(__('staff.name'))->searchable()->sortable(),
+                TextColumn::make('owner.name')->label(__('staff.owner_name'))->searchable(),
+                TextColumn::make('owner.email')->label(__('staff.owner_email'))->searchable(),
+                TextColumn::make('base_currency')->label(__('staff.base_currency')),
+                TextColumn::make('timezone')->label(__('staff.timezone')),
+                TextColumn::make('members_count')->label(__('staff.members'))->numeric(),
+                TextColumn::make('records_count')->label(__('staff.shared_records'))->numeric(),
+                TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime()->sortable(),
             ]);
     }
 
@@ -85,7 +97,7 @@ class FinancialProfileResource extends Resource
             return [];
         }
 
-        return ['Owner' => $record->owner->name, 'Owner email' => $record->owner->email];
+        return [__('staff.member_roles.owner') => $record->owner->name, __('staff.owner_email') => $record->owner->email];
     }
 
     /** @return Collection<int, GlobalSearchResult> */

@@ -70,8 +70,8 @@ class StaffUserResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('name')->searchable()->sortable(),
-                TextColumn::make('email')->searchable()->sortable(),
+                TextColumn::make('name')->label(__('staff.name'))->searchable()->sortable(),
+                TextColumn::make('email')->label(__('staff.email'))->searchable()->sortable(),
                 TextColumn::make('roles.name')->label(__('staff.staff_roles'))->formatStateUsing(fn (mixed $state, User $record): string => $record->getRoleNames()->intersect(User::STAFF_ROLES)->map(fn (string $role): string => (string) __('staff.roles.'.$role))->implode(', ')),
                 TextColumn::make('email_verified_at')->label(__('staff.email_verified'))->dateTime(),
             ])

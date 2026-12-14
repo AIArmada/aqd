@@ -22,8 +22,20 @@ class SupportAuditEntryResource extends Resource
     #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Support';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.support');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.support_audit_entry');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.support_audit_entries');
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -35,12 +47,12 @@ class SupportAuditEntryResource extends Resource
         return $table
             ->defaultSort('created_at', 'desc')
             ->columns([
-                TextColumn::make('action')->searchable(),
-                TextColumn::make('actor.name')->label('Actor'),
-                TextColumn::make('supportCase.subject')->label('Case')->limit(60),
-                TextColumn::make('metadata.resource')->label('Viewed data'),
-                TextColumn::make('metadata.status')->label('Status'),
-                TextColumn::make('created_at')->dateTime()->sortable(),
+                TextColumn::make('action')->label(__('staff.action'))->searchable(),
+                TextColumn::make('actor.name')->label(__('staff.actor')),
+                TextColumn::make('supportCase.subject')->label(__('staff.case'))->limit(60),
+                TextColumn::make('metadata.resource')->label(__('staff.viewed_data')),
+                TextColumn::make('metadata.status')->label(__('staff.status')),
+                TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime()->sortable(),
             ]);
     }
 

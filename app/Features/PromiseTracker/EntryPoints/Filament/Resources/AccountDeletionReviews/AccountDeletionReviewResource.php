@@ -29,8 +29,20 @@ class AccountDeletionReviewResource extends Resource
     #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Support';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.support');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.account_deletion_review');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.account_deletion_reviews');
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -52,14 +64,14 @@ class AccountDeletionReviewResource extends Resource
         return $table
             ->defaultSort('created_at', 'desc')
             ->columns([
-                TextColumn::make('user_id')->label('Account ID')->searchable(),
-                TextColumn::make('blockers')->formatStateUsing(fn (string $state): string => (string) __($state))->listWithLineBreaks(),
-                TextColumn::make('created_at')->dateTime()->sortable(),
-                TextColumn::make('reviewed_at')->dateTime()->placeholder('Pending')->sortable(),
+                TextColumn::make('user_id')->label(__('staff.account_id'))->searchable(),
+                TextColumn::make('blockers')->label(__('staff.blockers'))->formatStateUsing(fn (string $state): string => (string) __($state))->listWithLineBreaks(),
+                TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime()->sortable(),
+                TextColumn::make('reviewed_at')->label(__('staff.reviewed_at'))->dateTime()->placeholder(__('staff.member_statuses.pending'))->sortable(),
             ])
             ->recordActions([
                 Action::make('review')
-                    ->label('Check current blockers')
+                    ->label(__('staff.check_current_blockers'))
                     ->requiresConfirmation()
                     ->visible(fn (AccountDeletionReview $record): bool => auth()->user()?->can('review', $record) === true)
                     ->action(function (AccountDeletionReview $record): void {

@@ -38,19 +38,31 @@ class SupportCaseResource extends Resource
     #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedLifebuoy;
 
-    #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Support';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.support');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.support_case');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.support_cases');
+    }
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
             Select::make('profile_id')
-                ->label('Financial profile')
+                ->label(__('staff.financial_profile'))
                 ->relationship('profile', 'name')
                 ->searchable()
                 ->required(),
-            TextInput::make('subject')->maxLength(160)->required(),
-            Textarea::make('reason')->rows(4)->required(),
+            TextInput::make('subject')->label(__('staff.subject'))->maxLength(160)->required(),
+            Textarea::make('reason')->label(__('staff.reason'))->rows(4)->required(),
         ]);
     }
 
@@ -69,19 +81,19 @@ class SupportCaseResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('subject')->searchable()->limit(70),
-                TextColumn::make('profile.name')->label('Profile')->limit(50),
-                TextColumn::make('opener.name')->label('Opened by'),
-                TextColumn::make('status')->badge()->formatStateUsing(fn (SupportCaseStatus $state): string => $state->value),
-                TextColumn::make('created_at')->dateTime()->sortable(),
+                TextColumn::make('subject')->label(__('staff.subject'))->searchable()->limit(70),
+                TextColumn::make('profile.name')->label(__('staff.profile'))->limit(50),
+                TextColumn::make('opener.name')->label(__('staff.opened_by')),
+                TextColumn::make('status')->label(__('staff.status'))->badge()->formatStateUsing(fn (SupportCaseStatus $state): string => (string) __('staff.case_statuses.'.$state->value)),
+                TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime()->sortable(),
             ])
             ->recordActions([
                 Action::make('workspace')
-                    ->label('Open workspace')
+                    ->label(__('staff.open_workspace'))
                     ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
                     ->url(fn (SupportCase $record): string => SupportCaseWorkspace::getUrl(['record' => $record])),
                 Action::make('requestAccess')
-                    ->label('Request profile access')
+                    ->label(__('staff.request_profile_access'))
                     ->requiresConfirmation()
                     ->visible(fn (SupportCase $record): bool => auth()->user()?->can('supportAccess.request') === true
                         && $record->isOpen()
@@ -93,7 +105,7 @@ class SupportCaseResource extends Resource
                         app(RequestSupportAccess::class)->handle($actor, $record);
                     }),
                 Action::make('close')
-                    ->label('Close case')
+                    ->label(__('staff.close_case'))
                     ->color('danger')
                     ->requiresConfirmation()
                     ->visible(fn (SupportCase $record): bool => auth()->user()?->can('supportCase.update') === true && $record->isOpen())
