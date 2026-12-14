@@ -41,6 +41,6 @@
         "table:users"
     ],
     "exports": [
-        "App\\Features\\PromiseTracker\\FeatureServiceProvider"
+        "FeatureServiceProvider.php"
     ]
 }
