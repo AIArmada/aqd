@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Evidence\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Domain\Attachments\EvidenceUploadIntent;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
@@ -113,4 +114,34 @@ test('upload reconciliation skips uncommitted writers and removes only rolled-ba
     $disk->assertMissing($rolledBack->disk_path);
     $disk->assertExists($committed->disk_path);
     expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toBe([]);
+});
+
+test('failed attachment persistence leaves a durable cleanup intent and no attachment row', function () {
+    Storage::fake('private');
+    $user = User::factory()->create();
+    $record = $user->financialProfiles()->firstOrFail()->records()->create([
+        'created_by' => $user->getKey(),
+        'title' => 'Rollback record',
+        'note' => null,
+        'is_archived' => false,
+    ]);
+    DB::listen(function (QueryExecuted $query): void {
+        if (str_contains(strtolower($query->sql), 'insert into "attachments"')) {
+            throw new RuntimeException('forced attachment persistence failure');
+        }
+    });
+
+    try {
+        expect(fn () => app(AttachEvidence::class)->handle(
+            $user,
+            $record,
+            AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->create('rollback.txt', 1, 'text/plain')),
+        ))->toThrow(RuntimeException::class, 'forced attachment persistence failure');
+    } finally {
+        DB::getEventDispatcher()->forget(QueryExecuted::class);
+    }
+    expect($record->attachments()->count())->toBe(0);
+    expect(Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(1);
+    $this->artisan('evidence:reconcile-uploads')->assertSuccessful();
+    expect(Storage::disk('private')->allFiles())->toBeEmpty();
 });

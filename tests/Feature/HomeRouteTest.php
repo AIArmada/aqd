@@ -76,3 +76,9 @@ test('deletion policy explains the actual safety boundary in both locales', func
         ->assertSee('Nota peribadi orang lain tidak dipadamkan bersama ruang kerja anda.')
         ->assertSee('mungkin menghalang pemadaman segera');
 });
+
+test('all legal pages use the current brand in both locales', function (string $page) {
+    $this->get(route('legal.'.$page))->assertOk()->assertSee('iPromise')->assertDontSee('Promise Tracker');
+    $this->from(route('legal.'.$page))->get(route('locale.switch', ['locale' => 'ms']))->assertRedirect();
+    $this->get(route('legal.'.$page))->assertOk()->assertSee('iPromise')->assertDontSee('Promise Tracker');
+})->with(['privacy', 'terms', 'retention', 'deletion']);

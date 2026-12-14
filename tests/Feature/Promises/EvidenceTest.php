@@ -19,7 +19,6 @@ use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -152,7 +151,7 @@ test('evidence downloads require the signed profile-scoped route', function () {
     $this->actingAs($owner)->get($expiredUrl)->assertNotFound();
 });
 
-test('evidence rejects unsupported sources and cleans files when attachment persistence fails', function () {
+test('evidence rejects unsupported sources', function () {
     Storage::fake('private');
     expect(fn () => AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value]))
         ->toThrow(ValidationException::class);
@@ -161,30 +160,6 @@ test('evidence rejects unsupported sources and cleans files when attachment pers
         'category' => AttachmentCategory::Other->value,
     ], UploadedFile::fake()->create('both.txt', 1, 'text/plain')))
         ->toThrow(ValidationException::class);
-
-    $user = User::factory()->create();
-    $record = $user->financialProfiles()->firstOrFail()->records()->create([
-        'created_by' => $user->getKey(),
-        'title' => 'Rollback record',
-        'note' => null,
-        'is_archived' => false,
-    ]);
-    DB::listen(function (QueryExecuted $query): void {
-        if (str_contains(strtolower($query->sql), 'insert into "attachments"')) {
-            throw new RuntimeException('forced attachment persistence failure');
-        }
-    });
-
-    try {
-        expect(fn () => app(AttachEvidence::class)->handle(
-            $user,
-            $record,
-            AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->create('rollback.txt', 1, 'text/plain')),
-        ))->toThrow(RuntimeException::class, 'forced attachment persistence failure');
-    } finally {
-        DB::getEventDispatcher()->forget(QueryExecuted::class);
-    }
-    expect(Storage::disk('private')->allFiles())->toBeEmpty();
 });
 
 test('evidence enforces the allowed file types and ten megabyte limit', function () {
