@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Imports;
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
 use App\Features\PromiseTracker\Actions\Evidence\PrepareEvidenceUpload;
@@ -19,7 +20,6 @@ use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Geography\Country;
 use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Quantities\QuantityValidator;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
@@ -105,7 +105,7 @@ final readonly class ImportProfileExport
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
         $country = $this->optionalString($profilePayload, 'country_code');
-        if ($country !== null && ! Country::isSupported($country)) {
+        if ($country !== null && ! app(AreaReferenceReader::class)->countryExists($country)) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
 

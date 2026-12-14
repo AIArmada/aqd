@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Data;
 
-use App\Features\PromiseTracker\Domain\Geography\Country;
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -28,7 +28,7 @@ final readonly class UpdateFinancialProfileData
         return [
             'name' => ['required', 'string', 'max:255'],
             'timezone' => ['required', 'timezone'],
-            'countryCode' => ['sometimes', 'nullable', Rule::in(Country::codes())],
+            'countryCode' => ['sometimes', 'nullable', Rule::in(app(AreaReferenceReader::class)->countryCodes())],
             'interestFreeMode' => ['sometimes', 'boolean'],
             'showHijri' => ['sometimes', 'boolean'],
         ];

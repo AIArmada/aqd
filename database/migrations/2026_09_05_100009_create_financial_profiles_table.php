@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Geography\Country;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +24,15 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['owner_user_id', 'is_archived']);
         });
-        DB::statement("ALTER TABLE financial_profiles ADD CONSTRAINT financial_profiles_country_code_valid CHECK (country_code IN ('".implode("','", Country::codes())."'))");
+        DB::statement("ALTER TABLE financial_profiles ADD CONSTRAINT financial_profiles_country_code_format CHECK (country_code ~ '^[A-Z]{2}
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('financial_profiles');
+    }
+};
+)");
     }
 
     public function down(): void

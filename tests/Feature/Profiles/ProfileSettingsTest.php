@@ -1,5 +1,7 @@
 <?php
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
+use AIArmada\Addressing\Features\Geography\Models\AddressCountry;
 use App\Features\PromiseTracker\Actions\Data\CreateApiTokenData;
 use App\Features\PromiseTracker\Actions\Data\UpdateFinancialProfileData;
 use App\Features\PromiseTracker\Actions\Profiles\CreateApiToken;
@@ -186,4 +188,28 @@ test('regional settings are bilingual and state the limits of regional capabilit
         ->and($profile->timezone)->toBe('Europe/London')
         ->and($profile->base_currency)->toBe('MYR')
         ->and($user->refresh()->locale)->toBe('ms');
+});
+
+test('profile country preferences use the seeded addressing catalogue without coupling market settings', function () {
+    $countries = app(AreaReferenceReader::class);
+    $malaysia = AddressCountry::query()->where('iso2', 'MY')->sole();
+    expect($countries->countryCodes())->toHaveCount(249)
+        ->toContain('MY', 'SG', 'XK')
+        ->not->toContain('IL', 'ZZ')
+        ->and($malaysia->phone_code)->toBe('60')
+        ->and($malaysia->currencies()->where('code', 'MYR')->exists())->toBeTrue()
+        ->and($malaysia->timezones()->where('name', 'Asia/Kuala_Lumpur')->exists())->toBeTrue();
+
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $component = Livewire::actingAs($user)->test(ProfileSettings::class, ['profile' => $profile]);
+    $component->set('countryCode', 'XK')->call('save')->assertHasNoErrors();
+    expect($profile->refresh()->country_code)->toBe('XK')
+        ->and($profile->base_currency)->toBe('MYR')
+        ->and($profile->timezone)->toBe('Asia/Kuala_Lumpur');
+
+    $component->set('countryCode', 'IL')->call('save')->assertHasErrors(['countryCode']);
+    expect($profile->refresh()->country_code)->toBe('XK');
+    $component->set('countryCode', '')->call('save')->assertHasNoErrors();
+    expect($profile->refresh()->country_code)->toBeNull();
 });

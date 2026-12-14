@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Profiles;
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Actions\Data\UpdateFinancialProfileData;
 use App\Features\PromiseTracker\Actions\Profiles\UpdateFinancialProfile;
-use App\Features\PromiseTracker\Domain\Geography\Country;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
+use Locale;
 
 final class Settings extends Component
 {
@@ -62,7 +63,13 @@ final class Settings extends Component
     {
         Gate::authorize('update', $this->profile);
 
-        return view('livewire.profiles.settings', ['timezones' => timezone_identifiers_list(), 'countries' => Country::options(app()->getLocale())])
+        $countries = [];
+        foreach (app(AreaReferenceReader::class)->countryCodes() as $code) {
+            $countries[$code] = Locale::getDisplayRegion('und_'.$code, app()->getLocale()) ?: $code;
+        }
+        asort($countries, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return view('livewire.profiles.settings', ['timezones' => timezone_identifiers_list(), 'countries' => $countries])
             ->layout('layouts.app', ['title' => __('app.profile_settings_title')]);
     }
 }

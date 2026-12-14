@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Profiles;
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Geography\Country;
 use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\Config;
@@ -19,7 +19,7 @@ final readonly class CreatePersonalProfile
         $country = Config::string('ipromise.defaults.country');
         $currency = Config::string('ipromise.defaults.currency');
         $timezone = Config::string('ipromise.defaults.timezone');
-        if (! Country::isSupported($country) || ! Currency::isSupported($currency) || ! in_array($timezone, timezone_identifiers_list(), true)) {
+        if (! app(AreaReferenceReader::class)->countryExists($country) || ! Currency::isSupported($currency) || ! in_array($timezone, timezone_identifiers_list(), true)) {
             throw new LogicException('Invalid iPromise profile defaults.');
         }
 

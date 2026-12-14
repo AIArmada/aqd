@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Communication;
 
+use AIArmada\Addressing\Features\Geography\Models\AddressCountry;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -118,7 +119,12 @@ final readonly class MessageTemplates
             if ($country !== 'MY' || preg_match('/^01[0-9]{8,9}$/D', $digits) !== 1) {
                 return null;
             }
-            $digits = '60'.substr($digits, 1);
+            $prefix = AddressCountry::query()->where('iso2', $country)->value('phone_code');
+            if (! is_string($prefix) || preg_match('/^[1-9][0-9]{0,2}$/D', $prefix) !== 1) {
+                return null;
+            }
+
+            $digits = $prefix.substr($digits, 1);
         }
 
         return preg_match('/^[1-9][0-9]{7,14}$/D', $digits) === 1 ? $digits : null;
