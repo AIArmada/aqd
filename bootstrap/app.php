@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->preventRequestForgery(except: ['webhooks/payments/*']);
         $middleware->append(SecurityHeaders::class);
         $middleware->prepend(DisableAuthzImpersonationRoutes::class);
+        $middleware->authenticateSessions();
         $middleware->web(append: [SetLocale::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
