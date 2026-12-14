@@ -535,6 +535,41 @@ class RestoreZipTest extends TestCase
         }
     }
 
+    public function test_zip_restore_uses_canonical_country_membership_and_preserves_independent_preferences(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Regional restore',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $profileCount = $user->financialProfiles()->count();
+
+        foreach (['IL', 'ZZ', 'my'] as $unsupportedCountry) {
+            $invalid = $payload;
+            $invalid['profile']['country_code'] = $unsupportedCountry;
+
+            try {
+                $this->restorePayload($user, $invalid);
+                self::fail('Unsupported country accepted.');
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame($profileCount, $user->financialProfiles()->count());
+            }
+        }
+
+        foreach (['XK', null] as $country) {
+            $payload['profile']['country_code'] = $country;
+            $restored = $this->restorePayload($user, $payload);
+
+            self::assertSame($country, $restored->country_code);
+            self::assertSame($profile->base_currency, $restored->base_currency);
+            self::assertSame($profile->timezone, $restored->timezone);
+        }
+    }
+
     public function test_zip_restore_rejects_unsupported_versions_with_a_clear_error(): void
     {
         $zipPath = tempnam(sys_get_temp_dir(), 'bad-profile-export-');
