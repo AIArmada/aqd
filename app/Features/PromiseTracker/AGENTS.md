@@ -33,7 +33,7 @@ Entrypoints adapt transport; concrete Actions implement local use cases.
 Add Api contracts/values only when another feature needs a public boundary.
 Read feature.json for durable resource ownership before changing writes.
 Keep Models internal unless a real public boundary requires an explicit class-file export. The owning feature may mutate its declared resources using native Laravel behavior; resource ownership is not a per-class writer allowlist.
-If overriding FeatureServiceProvider::boot(), call parent::boot().
+Register the native feature provider in bootstrap/providers.php. Load its route files through Laravel's loadRoutesFrom and register console commands when running in console. Dune metadata is not read at runtime.
 
 Framework-managed tables (`sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
 `failed_jobs`, `password_reset_tokens`, `passkeys`) are intentionally not owned here.

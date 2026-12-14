@@ -31,7 +31,6 @@ use App\Features\PromiseTracker\Policies\SupportAccessGrantPolicy;
 use App\Features\PromiseTracker\Policies\SupportAuditEntryPolicy;
 use App\Features\PromiseTracker\Policies\SupportCasePolicy;
 use App\Features\PromiseTracker\Policies\UserPolicy;
-use App\Platform\FeatureModule;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,9 +38,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
-final class FeatureServiceProvider extends FeatureModule
+final class FeatureServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
@@ -62,7 +62,12 @@ final class FeatureServiceProvider extends FeatureModule
 
     public function boot(): void
     {
-        parent::boot();
+        $this->loadRoutesFrom(__DIR__.'/Routes/web.php');
+        $this->loadRoutesFrom(__DIR__.'/Routes/api.php');
+
+        if ($this->app->runningInConsole()) {
+            require __DIR__.'/Routes/console.php';
+        }
 
         $this->commands([
             ExpireSupportAccessGrants::class,
