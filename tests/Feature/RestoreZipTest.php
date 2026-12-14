@@ -329,6 +329,7 @@ class RestoreZipTest extends TestCase
             'size_bytes' => strlen($bytes),
             'category' => AttachmentCategory::Other,
             'recorded_by' => $user->getKey(),
+            'created_at' => now(),
         ]);
         $payload = app(ProfileExport::class)->payload($profile, $user);
         $payload['attachments'][0]['category'] = 'invalid-category';
@@ -399,6 +400,7 @@ class RestoreZipTest extends TestCase
             'original_name' => 'receipt',
             'category' => AttachmentCategory::Other,
             'recorded_by' => $user->getKey(),
+            'created_at' => now(),
         ]);
         $payload = app(ProfileExport::class)->payload($profile, $user);
         $restored = $this->restorePayload($user, $payload);
