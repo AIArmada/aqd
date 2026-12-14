@@ -18,7 +18,7 @@ test('major-unit parsing rejects overflow instead of silently saturating the led
 });
 
 test('money addition rejects overflow without using floating point', function () {
-    expect((new Money(PHP_INT_MAX - 1, 'MYR'))->add(new Money(1, 'MYR'))->amountMinor)->toBe(PHP_INT_MAX);
+    expect(new Money(PHP_INT_MAX - 1, 'MYR')->add(new Money(1, 'MYR'))->amountMinor)->toBe(PHP_INT_MAX);
 
-    expect(fn () => (new Money(PHP_INT_MAX, 'MYR'))->add(new Money(1, 'MYR')))->toThrow(InvalidArgumentException::class);
+    expect(fn () => new Money(PHP_INT_MAX, 'MYR')->add(new Money(1, 'MYR')))->toThrow(InvalidArgumentException::class);
 });
