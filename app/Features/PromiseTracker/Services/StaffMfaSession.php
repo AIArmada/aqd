@@ -22,7 +22,7 @@ final class StaffMfaSession
 
         $session->put([
             'staff_mfa_verified_user_id' => (string) $user->getAuthIdentifier(),
-            'staff_mfa_verified_at' => now()->timestamp,
+            'staff_mfa_verified_at' => now()->getTimestamp(),
             'staff_mfa_verified_secret_hash' => hash('sha256', $secret),
         ]);
     }
@@ -32,7 +32,7 @@ final class StaffMfaSession
         $secret = $user->getAppAuthenticationSecret();
         $verifiedAt = $session->get('staff_mfa_verified_at');
         $secretHash = $session->get('staff_mfa_verified_secret_hash');
-        $markerAge = is_int($verifiedAt) ? now()->timestamp - $verifiedAt : null;
+        $markerAge = is_int($verifiedAt) ? now()->getTimestamp() - $verifiedAt : null;
 
         return $secret !== null
             && $secret !== ''
