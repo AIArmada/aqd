@@ -32,7 +32,7 @@
         .landing-nav-links a:hover, .landing-text-link:hover { color: var(--forest); }
         .landing-nav-actions { display: flex; align-items: center; gap: 10px; }
         .landing-language-switch { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; line-height: 1; }
-        .landing-language-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 32px; border-radius: 999px; padding: 6px 7px; color: inherit; text-decoration: none; }
+        .landing-language-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 999px; padding: 6px 7px; color: inherit; text-decoration: none; }
         .landing-language-switch a:hover { color: var(--forest); }
         .landing-language-switch a:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
         .landing-language-switch a.is-active { background: var(--forest); color: white; font-weight: 700; }
@@ -173,7 +173,6 @@
         .landing-nav-links { gap: 30px; font-size: 13px; }
         .landing-nav-actions { gap: 10px; }
         .landing-language-switch { border: 0; border-radius: 0; background: none; font-size: 11px; }
-        .landing-language-switch a { min-height: 30px; }
         .landing-shell a:focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
         .landing-button { min-height: 44px; padding: 10px 18px; font-size: 13px; }
         .landing-button-primary { background: var(--forest); box-shadow: none; }
@@ -310,7 +309,6 @@
             .landing-nav-inner { min-height: 66px; }
             .landing-nav-links { display: none; }
             .landing-nav-actions .landing-button-secondary { display: inline-flex; }
-            .landing-language-switch { display: none; }
             .landing-nav-actions > .landing-button-primary { padding: 9px 13px; font-size: 12px; }
             .landing-hero { padding: 45px 0 38px; }
             .landing-hero-grid, .landing-problem-grid, .landing-principles { grid-template-columns: 1fr; gap: 30px; }
@@ -438,7 +436,6 @@
             .landing-nav-links { gap: 15px; font-size: 10px; }
             .landing-nav-actions { gap: 6px; }
             .landing-nav-actions .landing-button { min-height: 32px; padding: 6px 11px; font-size: 10px; }
-            .landing-language-switch { display: none; }
             .landing-hero { padding: 36px 0 22px; }
             .landing-hero-grid { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); gap: 32px; }
             .landing-preview-wrap { width: 100%; }
