@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Imports;
 
+use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
 use App\Features\PromiseTracker\Actions\Evidence\PrepareEvidenceUpload;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
@@ -34,12 +35,19 @@ use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
 final readonly class ImportProfileExport
 {
+    private const int MAX_EXPANDED_BYTES = 104857600;
+
+    private const int MAX_MANIFEST_BYTES = 16777216;
+
+    private const int MAX_ENTRIES = 10000;
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly ChargeTermsHash $chargeTermsHash,
@@ -60,9 +68,13 @@ final readonly class ImportProfileExport
         }
 
         try {
-            $json = $archive->getFromName('export.json');
+            $this->validateArchiveSize($archive);
+            $json = $archive->getFromName('export.json', self::MAX_MANIFEST_BYTES + 1);
             if (! is_string($json)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            if (strlen($json) > self::MAX_MANIFEST_BYTES) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
             }
             try {
                 $decoded = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
@@ -201,6 +213,24 @@ final readonly class ImportProfileExport
         ];
     }
 
+    private function validateArchiveSize(ZipArchive $archive): void
+    {
+        if ($archive->numFiles > self::MAX_ENTRIES) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
+        }
+        $remaining = self::MAX_EXPANDED_BYTES;
+        for ($index = 0; $index < $archive->numFiles; $index++) {
+            $entry = $archive->statIndex($index);
+            if ($entry === false || $entry['size'] < 0) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            if ($entry['size'] > $remaining || ($entry['name'] === 'export.json' && $entry['size'] > self::MAX_MANIFEST_BYTES)) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
+            }
+            $remaining -= $entry['size'];
+        }
+    }
+
     /** @param list<array<string, mixed>> $attachments */
     private function validateArchiveEntries(ZipArchive $archive, array $attachments): void
     {
@@ -213,6 +243,10 @@ final readonly class ImportProfileExport
             }
             $attachmentIds[$id] = true;
             if (($attachment['link_url'] ?? null) !== null) {
+                $linkUrl = $this->requiredString($attachment, 'link_url');
+                if (Validator::make(['linkUrl' => $linkUrl], ['linkUrl' => AttachEvidenceData::rules()['linkUrl']])->fails()) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
                 continue;
             }
             $name = basename($this->requiredString($attachment, 'original_name'));

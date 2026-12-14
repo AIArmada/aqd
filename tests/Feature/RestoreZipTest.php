@@ -361,6 +361,63 @@ class RestoreZipTest extends TestCase
         }
     }
 
+    public function test_zip_restore_rejects_an_oversized_expanded_manifest_before_decoding(): void
+    {
+        $user = User::factory()->create();
+        $zipPath = tempnam(sys_get_temp_dir(), 'oversized-profile-export-');
+        self::assertIsString($zipPath);
+        $zip = new ZipArchive;
+        self::assertSame(true, $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+        $zip->addFromString('export.json', str_repeat(' ', 16777217));
+        $zip->close();
+
+        try {
+            app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
+                'file' => new UploadedFile($zipPath, 'oversized.zip', 'application/zip', UPLOAD_ERR_OK, true),
+            ]));
+            self::fail('The expanded manifest limit must be enforced before parsing.');
+        } catch (ValidationException $exception) {
+            self::assertSame(__('promises.restore_expanded_too_large'), $exception->errors()['file'][0]);
+            self::assertSame(1, $user->financialProfiles()->count());
+        } finally {
+            @unlink($zipPath);
+        }
+    }
+
+    public function test_zip_restore_rejects_links_outside_the_canonical_evidence_url_contract(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Evidence link restore',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        $record->attachments()->create([
+            'profile_id' => $profile->getKey(),
+            'link_url' => 'https://example.test/receipt',
+            'original_name' => 'receipt',
+            'category' => AttachmentCategory::Other,
+            'recorded_by' => $user->getKey(),
+        ]);
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $restored = $this->restorePayload($user, $payload);
+        self::assertSame('https://example.test/receipt', $restored->attachments()->sole()->link_url);
+        $profileCount = $user->financialProfiles()->count();
+
+        foreach (['javascript:alert(1)', 'ftp://example.test/receipt', 'https://'] as $link) {
+            $corrupted = $payload;
+            $corrupted['attachments'][0]['link_url'] = $link;
+            try {
+                $this->restorePayload($user, $corrupted);
+                self::fail('Invalid evidence link accepted.');
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame($profileCount, $user->financialProfiles()->count());
+            }
+        }
+    }
+
     /** @param array<string, mixed> $payload */
     private function restorePayload(User $user, array $payload): FinancialProfile
     {

@@ -159,6 +159,7 @@ return [
     'restore_file_too_large' => 'The ZIP export file may not exceed 100 MB.',
     'restore_zip_required' => 'The file must be a ZIP archive.',
     'restore_version_unsupported' => 'This export version is not supported.',
+    'restore_expanded_too_large' => 'The expanded ZIP may not exceed 100 MB, with a 16 MB manifest and 10,000 entries.',
     'restore_zip_invalid' => 'The ZIP export is invalid or damaged.',
     'restore_export_partial' => 'This export contains only part of a linked offset. You can keep it as a record, but it cannot be restored as a complete ledger.',
     'restore_file_store_failed' => 'A restored attachment could not be saved.',

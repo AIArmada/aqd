@@ -301,3 +301,10 @@ test('the evidence target and form are localized and reset after a successful sa
 
     expect($record->attachments()->firstOrFail()->link_url)->toBe('https://example.test/agreement');
 })->with(['en', 'ms']);
+
+test('evidence URLs are limited to HTTP and HTTPS', function (string $url) {
+    expect(fn () => AttachEvidenceData::fromInput([
+        'category' => AttachmentCategory::Other->value,
+        'linkUrl' => $url,
+    ]))->toThrow(ValidationException::class);
+})->with(['javascript:alert(1)', 'ftp://example.test/receipt', 'data:text/html,example']);
