@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'import_private_intro' => 'Cadangan penyata hanya boleh dilihat oleh pemuat naik. Pengesahan baris menggunakan tindakan transaksi biasa dan keterlihatan janji yang dipilih.',
+    'import_unavailable' => 'Penyata ini tidak boleh diimport ke ruang kerja ini.',
     'ownership_offer_title' => 'Pindahkan pemilikan ruang kerja',
     'ownership_offer_intro' => 'Tawarkan pemilikan kepada ahli sedia ada yang disahkan. Mereka mesti menerima dalam tujuh hari. Penerimaan membatalkan akses ruang kerja anda, mengekalkan lejar dikongsi dan membiarkan rekod peribadi pencipta tersedia untuk pemulihan. Sejarah akaun tidak dipadamkan.',
     'ownership_offer_pending' => 'Ditawarkan kepada :name sehingga :date.',

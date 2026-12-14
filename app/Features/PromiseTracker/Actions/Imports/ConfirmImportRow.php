@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\User;
@@ -25,17 +26,25 @@ final readonly class ConfirmImportRow
     {
         $row->loadMissing('batch.profile', 'suggestedObligation');
         $profile = $row->batch->profile;
-        if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
+        if ($row->batch->created_by !== $user->getKey() || ! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
             throw new AuthorizationException;
         }
 
-        return DB::transaction(function () use ($user, $row): MoneyMovement {
+        return DB::transaction(function () use ($user, $row, $profile): MoneyMovement {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
+                throw new AuthorizationException;
+            }
             $lockedRow = ImportRow::query()->whereKey($row->getKey())->lockForUpdate()->firstOrFail();
             $lockedRow->loadMissing('batch.profile', 'suggestedObligation');
+            if ($lockedRow->batch->created_by !== $user->getKey() || $lockedRow->batch->profile_id !== $profile->getKey()) {
+                throw new AuthorizationException;
+            }
             if ($lockedRow->status !== ImportRowStatus::Pending || $lockedRow->suggestedObligation === null || $lockedRow->suggested_entry === null) {
                 throw ValidationException::withMessages(['row' => 'Match a pending import row before confirming it.']);
             }
 
+            abort_unless($lockedRow->suggestedObligation->record->profile_id === $profile->getKey(), 404);
             $movement = $this->recordMoneyMovement->handle($user, $lockedRow->suggestedObligation, RecordMovementData::confirmed(
                 $lockedRow->amount_minor,
                 $lockedRow->currency,

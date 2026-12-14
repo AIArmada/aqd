@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\ImportBatch;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\Party;
@@ -79,7 +80,8 @@ final class AccountDeletionReadiness
         $externalDestinations = PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', $userId)->orWhere('verified_by', $userId))
             ->whereHas('party', fn (Builder $parties): Builder => $parties->whereNotIn('profile_id', $ownedProfiles))->exists();
         $externalRelationships = PartyRelationship::query()->where('created_by', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
-        $ownedOtherHistory = MoneyMovement::query()->where('recorded_by', '!=', $userId)
+        $ownedOtherHistory = ImportBatch::query()->whereIn('profile_id', $ownedProfiles)->where('created_by', '!=', $userId)->exists()
+            || MoneyMovement::query()->where('recorded_by', '!=', $userId)
             ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
             || QuantityReturn::query()->where('recorded_by', '!=', $userId)
                 ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()

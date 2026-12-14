@@ -16,6 +16,6 @@ class ImportBatchFactory extends Factory
 
     public function definition(): array
     {
-        return ['profile_id' => FinancialProfile::factory(), 'source_hash' => fake()->sha256(), 'filename' => 'statement.csv', 'row_count' => 0];
+        return ['profile_id' => FinancialProfile::factory(), 'created_by' => fn (array $attributes): string => (string) FinancialProfile::query()->findOrFail($attributes['profile_id'])->owner_user_id, 'source_hash' => fake()->sha256(), 'filename' => 'statement.csv', 'row_count' => 0];
     }
 }

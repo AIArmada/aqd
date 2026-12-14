@@ -38,10 +38,6 @@ final readonly class ImportCsv
         if ($hash === false) {
             throw ValidationException::withMessages(['file' => 'The CSV could not be read.']);
         }
-        $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('source_hash', $hash)->first();
-        if ($existing !== null) {
-            return $existing->load('rows');
-        }
         $handle = fopen($path, 'rb');
         if ($handle === false) {
             throw ValidationException::withMessages(['file' => 'The CSV could not be opened.']);
@@ -70,10 +66,14 @@ final readonly class ImportCsv
                 }
                 $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('source_hash', $hash)->first();
                 if ($existing !== null) {
+                    if ($existing->created_by !== $user->getKey()) {
+                        throw ValidationException::withMessages(['file' => __('app.import_unavailable')]);
+                    }
+
                     return $existing->load('rows');
                 }
 
-                $batch = ImportBatch::query()->create(['profile_id' => $profile->getKey(), 'source_hash' => $hash, 'filename' => $data->file->getClientOriginalName(), 'row_count' => 0]);
+                $batch = ImportBatch::query()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'source_hash' => $hash, 'filename' => $data->file->getClientOriginalName(), 'row_count' => 0]);
                 $count = 0;
                 $rowNumber = 1;
                 while (($row = fgetcsv($handle, escape: '')) !== false) {

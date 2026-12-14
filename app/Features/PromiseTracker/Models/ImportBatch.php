@@ -23,7 +23,7 @@ final class ImportBatch extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['profile_id', 'source_hash', 'filename', 'row_count'];
+    protected $fillable = ['profile_id', 'created_by', 'source_hash', 'filename', 'row_count'];
 
     protected function casts(): array
     {
