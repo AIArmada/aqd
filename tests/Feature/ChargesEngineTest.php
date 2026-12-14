@@ -919,7 +919,12 @@ test('automatic accrual and preview do not treat a refund balance as debt in the
         'penalty_kind' => 'percent_of_overdue',
         'penalty_value' => 500,
     ]);
-    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(1500, 'MYR', today($profile->timezone)->toDateString()));
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(
+        1500,
+        'MYR',
+        $direction === Direction::Payable ? MoneyEntry::Payment : MoneyEntry::Collection,
+        today($profile->timezone)->toDateString(),
+    ));
     $obligation->refresh();
     $asOf = CarbonImmutable::parse('2026-03-01');
 
