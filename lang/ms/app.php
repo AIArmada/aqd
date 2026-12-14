@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'account_deletion_summary' => 'Semak rekod yang perlu dikekalkan sebelum memadamkan akaun anda secara kekal.',
+    'account_deletion_review' => 'Semak kesediaan pemadaman',
+    'account_deletion_review_clear' => 'Tiada halangan semasa ditemui. Semua semakan keselamatan akan dijalankan semula sebelum pemadaman.',
+    'account_deletion_review_blocked' => 'Isu ini perlu diselesaikan dahulu. Tiada data dipadamkan.',
     'account_deletion_confirmation' => 'Pemadaman akaun adalah kekal. Rekod ruang kerja yang berkaitan dan bukti yang dikongsi perlu disemak terlebih dahulu. Masukkan kata laluan untuk memohon pemadaman.',
     'account_deletion_workspace_review' => 'Pemadaman akaun memerlukan semakan rekod ruang kerja yang berkaitan atau bukti yang dikongsi. Tiada data dipadamkan. Hubungi bantuan untuk mendapatkan pertolongan.',
     'profile_country' => 'Negara atau wilayah profil',

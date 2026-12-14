@@ -273,3 +273,31 @@ test('account deletion preserves support history attribution', function (string 
     expect($subject->fresh()->getAttribute($field))->toBe($user->getKey())
         ->and($user->fresh())->not->toBeNull();
 })->with(['closed_by', 'approved_by', 'revoked_by']);
+
+test('account deletion readiness reports all blockers without deleting or exposing foreign record details', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $private = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'visibility' => RecordVisibility::Private]);
+    Attachment::factory()->create([
+        'profile_id' => $profile->getKey(), 'attachable_id' => $private->getKey(), 'recorded_by' => $user->getKey(),
+        'disk_path' => 'attachments/private-review.pdf', 'link_url' => null,
+    ]);
+    $external = Record::factory()->create([
+        'profile_id' => $other->financialProfiles()->firstOrFail()->getKey(), 'created_by' => $other->getKey(),
+        'title' => 'Other account secret', 'visibility' => RecordVisibility::Private,
+    ]);
+    MoneyMovement::factory()->for(Obligation::factory()->for($external)->create())->create(['recorded_by' => $user->getKey()]);
+    $shared = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'visibility' => RecordVisibility::Shared]);
+
+    Livewire::actingAs($user)->test('pages::settings.delete-user-modal')
+        ->call('reviewDeletion')
+        ->assertSet('reviewed', true)
+        ->assertSee(__('app.account_deletion_evidence_review'))
+        ->assertSee(__('app.account_deletion_history_review'))
+        ->assertSee(__('app.account_deletion_workspace_review'))
+        ->assertDontSee('Other account secret')
+        ->assertHasNoErrors();
+
+    expect($user->fresh())->not->toBeNull()->and($shared->fresh())->not->toBeNull();
+});

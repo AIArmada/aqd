@@ -34,9 +34,11 @@ test('promise part selection scopes settlement and rejects another record obliga
 
     $component = Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
         ->assertSet('selectedObligationId', $first->getKey())
+        ->assertSee(__('promises.record_payment'))
         ->set('partialAmount', '20.00')
         ->call('selectObligation', $second->getKey())
         ->assertSet('selectedObligationId', $second->getKey())
+        ->assertSee(__('promises.record_collection'))
         ->assertSet('partialAmount', '')
         ->set('partialAmount', '10.00')
         ->call('recordPartial')
@@ -131,4 +133,25 @@ test('restart cannot discard the other parts of a multi-part promise', function 
 
     expect($record->fresh())->not->toBeNull()
         ->and($record->obligations()->count())->toBe(2);
+});
+
+test('malformed detail identifiers and foreign share rows fail closed before persistence', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Scoped detail controls',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $other = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Foreign share row',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $foreignId = $other->obligations()->firstOrFail()->getKey();
+    foreach (['voidMovement', 'confirmProposedCharge', 'dismissProposedCharge', 'dismissReminder', 'snoozeReminder', 'removeGuarantor', 'revokeShare'] as $method) {
+        Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])->call($method, 'malformed')->assertNotFound();
+    }
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])->call('addShareRow', $foreignId)->assertNotFound();
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])->call('removeShareRow', $foreignId, 0)->assertNotFound();
 });

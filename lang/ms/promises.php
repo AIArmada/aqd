@@ -112,6 +112,7 @@ return [
     'remaining_charges' => 'Baki caj',
     'final_due' => 'Tarikh akhir terakhir :date',
     'hijri_suffix' => 'Hijri',
+    'record_collection' => 'Rekod wang diterima',
     'record_payment' => 'Rekod bayaran',
     'optional_note' => 'Nota pilihan',
     'record' => 'Rekodkan',

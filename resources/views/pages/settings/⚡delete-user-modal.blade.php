@@ -3,8 +3,10 @@
 use App\Features\PromiseTracker\Concerns\PasswordValidationRules;
 use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Auth\Logout;
+use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component {
@@ -12,9 +14,21 @@ new class extends Component {
 
     public string $password = '';
 
-    /**
-     * Delete the currently authenticated user.
-     */
+    #[Locked]
+    public bool $reviewed = false;
+
+    /** @var list<string> */
+    #[Locked]
+    public array $blockers = [];
+
+    public function reviewDeletion(AccountDeletionReadiness $readiness): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $this->blockers = $readiness->blockers($user);
+        $this->reviewed = true;
+    }
+
     public function deleteUser(Logout $logout, DeleteUserAccount $delete): void
     {
         $this->validate([
@@ -30,7 +44,7 @@ new class extends Component {
     }
 }; ?>
 
-<flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty()" focusable class="max-w-lg">
+<flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty() || $reviewed" focusable class="max-w-lg">
     <form method="POST" wire:submit="deleteUser" class="space-y-6">
         <div>
             <flux:heading size="lg">{{ __('Are you sure you want to delete your account?') }}</flux:heading>
@@ -39,6 +53,23 @@ new class extends Component {
                 {{ __('app.account_deletion_confirmation') }}
             </flux:subheading>
         </div>
+
+        <flux:button type="button" wire:click="reviewDeletion" wire:loading.attr="disabled">{{ __('app.account_deletion_review') }}</flux:button>
+        @if ($reviewed)
+            <div role="status" class="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
+                @if ($blockers === [])
+                    <flux:text>{{ __('app.account_deletion_review_clear') }}</flux:text>
+                @else
+                    <flux:text>{{ __('app.account_deletion_review_blocked') }}</flux:text>
+                    <ul class="list-disc space-y-2 ps-5 text-sm">
+                        @foreach ($blockers as $blocker)
+                            <li>{{ __($blocker) }}</li>
+                        @endforeach
+                    </ul>
+                    <flux:link :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:link>
+                @endif
+            </div>
+        @endif
 
         <flux:input wire:model="password" :label="__('Password')" type="password" viewable />
 

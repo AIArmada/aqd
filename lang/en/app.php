@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'account_deletion_summary' => 'Review the records that must be preserved before permanently deleting your account.',
+    'account_deletion_review' => 'Check deletion readiness',
+    'account_deletion_review_clear' => 'No current blocker was found. All safety checks run again before deletion.',
+    'account_deletion_review_blocked' => 'These issues must be resolved first. Nothing has been deleted.',
     'account_deletion_confirmation' => 'Deleting your account is permanent. Linked workspace records and shared evidence require review first. Enter your password to request deletion.',
     'account_deletion_workspace_review' => 'Account deletion requires a review of linked workspace records or shared evidence. No data was deleted. Contact support for assistance.',
     'profile_country' => 'Profile country or region',

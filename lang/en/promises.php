@@ -112,6 +112,7 @@ return [
     'remaining_charges' => 'Remaining charges',
     'final_due' => 'Final due :date',
     'hijri_suffix' => 'Hijri',
+    'record_collection' => 'Record money received',
     'record_payment' => 'Record payment',
     'optional_note' => 'Optional note',
     'record' => 'Record',

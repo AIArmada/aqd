@@ -313,6 +313,7 @@ final class Show extends Component
     public function addShareRow(string $obligationId): void
     {
         Gate::authorize('update', $this->record);
+        $this->obligationForRecord($obligationId);
         $this->shareRows[$obligationId] ??= [];
         $this->shareRows[$obligationId][] = ['partyId' => '', 'percentage' => ''];
     }
@@ -320,6 +321,7 @@ final class Show extends Component
     public function removeShareRow(string $obligationId, int $index): void
     {
         Gate::authorize('update', $this->record);
+        $this->obligationForRecord($obligationId);
         $rows = [];
         foreach ($this->shareRows[$obligationId] ?? [] as $rowIndex => $row) {
             if ($rowIndex !== $index) {
@@ -366,6 +368,7 @@ final class Show extends Component
 
     public function removeGuarantor(string $linkId, RemoveRecordGuarantor $removeRecordGuarantor): void
     {
+        abort_unless(Str::isUuid($linkId), 404);
         $link = $this->record->partyLinks()->whereKey($linkId)->where('role', PartyRole::Guarantor->value)->firstOrFail();
         $removeRecordGuarantor->handle($this->user(), $link);
         $this->record->load('partyLinks.party');
@@ -381,6 +384,7 @@ final class Show extends Component
 
     public function revokeShare(string $shareId, RevokeRecordShare $revokeRecordShare): void
     {
+        abort_unless(Str::isUuid($shareId), 404);
         $share = $this->record->shares()->whereKey($shareId)->firstOrFail();
         $revokeRecordShare->handle($this->user(), $share);
         $this->record->refresh();
@@ -639,6 +643,7 @@ final class Show extends Component
 
     public function confirmProposedCharge(string $movementId, ConfirmProposedMovement $confirmMovement): void
     {
+        abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
         $confirmMovement->handle($this->user(), $movement);
         $this->record->refresh();
@@ -646,6 +651,7 @@ final class Show extends Component
 
     public function dismissProposedCharge(string $movementId, DismissProposedMovement $dismissMovement): void
     {
+        abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
         $dismissMovement->handle($this->user(), $movement);
         $this->record->refresh();
@@ -755,6 +761,7 @@ final class Show extends Component
 
     public function dismissReminder(string $reminderId, DismissReminder $dismissReminder): void
     {
+        abort_unless(Str::isUuid($reminderId), 404);
         $reminder = $this->selectedObligation()->reminders()->whereKey($reminderId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
@@ -764,6 +771,7 @@ final class Show extends Component
 
     public function snoozeReminder(string $reminderId, SnoozeReminder $snoozeReminder): void
     {
+        abort_unless(Str::isUuid($reminderId), 404);
         $reminder = $this->selectedObligation()->reminders()->whereKey($reminderId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
@@ -773,6 +781,7 @@ final class Show extends Component
 
     public function voidMovement(string $movementId, VoidMovement $voidMovement): void
     {
+        abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
@@ -892,6 +901,9 @@ final class Show extends Component
         return view('livewire.promises.show', [
             'obligation' => $obligation,
             'positions' => $positions,
+            'settlementLabel' => $obligation->direction->forBalance($balances[$obligation->moneySubject?->currency ?? ''] ?? 0) === Direction::Receivable
+                ? __('promises.record_collection')
+                : __('promises.record_payment'),
             'quantityPosition' => $quantityPosition,
             'obligations' => $obligations,
             'movements' => $obligation->moneyMovements,

@@ -30,7 +30,7 @@
         <div class="mt-6 border-t border-zinc-200/80 pt-5 dark:border-zinc-700/80">
             @can('update', $record)
             <form wire:submit="recordPartial" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end">
-                <flux:input wire:model="partialAmount" :label="__('promises.record_payment')" placeholder="0.00" inputmode="decimal" />
+                <flux:input wire:model="partialAmount" :label="$settlementLabel" placeholder="0.00" inputmode="decimal" />
                 <flux:input wire:model="paymentOccurredOn" type="date" :label="__('promises.date')" required />
                 <flux:error name="occurredOn" />
                 <flux:input wire:model="movementNote" :label="__('promises.note')" :placeholder="__('promises.optional_note')" />
