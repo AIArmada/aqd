@@ -16,6 +16,7 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceUploadIntent;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
@@ -176,6 +177,9 @@ class RestoreZipTest extends TestCase
         self::assertSame(1, (int) $restoredRecord->shares()->where('dispute_note', 'The date needs review.')->whereIn('disputed_obligation_id', $restoredRecord->obligations()->select('id'))->count());
         $restoredAttachment = Attachment::query()->where('profile_id', $restored->getKey())->firstOrFail();
         self::assertSame($fileBytes, Storage::disk('private')->get((string) $restoredAttachment->disk_path));
+        $markers = Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY);
+        self::assertCount(1, $markers);
+        self::assertSame($restoredAttachment->disk_path, Storage::disk('private')->get($markers[0]));
     }
 
     public function test_zip_restore_preserves_reciprocal_offsets_and_rejects_corrupted_pairs(): void
@@ -301,6 +305,59 @@ class RestoreZipTest extends TestCase
                 self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
+        }
+    }
+
+    public function test_failed_zip_restore_preserves_a_durable_cleanup_intent_for_written_evidence(): void
+    {
+        Storage::fake('private');
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Evidence rollback',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], 'MYR'));
+        $bytes = 'receipt bytes';
+        $path = 'attachments/source/receipt.txt';
+        Storage::disk('private')->put($path, $bytes);
+        $attachment = $record->attachments()->create([
+            'profile_id' => $profile->getKey(),
+            'disk_path' => $path,
+            'original_name' => 'receipt.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($bytes),
+            'category' => AttachmentCategory::Other,
+            'recorded_by' => $user->getKey(),
+        ]);
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $payload['attachments'][0]['category'] = 'invalid-category';
+
+        $zipPath = tempnam(sys_get_temp_dir(), 'rollback-profile-export-');
+        self::assertIsString($zipPath);
+        $zip = new ZipArchive;
+        self::assertSame(true, $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+        $zip->addFromString('export.json', json_encode($payload, JSON_THROW_ON_ERROR));
+        $zip->addFromString('files/'.$attachment->getKey().'/receipt.txt', $bytes);
+        $zip->close();
+
+        try {
+            app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
+                'file' => new UploadedFile($zipPath, 'rollback.zip', 'application/zip', UPLOAD_ERR_OK, true),
+            ]));
+            self::fail('An invalid evidence category must roll back restoration.');
+        } catch (ValidationException $exception) {
+            self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+            self::assertSame(1, $user->financialProfiles()->count());
+            self::assertSame(1, Attachment::query()->count());
+            $markers = Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY);
+            self::assertCount(1, $markers);
+            $restoredPath = Storage::disk('private')->get($markers[0]);
+            self::assertIsString($restoredPath);
+            self::assertTrue(EvidenceUploadIntent::pathIsValid($restoredPath));
+            self::assertSame($bytes, Storage::disk('private')->get($restoredPath));
+        } finally {
+            @unlink($zipPath);
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Imports;
 
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
+use App\Features\PromiseTracker\Actions\Evidence\PrepareEvidenceUpload;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -35,7 +36,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 use ZipArchive;
 
 final readonly class ImportProfileExport
@@ -44,6 +44,7 @@ final readonly class ImportProfileExport
         private readonly ActivityLogger $activityLogger,
         private readonly ChargeTermsHash $chargeTermsHash,
         private readonly AgreementSnapshot $agreementSnapshot,
+        private readonly PrepareEvidenceUpload $prepareUpload,
     ) {}
 
     public function handle(User $user, ImportProfileExportData $data): FinancialProfile
@@ -58,7 +59,6 @@ final readonly class ImportProfileExport
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
 
-        $storedPaths = [];
         try {
             $json = $archive->getFromName('export.json');
             if (! is_string($json)) {
@@ -72,14 +72,7 @@ final readonly class ImportProfileExport
             $payload = $this->validatedPayload($decoded);
             $this->validateArchiveEntries($archive, $payload['attachments']);
 
-            try {
-                return DB::transaction(function () use ($user, $payload, $archive, &$storedPaths): FinancialProfile {
-                    return $this->restore($user, $payload, $archive, $storedPaths);
-                });
-            } catch (Throwable $exception) {
-                Storage::disk('private')->delete($storedPaths);
-                throw $exception;
-            }
+            return DB::transaction(fn (): FinancialProfile => $this->restore($user, $payload, $archive));
         } finally {
             $archive->close();
         }
@@ -87,9 +80,8 @@ final readonly class ImportProfileExport
 
     /**
      * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
-     * @param  list<string>  $storedPaths
      */
-    private function restore(User $user, array $payload, ZipArchive $archive, array &$storedPaths): FinancialProfile
+    private function restore(User $user, array $payload, ZipArchive $archive): FinancialProfile
     {
         $profilePayload = $payload['profile'];
         $baseCurrency = strtoupper($this->requiredString($profilePayload, 'base_currency'));
@@ -170,7 +162,6 @@ final readonly class ImportProfileExport
             $payload['attachments'],
             $maps,
             $archive,
-            $storedPaths,
         );
         $this->activityLogger->record(
             $profile,
@@ -639,9 +630,8 @@ final readonly class ImportProfileExport
     /**
      * @param  list<array<string, mixed>>  $attachments
      * @param  array<string, mixed>  $maps
-     * @param  list<string>  $storedPaths
      */
-    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive, array &$storedPaths): void
+    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive): void
     {
         $parents = [$this->morphKey((new FinancialProfile)->getMorphClass(), $sourceProfileId) => $profile];
         foreach (['records', 'obligations', 'movements', 'returns'] as $type) {
@@ -668,15 +658,17 @@ final readonly class ImportProfileExport
                     throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
                 }
                 $directory = 'attachments/'.$profile->getKey().'/'.Str::uuid();
-                $extension = preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($entryName, PATHINFO_EXTENSION)) ?? '';
-                $filename = Str::uuid().($extension === '' ? '' : '.'.$extension);
+                $extension = strtolower(preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($entryName, PATHINFO_EXTENSION)) ?? '');
+                $filename = Str::uuid().'-'.Str::slug(pathinfo($entryName, PATHINFO_FILENAME)).($extension === '' ? '' : '.'.$extension);
                 $diskPath = $directory.'/'.$filename;
-                $storedPaths[] = $diskPath;
-                if (! Storage::disk('private')->put($diskPath, $stream)) {
+                try {
+                    $this->prepareUpload->handle($diskPath);
+                    if (! $disk->put($diskPath, $stream)) {
+                        throw ValidationException::withMessages(['file' => __('promises.restore_file_store_failed')]);
+                    }
+                } finally {
                     fclose($stream);
-                    throw ValidationException::withMessages(['file' => __('promises.restore_file_store_failed')]);
                 }
-                fclose($stream);
             }
             $category = AttachmentCategory::tryFrom($this->requiredString($attachmentData, 'category'));
             if ($category === null) {
