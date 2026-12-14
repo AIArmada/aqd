@@ -35,7 +35,7 @@ final readonly class AcceptWorkspaceOwnership
             $members = $profile->members()->whereIn('user_id', [$previous->getKey(), $recipient->getKey()])->orderBy('id')->lockForUpdate()->get()->keyBy('user_id');
             $oldMember = $members->get($previous->getKey());
             $newMember = $members->get($recipient->getKey());
-            if ($profile->is_archived || $profile->owner_user_id !== $previous->getKey() || $offer->offered_by !== $previous->getKey() || $offer->expires_at->isPast()
+            if ($profile->is_archived || $profile->owner_user_id !== $previous->getKey() || $offer->offered_by !== $previous->getKey() || $offer->expires_at->lte(now())
                 || $oldMember === null || $oldMember->role !== MemberRole::Owner || $oldMember->accepted_at === null || $oldMember->revoked_at !== null
                 || $newMember === null || $newMember->getKey() !== $offer->recipient_member_id || $newMember->role === MemberRole::Owner || $newMember->accepted_at === null || $newMember->revoked_at !== null) {
                 throw ValidationException::withMessages(['ownership' => __('app.ownership_offer_unavailable')]);

@@ -6,7 +6,6 @@ namespace App\Features\PromiseTracker\Actions\Profiles;
 
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\ProfileOwnershipOffer;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
