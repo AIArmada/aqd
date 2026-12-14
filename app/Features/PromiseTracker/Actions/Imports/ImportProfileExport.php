@@ -166,10 +166,14 @@ final readonly class ImportProfileExport
             $this->restoreRecordShares($record, $recordData, $user, $maps['obligations']);
         }
 
-        $this->moneyBalanceQuery->forObligations(array_values(array_map(
-            static fn (Obligation $obligation): string => (string) $obligation->getKey(),
-            $maps['obligations'],
-        )));
+        try {
+            $this->moneyBalanceQuery->forObligations(array_values(array_map(
+                static fn (Obligation $obligation): string => (string) $obligation->getKey(),
+                $maps['obligations'],
+            )));
+        } catch (ValidationException) {
+            throw ValidationException::withMessages(['file' => __('promises.money_range_exceeded')]);
+        }
         $this->restoreMovementLinks($pendingMovementLinks, $maps['movements']);
         $this->restoreInstalmentAllocations($pendingAllocations, $maps['movements'], $maps['instalments']);
         $this->restoreChargeTerms($pendingChargeTerms);
@@ -419,6 +423,7 @@ final readonly class ImportProfileExport
      */
     private function restoreInstalments(Obligation $obligation, array $obligationData, array &$maps, array &$pendingAllocations): void
     {
+        $total = 0;
         foreach ($this->listOfArrays($obligationData['instalments'] ?? null) as $instalmentData) {
             $oldId = $this->requiredUuid($instalmentData, 'id');
             $amountMinor = $this->requiredInt($instalmentData, 'amount_minor');
@@ -427,6 +432,13 @@ final readonly class ImportProfileExport
             if (isset($maps['instalments'][$oldId]) || $amountMinor <= 0 || $paidMinor < 0 || $paidMinor > $amountMinor || ! Currency::isSupported($currency)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
+            if ($obligation->subject_type !== SubjectType::Money || $currency !== strtoupper($this->requiredString($obligationData, 'currency'))) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            if ($amountMinor > PHP_INT_MAX - $total) {
+                throw ValidationException::withMessages(['file' => __('promises.money_range_exceeded')]);
+            }
+            $total += $amountMinor;
             $instalment = $obligation->instalments()->create([
                 'sequence' => $this->requiredInt($instalmentData, 'sequence'),
                 'due_on' => $this->requiredString($instalmentData, 'due_on'),

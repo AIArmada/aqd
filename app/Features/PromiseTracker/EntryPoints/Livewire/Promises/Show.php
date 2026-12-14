@@ -46,6 +46,7 @@ use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\HijriDatePresenter;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
 use App\Features\PromiseTracker\Domain\Queries\ChargeSchedulePreview;
@@ -56,6 +57,7 @@ use App\Features\PromiseTracker\Domain\Queries\PromiseShowData;
 use App\Features\PromiseTracker\Domain\Queries\RecordActivity;
 use App\Features\PromiseTracker\Domain\Queries\RecordStatusQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\Record;
@@ -522,8 +524,8 @@ final class Show extends Component
         $instalments = $chargeObligation instanceof Obligation
             ? $chargeObligation->instalments()->with('allocations')->get()
             : collect();
-        $instalmentTotal = (int) $instalments->sum('amount_minor');
-        $instalmentPaid = (int) $instalments->sum('paid_minor');
+        $instalmentTotal = Money::sumMinor($instalments->map(static fn (Instalment $instalment): int => $instalment->amount_minor));
+        $instalmentPaid = Money::sumMinor($instalments->map(static fn (Instalment $instalment): int => $instalment->paid_minor));
         $canRegenerateInstalments = $instalments->isNotEmpty()
             && $chargeObligation?->status === ObligationStatus::Open
             && $instalments->every(static fn ($instalment): bool => $instalment->paid_minor === 0 && $instalment->allocations->isEmpty());

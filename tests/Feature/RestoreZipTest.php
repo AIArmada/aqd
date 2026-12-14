@@ -440,8 +440,41 @@ class RestoreZipTest extends TestCase
         try {
             $this->restorePayload($user, $payload);
             self::fail('An out of range balance must not be restored.');
-        } catch (ValidationException) {
+        } catch (ValidationException $exception) {
+            self::assertSame(__('promises.money_range_exceeded'), $exception->errors()['file'][0]);
             self::assertSame(1, $user->financialProfiles()->count());
+        }
+    }
+
+    public function test_zip_restore_rejects_mixed_currency_or_out_of_range_instalment_schedules(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Schedule restore',
+            'direction' => Direction::Payable->value,
+            'amount' => '100.00',
+        ], 'MYR'));
+        app(GenerateInstalmentSchedule::class)->handle($user, $record->obligations->firstOrFail(), GenerateInstalmentScheduleData::fromInput([
+            'count' => 2,
+            'frequency' => 'weekly',
+            'firstDueOn' => today()->addWeek()->toDateString(),
+            'payDayOfMonth' => '',
+        ]));
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $oversized = $payload;
+        $oversized['records'][0]['obligations'][0]['instalments'][0]['amount_minor'] = PHP_INT_MAX;
+        $mixedCurrency = $payload;
+        $mixedCurrency['records'][0]['obligations'][0]['instalments'][0]['currency'] = 'USD';
+
+        foreach ([[$oversized, 'money_range_exceeded'], [$mixedCurrency, 'restore_zip_invalid']] as [$invalid, $message]) {
+            try {
+                $this->restorePayload($user, $invalid);
+                self::fail('An invalid instalment schedule must not be restored.');
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.'.$message), $exception->errors()['file'][0]);
+                self::assertSame(1, $user->financialProfiles()->count());
+            }
         }
     }
 
