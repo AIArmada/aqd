@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property MemberRole $role
  * @property CarbonInterface|null $accepted_at
+ * @property CarbonInterface|null $revoked_at
  * @property-read User|null $user
  * @property-read FinancialProfile $profile
  */
