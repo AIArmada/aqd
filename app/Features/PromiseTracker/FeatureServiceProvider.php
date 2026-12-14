@@ -93,7 +93,7 @@ final class FeatureServiceProvider extends ServiceProvider
 
         View::composer('*::app.sidebar', function (ViewContract $view): void {
             $user = Auth::user();
-            $view->with('unreadNotificationCount', $user instanceof User ? once(fn (): int => app(NotificationVisibilityQuery::class)->forUser($user)->whereNull('read_at')->count()) : 0);
+            $view->with('unreadNotificationCount', $user instanceof User ? app(NotificationVisibilityQuery::class)->forUser($user)->whereNull('read_at')->count() : 0);
         });
     }
 }
