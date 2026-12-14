@@ -48,29 +48,21 @@ class SupportCaseWorkspace extends Page
     public function mount(string $record): void
     {
         $this->caseId = $record;
-        $case = $this->supportCase();
-        $actor = Filament::auth()->user();
-
-        abort_unless($actor instanceof User, 403);
-
-        $this->auditWorkspaceViewOnce($case, $case->activeGrant(), $actor);
+        $this->supportCase($this->freshActor());
     }
 
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        $case = $this->supportCase();
+        $actor = $this->freshActor();
+        $case = $this->supportCase($actor);
         $supportCase = $case;
         $profile = $case->profile;
         abort_unless($profile instanceof FinancialProfile, 404);
         $grant = $case->activeGrant();
-        $actor = Filament::auth()->user();
-
-        if (! $actor instanceof User) {
-            abort(403);
-        }
-
         if ($grant === null) {
+            $this->auditWorkspaceViewOnce($case, null, $actor);
+
             return [
                 'supportCase' => $case,
                 'profile' => $profile,
@@ -179,44 +171,63 @@ class SupportCaseWorkspace extends Page
 
         abort_unless($grantIsStillActive, 403);
 
+        $actor = $this->freshActor();
+        Gate::forUser($actor)->authorize('view', $case);
+        abort_if($canViewRecords && ! $actor->can('profileRecord.view'), 403);
+        abort_if($canViewMembers && ! $actor->can('profileMember.view'), 403);
+
+        $this->auditWorkspaceViewOnce($case, $grant, $actor, $canViewRecords || $canViewMembers);
+
         return compact('supportCase', 'profile', 'grant', 'canViewRecords', 'canViewMembers', 'records', 'attachments', 'parties', 'members', 'invites');
     }
 
     public function revokeInvite(string $inviteId): void
     {
-        $case = $this->supportCase();
+        $actor = $this->freshActor();
+        $case = $this->supportCase($actor);
         $profile = $case->profile;
         abort_unless($profile instanceof FinancialProfile, 404);
         $invite = $profile->invites()->whereKey($inviteId)->firstOrFail();
-        $actor = Filament::auth()->user();
-        abort_unless($actor instanceof User, 403);
 
         app(RevokeProfileInvite::class)->handle($actor, $invite, $case);
     }
 
-    private function supportCase(): SupportCase
+    private function freshActor(): User
+    {
+        $actor = Filament::auth()->user();
+        abort_unless($actor instanceof User, 403);
+
+        $fresh = User::query()->find($actor->getKey());
+        abort_unless($fresh instanceof User, 403);
+
+        return $fresh;
+    }
+
+    private function supportCase(User $actor): SupportCase
     {
         $case = SupportCase::query()->with('profile')->findOrFail($this->caseId);
-        Gate::authorize('view', $case);
+        Gate::forUser($actor)->authorize('view', $case);
 
         return $case;
     }
 
-    private function auditWorkspaceViewOnce(SupportCase $case, ?SupportAccessGrant $grant, User $actor): void
+    private function auditWorkspaceViewOnce(SupportCase $case, ?SupportAccessGrant $grant, User $actor, bool $viewedProfileData = false): void
     {
+        $action = $viewedProfileData ? 'profile_data.viewed' : 'support_case.viewed';
         $key = implode(':', [
             'support-case-workspace-viewed',
             (string) $actor->getAuthIdentifier(),
             (string) $case->getKey(),
             (string) ($grant?->getKey() ?? 'none'),
+            $action,
         ]);
 
         if (session()->has($key)) {
             return;
         }
 
-        if ($grant !== null && ($actor->can('profileRecord.view') || $actor->can('profileMember.view'))) {
-            app(SupportAuditLogger::class)->record($actor, 'profile_data.viewed', $case, $case->profile, metadata: ['resource' => 'workspace']);
+        if ($grant !== null && $viewedProfileData) {
+            app(SupportAuditLogger::class)->record($actor, $action, $case, $case->profile, metadata: ['resource' => 'workspace', 'grant_id' => (string) $grant->getKey()]);
         } else {
             app(SupportAuditLogger::class)->record($actor, 'support_case.viewed', $case, subject: $case);
         }

@@ -312,6 +312,77 @@ test('workspace profile data audit is written once across Livewire re-renders pe
         ->count())->toBe(1);
 });
 
+test('workspace audits newly approved access on an existing Livewire component', function () {
+    $agent = workspaceStaff('support_agent');
+    $lead = workspaceStaff('support_lead');
+    $profile = FinancialProfile::factory()->create();
+    $case = SupportCase::factory()->create(['profile_id' => $profile->getKey(), 'opened_by' => $agent->getKey()]);
+    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Newly authorized shared record', 'visibility' => RecordVisibility::Shared]);
+    $panel = Filament::getPanel('admin');
+
+    if (! $panel instanceof Panel) {
+        throw new RuntimeException('The admin panel is not registered.');
+    }
+
+    Filament::setCurrentPanel($panel);
+    $this->actingAs($agent, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ]);
+
+    $workspace = Livewire::test(SupportCaseWorkspace::class, ['record' => (string) $case->getKey()])
+        ->assertDontSee('Newly authorized shared record');
+
+    $grant = $case->grants()->create([
+        'requested_by' => $agent->getKey(),
+        'approved_by' => $lead->getKey(),
+        'status' => SupportAccessGrantStatus::Approved,
+        'starts_at' => now()->subMinute(),
+        'expires_at' => now()->addMinutes(30),
+    ]);
+
+    $workspace->call('$refresh')->assertSee('Newly authorized shared record')->call('$refresh');
+
+    $entries = SupportAuditEntry::query()->where('case_id', $case->getKey())->where('action', 'profile_data.viewed')->get();
+    expect($entries)->toHaveCount(1)
+        ->and($entries->firstOrFail()->metadata['grant_id'])->toBe((string) $grant->getKey());
+});
+
+test('workspace rejects a role revoked while customer data is loading', function () {
+    $agent = workspaceStaff('support_agent');
+    $lead = workspaceStaff('support_lead');
+    $profile = FinancialProfile::factory()->create();
+    $case = SupportCase::factory()->create(['profile_id' => $profile->getKey(), 'opened_by' => $agent->getKey()]);
+    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Role revocation race record', 'visibility' => RecordVisibility::Shared]);
+    $case->grants()->create([
+        'requested_by' => $agent->getKey(),
+        'approved_by' => $lead->getKey(),
+        'status' => SupportAccessGrantStatus::Approved,
+        'starts_at' => now()->subMinute(),
+        'expires_at' => now()->addMinutes(30),
+    ]);
+    $revokedDuringRender = false;
+
+    DB::listen(function (QueryExecuted $query) use ($agent, &$revokedDuringRender): void {
+        if ($revokedDuringRender || ! str_contains($query->sql, 'from "attachments"')) {
+            return;
+        }
+
+        $revokedDuringRender = true;
+        $agent->removeRole(Role::findByName('support_agent', 'web'));
+    });
+
+    $this->actingAs($agent, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get("/admin/support-cases/{$case->getKey()}/workspace")->assertForbidden();
+
+    expect($revokedDuringRender)->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('case_id', $case->getKey())->where('action', 'profile_data.viewed')->exists())->toBeFalse();
+});
+
 test('customer memberships do not grant access to a guessed workspace URL', function () {
     $customer = User::factory()->create();
     $profile = $customer->financialProfiles()->firstOrFail();
