@@ -56,7 +56,7 @@
                     <flux:sidebar.item icon="arrow-path-rounded-square" :href="$navigationProfile ? route('exchange-rates.index', ['profile' => $navigationProfile]) : route('home')" :current="request()->routeIs('exchange-rates.*')" wire:navigate>
                         {{ __('app.currency') }}
                     </flux:sidebar.item>
-                    <flux:sidebar.item icon="cog" :href="$currentProfile instanceof \App\Features\PromiseTracker\Models\FinancialProfile ? route('profile-settings.edit', ['profile' => $currentProfile]) : route('profile.edit')" :current="request()->routeIs('profile.edit', 'profile-settings.*', 'profile-tokens.*')" wire:navigate>
+                    <flux:sidebar.item icon="cog" :href="$currentProfile instanceof \App\Features\PromiseTracker\Models\FinancialProfile && auth()->user()->can('update', $currentProfile) ? route('profile-settings.edit', ['profile' => $currentProfile]) : route('profile.edit')" :current="request()->routeIs('profile.edit', 'profile-settings.*', 'profile-tokens.*')" wire:navigate>
                         {{ __('app.settings') }}
                     </flux:sidebar.item>
                     <flux:sidebar.item icon="lifebuoy" :href="route('help.promise-support')" :current="request()->routeIs('help.*')" wire:navigate>

@@ -19,6 +19,7 @@ use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Index as PeopleInde
 use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Show as PartyShow;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Plans\Index as PlansIndex;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Plans\Show as PlansShow;
+use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Memberships as ProfileMemberships;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Settings as ProfileSettings;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Tokens as ProfileTokens;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Create as CreatePromise;
@@ -72,6 +73,7 @@ Route::middleware('web')->prefix('/')->group(function (): void {
     });
 
     Route::middleware(['auth', 'verified'])->group(function (): void {
+        Route::get('settings/workspaces', ProfileMemberships::class)->name('workspaces.index');
         Route::prefix('settings/private-recovery')->name('private-recovery.')->middleware('password.confirm')->group(function (): void {
             Route::get('/', [ProfileExportController::class, 'recoveryIndex'])->name('index');
             Route::get('{membership}', [ProfileExportController::class, 'recover'])->middleware('throttle:5,1')->name('download');
