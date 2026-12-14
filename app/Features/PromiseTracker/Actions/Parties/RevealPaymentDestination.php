@@ -19,6 +19,7 @@ final readonly class RevealPaymentDestination
     {
         $destination->loadMissing('party.profile');
         Gate::forUser($user)->authorize('revealPaymentDestination', $destination->party);
+
         return DB::transaction(function () use ($user, $destination): string {
             $party = $this->partyWriteLock->party($destination->party);
             Gate::forUser($user)->authorize('revealPaymentDestination', $party);
