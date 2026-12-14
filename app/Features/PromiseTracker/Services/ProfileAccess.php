@@ -13,7 +13,7 @@ final class ProfileAccess
 {
     public function role(User $user, FinancialProfile $profile): ?MemberRole
     {
-        if ($profile->owner_user_id === $user->getKey()) {
+        if (FinancialProfile::query()->whereKey($profile->getKey())->where('owner_user_id', $user->getKey())->exists()) {
             return MemberRole::Owner;
         }
 
@@ -24,10 +24,10 @@ final class ProfileAccess
             ->value('role');
 
         if ($role instanceof MemberRole) {
-            return $role;
+            return $role === MemberRole::Owner ? null : $role;
         }
 
-        return is_string($role) ? MemberRole::tryFrom($role) : null;
+        return is_string($role) && $role !== MemberRole::Owner->value ? MemberRole::tryFrom($role) : null;
     }
 
     /**

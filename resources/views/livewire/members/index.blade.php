@@ -27,4 +27,27 @@
             @endforeach
         </div>
     </section>
+    <section class="app-card rounded-2xl p-5 sm:p-7">
+        <flux:heading size="lg">{{ __('app.ownership_offer_title') }}</flux:heading>
+        <flux:text class="mt-2">{{ __('app.ownership_offer_intro') }}</flux:text>
+        @if ($ownershipOffer)
+            <flux:text class="mt-3">{{ __('app.ownership_offer_pending', ['name' => $ownershipOffer->recipient->user?->name, 'date' => $ownershipOffer->expires_at->toDateString()]) }}</flux:text>
+        @endif
+        <form wire:submit="offerOwnership" class="mt-5 space-y-3">
+            <flux:select wire:model="ownershipRecipient" :label="__('app.ownership_recipient')">
+                <option value="">{{ __('app.ownership_recipient_choose') }}</option>
+                @foreach ($members as $member)
+                    @if ($member->role !== \App\Features\PromiseTracker\Domain\Enums\MemberRole::Owner && $member->accepted_at !== null && $member->user?->hasVerifiedEmail())
+                        <option value="{{ $member->id }}">{{ $member->user->name }}</option>
+                    @endif
+                @endforeach
+            </flux:select>
+            <flux:input wire:model="ownershipPassword" :label="__('Password')" type="password" autocomplete="current-password" />
+            <flux:error name="ownership" />
+            <flux:button type="submit" wire:confirm="{{ __('app.ownership_offer_confirm') }}" wire:loading.attr="disabled">{{ __('app.ownership_offer_send') }}</flux:button>
+            @if ($ownershipOffer)
+                <flux:button type="button" wire:click="cancelOwnership('{{ $ownershipOffer->id }}')" wire:loading.attr="disabled" variant="ghost">{{ __('app.ownership_offer_cancel') }}</flux:button>
+            @endif
+        </form>
+    </section>
 </div>

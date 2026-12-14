@@ -1,6 +1,19 @@
 <?php
 
 return [
+    'ownership_offer_title' => 'Pindahkan pemilikan ruang kerja',
+    'ownership_offer_intro' => 'Tawarkan pemilikan kepada ahli sedia ada yang disahkan. Mereka mesti menerima dalam tujuh hari. Penerimaan membatalkan akses ruang kerja anda, mengekalkan lejar dikongsi dan membiarkan rekod peribadi pencipta tersedia untuk pemulihan. Sejarah akaun tidak dipadamkan.',
+    'ownership_offer_pending' => 'Ditawarkan kepada :name sehingga :date.',
+    'ownership_recipient' => 'Pemilik baharu',
+    'ownership_recipient_choose' => 'Pilih ahli aktif',
+    'ownership_offer_confirm' => 'Hantar tawaran pemilikan ini? Tawaran baharu membatalkan tawaran sebelumnya.',
+    'ownership_offer_send' => 'Hantar tawaran pemilikan',
+    'ownership_offer_cancel' => 'Batalkan tawaran pemilikan',
+    'ownership_offer_unavailable' => 'Tawaran pemilikan ini tidak tersedia. Semak keahlian semasa dan cuba lagi.',
+    'ownership_accept_intro' => 'Pemilik semasa menawarkan pemilikan kepada anda. Penerimaan memberi tanggungjawab terhadap rekod dikongsi dan pengurusan ahli, bukan akses kepada rekod peribadi pencipta lain. Pemilik sebelumnya meninggalkan ruang kerja ini.',
+    'ownership_accept_confirm' => 'Terima pemilikan dan batalkan akses ruang kerja pemilik sebelumnya?',
+    'ownership_accept' => 'Terima pemilikan',
+    'ownership_decline' => 'Tolak pemilikan',
     'account_deletion_review_unnecessary' => 'Semakan kakitangan tidak diperlukan untuk halangan semasa. Semak kesediaan pemadaman sekali lagi.',
     'account_deletion_request_review_intro' => 'Mohon semakan kakitangan bagi kategori halangan sahaja. Ini tidak memberikan akses kepada rekod peribadi anda atau membenarkan pemadaman. Sahkan kata laluan anda di bawah.',
     'account_deletion_request_review' => 'Mohon semakan kakitangan',

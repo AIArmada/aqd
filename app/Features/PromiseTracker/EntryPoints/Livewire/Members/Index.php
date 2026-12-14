@@ -6,20 +6,31 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Members;
 
 use App\Features\PromiseTracker\Actions\Data\ChangeMemberRoleData;
 use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
+use App\Features\PromiseTracker\Actions\Profiles\CancelWorkspaceOwnership;
 use App\Features\PromiseTracker\Actions\Profiles\ChangeMemberRole;
 use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
+use App\Features\PromiseTracker\Actions\Profiles\OfferWorkspaceOwnership;
 use App\Features\PromiseTracker\Actions\Profiles\RemoveMember;
+use App\Features\PromiseTracker\Concerns\PasswordValidationRules;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\ProfileOwnershipOffer;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 final class Index extends Component
 {
+    use PasswordValidationRules;
+
     public FinancialProfile $profile;
+
+    public string $ownershipPassword = '';
+
+    public string $ownershipRecipient = '';
 
     public string $email = '';
 
@@ -58,11 +69,35 @@ final class Index extends Component
         $removeMember->handle($user, $member);
     }
 
+    public function offerOwnership(OfferWorkspaceOwnership $offer): void
+    {
+        $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($this->ownershipRecipient), 404);
+        $offer->handle($user, $this->profile, $this->ownershipRecipient);
+        $this->reset('ownershipPassword', 'ownershipRecipient');
+    }
+
+    public function cancelOwnership(string $offerId, CancelWorkspaceOwnership $cancel): void
+    {
+        $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($offerId), 404);
+        $offer = ProfileOwnershipOffer::query()->where('profile_id', $this->profile->getKey())->whereKey($offerId)->firstOrFail();
+        $cancel->handle($user, $offer->getKey());
+        $this->reset('ownershipPassword');
+    }
+
     public function render(): View
     {
         Gate::authorize('manageMembers', $this->profile);
 
-        return view('livewire.members.index', ['members' => $this->profile->members()->with('user')->whereNull('revoked_at')->get()])
+        return view('livewire.members.index', [
+            'members' => $this->profile->members()->with('user')->whereNull('revoked_at')->get(),
+            'ownershipOffer' => ProfileOwnershipOffer::query()->where('profile_id', $this->profile->getKey())->with('recipient.user')->first(),
+        ])
             ->layout('layouts.app', ['title' => __('app.members_title')]);
     }
 }

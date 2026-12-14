@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\ApiToken;
 use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\ProfileMember;
+use App\Features\PromiseTracker\Models\ProfileOwnershipOffer;
 use App\Features\PromiseTracker\Models\RecordShare;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -15,6 +16,8 @@ final readonly class RevokeMemberCredentials
 {
     public function handle(ProfileMember $member): void
     {
+        ProfileOwnershipOffer::query()->where('recipient_member_id', $member->getKey())->delete();
+
         RecordShare::query()
             ->where('created_by', $member->user_id)
             ->whereHas('record', fn (Builder $records): Builder => $records->where('profile_id', $member->profile_id))

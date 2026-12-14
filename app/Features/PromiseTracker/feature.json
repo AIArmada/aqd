@@ -30,6 +30,7 @@
         "table:plan_allocations",
         "table:profile_invites",
         "table:profile_members",
+        "table:profile_ownership_offers",
         "table:quantity_returns",
         "table:quantity_subjects",
         "table:record_parties",

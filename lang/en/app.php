@@ -1,6 +1,19 @@
 <?php
 
 return [
+    'ownership_offer_title' => 'Transfer workspace ownership',
+    'ownership_offer_intro' => 'Offer ownership to an existing verified member. They must accept within seven days. Acceptance revokes your workspace access, preserves the shared ledger and leaves creator-only records private for recovery. It does not erase account history.',
+    'ownership_offer_pending' => 'Offered to :name until :date.',
+    'ownership_recipient' => 'New owner',
+    'ownership_recipient_choose' => 'Choose an active member',
+    'ownership_offer_confirm' => 'Send this ownership offer? A new offer cancels any previous offer.',
+    'ownership_offer_send' => 'Send ownership offer',
+    'ownership_offer_cancel' => 'Cancel ownership offer',
+    'ownership_offer_unavailable' => 'This ownership offer is unavailable. Review the current membership and try again.',
+    'ownership_accept_intro' => 'The current owner offers you ownership. Accepting gives you responsibility for shared records and member management, not access to other creators’ private records. The previous owner leaves this workspace.',
+    'ownership_accept_confirm' => 'Accept ownership and revoke the previous owner\'s workspace access?',
+    'ownership_accept' => 'Accept ownership',
+    'ownership_decline' => 'Decline ownership',
     'account_deletion_review_unnecessary' => 'No staff review is needed for the current blockers. Recheck deletion readiness.',
     'account_deletion_request_review_intro' => 'Request a staff review of the blocker categories only. This does not grant access to your private records or authorize deletion. Confirm your password below.',
     'account_deletion_request_review' => 'Request staff review',
