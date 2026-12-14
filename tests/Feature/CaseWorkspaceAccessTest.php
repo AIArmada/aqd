@@ -125,7 +125,8 @@ test('customer records have no global search or direct admin resource route and 
     $staff = workspaceStaff('support_agent');
     $profile = FinancialProfile::factory()->create();
     $case = SupportCase::factory()->create(['profile_id' => $profile->getKey(), 'opened_by' => $staff->getKey()]);
-    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Global search must not find this record']);
+    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Global search must not find this record', 'visibility' => RecordVisibility::Shared]);
+    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Private record must not affect directory counts', 'visibility' => RecordVisibility::Private]);
 
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
@@ -136,6 +137,8 @@ test('customer records have no global search or direct admin resource route and 
         ->assertDontSee('Total balance');
 
     $this->get('/admin/records')->assertNotFound();
+
+    expect((int) FinancialProfileResource::getEloquentQuery()->findOrFail($profile->getKey())->records_count)->toBe(1);
 
     expect(SupportCaseResource::getGloballySearchableAttributes())->toBe(['subject'])
         ->and(FinancialProfileResource::getGloballySearchableAttributes())->toBe(['name', 'owner.name', 'owner.email']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Filament\Resources\FinancialProfiles;
 
+use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\EntryPoints\Filament\Resources\FinancialProfiles\Pages\ManageFinancialProfiles;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
@@ -48,7 +49,7 @@ class FinancialProfileResource extends Resource
             app(SupportAuditLogger::class)->record($actor, 'profile_directory.viewed', metadata: ['resource' => 'financial_profiles']);
         }
 
-        return parent::getEloquentQuery()->with('owner')->withCount(['members', 'records']);
+        return parent::getEloquentQuery()->with('owner')->withCount(['members', 'records' => fn (Builder $query) => $query->where('visibility', RecordVisibility::Shared->value)]);
     }
 
     public static function table(Table $table): Table
@@ -61,7 +62,7 @@ class FinancialProfileResource extends Resource
                 TextColumn::make('base_currency')->label('Base currency'),
                 TextColumn::make('timezone'),
                 TextColumn::make('members_count')->label('Members')->numeric(),
-                TextColumn::make('records_count')->label('Records')->numeric(),
+                TextColumn::make('records_count')->label('Shared records')->numeric(),
                 TextColumn::make('created_at')->dateTime()->sortable(),
             ]);
     }
