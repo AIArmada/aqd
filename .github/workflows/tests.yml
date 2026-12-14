@@ -91,21 +91,6 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Resolve coordinated Tailwind lockfile
-        run: |
-          npm view tailwindcss@4.3.5 version
-          npm view @tailwindcss/vite@4.3.5 version
-          npm view @tailwindcss/oxide-linux-x64-gnu@4.3.5 version
-          node --input-type=module -e 'import fs from "node:fs"; const p = JSON.parse(fs.readFileSync("package.json", "utf8")); p.dependencies.tailwindcss = "^4.3.5"; p.dependencies["@tailwindcss/vite"] = "^4.3.5"; p.optionalDependencies["@tailwindcss/oxide-linux-x64-gnu"] = "^4.3.5"; fs.writeFileSync("package.json", JSON.stringify(p, null, 4) + "\n");'
-          npm install --package-lock-only --ignore-scripts
-          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package-lock.json","utf8")); const v=Object.entries(p.packages).filter(([k])=>/(^|\/)node_modules\/(tailwindcss|@tailwindcss\/[^/]+)$/.test(k)); console.log(v.map(([k,x])=>k+" "+x.version).join("\n")); if(new Set(v.map(([,x])=>x.version)).size!==1) process.exit(1);'
-          echo TAILWIND_PACKAGE_BEGIN
-          base64 -w 1000 package.json
-          echo TAILWIND_PACKAGE_END
-          echo TAILWIND_LOCK_BEGIN
-          base64 -w 1000 package-lock.json
-          echo TAILWIND_LOCK_END
-
       - name: Install frontend dependencies
         run: npm ci
 
