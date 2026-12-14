@@ -20,6 +20,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class Index extends Component
@@ -36,6 +37,7 @@ final class Index extends Component
 
     public string $role = MemberRole::Viewer->value;
 
+    #[Locked]
     public ?string $latestInvitationLink = null;
 
     public function mount(FinancialProfile $profile): void
@@ -55,6 +57,8 @@ final class Index extends Component
 
     public function changeRole(string $memberId, string $role, ChangeMemberRole $changeMemberRole): void
     {
+        Gate::authorize('manageMembers', $this->profile);
+        abort_unless(Str::isUuid($memberId), 404);
         $member = $this->profile->members()->whereKey($memberId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
@@ -63,6 +67,8 @@ final class Index extends Component
 
     public function remove(string $memberId, RemoveMember $removeMember): void
     {
+        Gate::authorize('manageMembers', $this->profile);
+        abort_unless(Str::isUuid($memberId), 404);
         $member = $this->profile->members()->whereKey($memberId)->firstOrFail();
         $user = Auth::user();
         abort_unless($user instanceof User, 401);

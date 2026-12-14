@@ -29,6 +29,11 @@ final readonly class CreateApiToken
         }
 
         return DB::transaction(function () use ($user, $profile, $data): ApiToken {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner])) {
+                throw new AuthorizationException;
+            }
+
             $token = Str::random(64);
             $apiToken = ApiToken::query()->create([
                 'profile_id' => $profile->getKey(),

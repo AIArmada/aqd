@@ -36,7 +36,7 @@ final readonly class AcceptInvitation
                 ->first();
 
             if ($invite === null || ! $invite->isUsable() || $profile->is_archived || ! $user->hasVerifiedEmail()) {
-                throw ValidationException::withMessages(['invitation' => 'This invitation is no longer available.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             if ($profile->owner_user_id === $user->getKey() || $invite->role === MemberRole::Owner) {

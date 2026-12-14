@@ -25,6 +25,8 @@ final readonly class RevokeApiToken
         }
 
         DB::transaction(function () use ($user, $profile, $token): void {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('update', $profile);
             $lockedToken = ApiToken::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedToken->profile_id !== $profile->getKey()) {
                 throw new AuthorizationException;

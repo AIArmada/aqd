@@ -21,6 +21,8 @@ final readonly class SetExchangeRate
         Gate::forUser($user)->authorize('update', $profile);
 
         return DB::transaction(function () use ($user, $profile, $data): ExchangeRate {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('update', $profile);
             $rate = ExchangeRate::query()->updateOrCreate(
                 [
                     'profile_id' => $profile->getKey(),
