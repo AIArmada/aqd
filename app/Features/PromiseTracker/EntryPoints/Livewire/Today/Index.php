@@ -47,7 +47,7 @@ final class Index extends Component
             ->first();
 
         return view('livewire.today.index', [
-            'totals' => $this->showBalances ? $totals->forProfile($this->profile, $user) : null,
+            'totals' => $this->showBalances ? $totals->forRecordsWithStatus($this->profile, (clone $records)->select('records.id')) : null,
             'attentionGroups' => collect([
                 'overdue' => $dates->overdue(clone $records, $this->profile)->oldest('created_at')->oldest('id')->limit(5)->get(),
                 'disputed' => (clone $records)->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Disputed->value))->oldest('created_at')->oldest('id')->limit(5)->get(),

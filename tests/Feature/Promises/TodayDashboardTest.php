@@ -3,10 +3,13 @@
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
 use App\Features\PromiseTracker\Domain\Queries\RecordAttentionQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Create;
@@ -210,4 +213,59 @@ test('today prioritizes actionable categories and only shows one empty state', f
         ->assertSeeInOrder(['Priority overdue record', 'Priority disputed record', 'Priority upcoming record', __('today.goals')])
         ->assertDontSee(__('today.nothing_to_review'))
         ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'returns']), false);
+});
+
+test('today separates disputed and paused portions without double counting or disclosing private balances', function () {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey()]);
+
+    foreach ([
+        ['Open debt', '100.00', 'MYR', Direction::Payable, ObligationStatus::Open, RecordVisibility::Shared],
+        ['Disputed debt', '25.00', 'MYR', Direction::Payable, ObligationStatus::Disputed, RecordVisibility::Shared],
+        ['Paused receivable', '15.00', 'USD', Direction::Receivable, ObligationStatus::Paused, RecordVisibility::Shared],
+        ['Private disputed', '999.00', 'MYR', Direction::Payable, ObligationStatus::Disputed, RecordVisibility::Private],
+    ] as [$party, $amount, $currency, $direction, $status, $visibility]) {
+        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+            'partyName' => $party,
+            'amount' => $amount,
+            'currency' => $currency,
+            'direction' => $direction->value,
+            'visibility' => $visibility->value,
+        ], $currency));
+        $obligation = $record->obligations()->sole();
+        $obligation->update(['status' => $status]);
+        $obligation->moneyMovements()->create([
+            'entry' => MoneyEntry::AdjustmentUp,
+            'amount_minor' => 10000,
+            'currency' => $currency,
+            'occurred_on' => today($profile->timezone),
+            'status' => MovementStatus::Proposed,
+            'recorded_by' => $owner->getKey(),
+        ]);
+    }
+
+    $records = app(RecordVisibilityQuery::class)->forProfile($profile, $member)->select('records.id');
+    $totals = app(ProfileTotals::class)->forRecordsWithStatus($profile, $records);
+
+    expect($totals)->toBe([
+        'all' => ['to_pay' => ['MYR' => 12500], 'to_receive' => ['USD' => 1500]],
+        'disputed' => ['to_pay' => ['MYR' => 2500], 'to_receive' => []],
+        'paused' => ['to_pay' => [], 'to_receive' => ['USD' => 1500]],
+    ]);
+
+    Livewire::actingAs($member)->test(Index::class, ['profile' => $profile])
+        ->assertDontSee(Money::display(12500, 'MYR'))
+        ->assertDontSee(__('today.included_disputed'))
+        ->set('showBalances', true)
+        ->assertSee(Money::display(12500, 'MYR'))
+        ->assertSee(__('today.included_disputed'))
+        ->assertSee(Money::display(2500, 'MYR'))
+        ->assertSee(__('today.included_paused'))
+        ->assertSee(Money::display(1500, 'USD'))
+        ->assertDontSee(Money::display(99900, 'MYR'))
+        ->set('showBalances', false)
+        ->assertDontSee(Money::display(2500, 'MYR'))
+        ->assertDontSee(__('today.included_disputed'));
 });

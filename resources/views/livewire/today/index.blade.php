@@ -67,17 +67,32 @@
                         @if ($totals === null)
                             <span aria-label="{{ __('today.hidden') }}">••••</span>
                         @else
-                            @forelse ($totals[$bucket] as $currency => $amount)
+                            @forelse ($totals['all'][$bucket] as $currency => $amount)
                                 <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>
                             @empty
                                 <div>—</div>
                             @endforelse
                         @endif
                     </div>
+                    @if ($totals !== null)
+                        @foreach (['disputed', 'paused'] as $status)
+                            @if ($totals[$status][$bucket] !== [])
+                                <div class="mt-3 space-y-1 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700">
+                                    <flux:text>{{ __('today.included_'.$status) }}</flux:text>
+                                    @foreach ($totals[$status][$bucket] as $currency => $amount)
+                                        <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        @endforeach
+                    @endif
                 </div>
             @endforeach
         </div>
         <flux:text>{{ __('today.receivables_note') }}</flux:text>
+        @if ($totals !== null)
+            <flux:text>{{ __('today.balance_status_note') }}</flux:text>
+        @endif
     </section>
 
     <section class="app-card space-y-3 rounded-2xl p-5">

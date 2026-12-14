@@ -102,12 +102,32 @@ final readonly class MoneyBalanceQuery
      */
     public function totalsForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecords): Collection
     {
-        return DB::query()
-            ->fromSub($this->balancesForRecords($profile, $visibleRecords), 'balances')
+        return $this->aggregateBalances($profile, $visibleRecords, false)->get();
+    }
+
+    /**
+     * @param  EloquentBuilder<Record>  $visibleRecords
+     * @return Collection<int, \stdClass>
+     */
+    public function totalsByStatusForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecords): Collection
+    {
+        return $this->aggregateBalances($profile, $visibleRecords, true)->get();
+    }
+
+    /** @param EloquentBuilder<Record> $visibleRecords */
+    private function aggregateBalances(FinancialProfile $profile, EloquentBuilder $visibleRecords, bool $byStatus): Builder
+    {
+        $query = DB::query()
+            ->fromSub($this->balancesForRecords($profile, $visibleRecords, $byStatus), 'balances')
             ->where('balance', '!=', 0)
             ->selectRaw("currency, CASE WHEN (direction = 'payable' AND balance > 0) OR (direction = 'receivable' AND balance < 0) THEN 'to_pay' ELSE 'to_receive' END AS bucket, SUM(ABS(balance)) AS total")
-            ->groupBy('currency', 'bucket')
-            ->get();
+            ->groupBy('currency', 'bucket');
+
+        if ($byStatus) {
+            $query->addSelect('status')->groupBy('status');
+        }
+
+        return $query->orderBy('currency');
     }
 
     /** @param list<string>|null $recordIds */
@@ -124,9 +144,9 @@ final readonly class MoneyBalanceQuery
     }
 
     /** @param EloquentBuilder<Record> $visibleRecordIds */
-    private function balancesForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecordIds): Builder
+    private function balancesForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecordIds, bool $byStatus = false): Builder
     {
-        return DB::table('money_movements')
+        $query = DB::table('money_movements')
             ->join('obligations', 'obligations.id', '=', 'money_movements.obligation_id')
             ->join('records', 'records.id', '=', 'obligations.record_id')
             ->where('records.profile_id', $profile->getKey())
@@ -137,5 +157,11 @@ final readonly class MoneyBalanceQuery
                 'obligations.id, obligations.direction, money_movements.currency, '.self::BALANCE_EXPRESSION.' AS balance',
             )
             ->groupBy('obligations.id', 'obligations.direction', 'money_movements.currency');
+
+        if ($byStatus) {
+            $query->addSelect('obligations.status')->groupBy('obligations.status');
+        }
+
+        return $query;
     }
 }
