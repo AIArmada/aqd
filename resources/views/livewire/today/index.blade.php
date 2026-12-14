@@ -78,7 +78,7 @@
                         @foreach (['disputed', 'paused'] as $status)
                             @if ($totals[$status][$bucket] !== [])
                                 <div class="mt-3 space-y-1 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700">
-                                    <flux:text>{{ __('today.included_'.$status) }}</flux:text>
+                                    <flux:text>{{ $status === 'disputed' ? __('today.included_disputed') : __('today.included_paused') }}</flux:text>
                                     @foreach ($totals[$status][$bucket] as $currency => $amount)
                                         <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>
                                     @endforeach
