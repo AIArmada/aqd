@@ -134,7 +134,7 @@ test('share page exposes confirmed history and terms without private evidence na
     $response->assertOk()
         ->assertHeader('Referrer-Policy', 'no-referrer')
         ->assertSee('Shared terms')
-        ->assertSee('Recording profile owes the counterparty')
+        ->assertSee('owes you')
         ->assertDontSee('You owe them')
         ->assertSee('Balance breakdown')
         ->assertSee('Borrowed')
@@ -221,13 +221,13 @@ test('unverified guest acknowledgement preserves evidence without authorizing or
     $hash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
 
     $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), [
-        'name' => 'Amina',
+        'name' => 'Accepted terms',
         'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record)),
     ])->assertRedirect(route('shares.show', ['token' => $shareResult['token']]));
 
     $term = $term->fresh();
     expect($shareResult['share']->fresh()->acknowledged_hash)->toBe($hash)
-        ->and($shareResult['share']->fresh()->acknowledged_name)->toBe('Amina')
+        ->and($shareResult['share']->fresh()->acknowledged_name)->toBe('Accepted terms')
         ->and($term->is_formal)->toBeFalse()
         ->and($term->mode)->toBe('auto_propose')
         ->and($term->fixed_total_posted_at)->toBeNull()
@@ -238,7 +238,7 @@ test('unverified guest acknowledgement preserves evidence without authorizing or
     $this->get(route('shares.show', ['token' => $shareResult['token']]))
         ->assertOk()
         ->assertDontSee('Acknowledge this promise')
-        ->assertSee('Acknowledged by Amina');
+        ->assertSee('Acknowledged by Accepted terms');
 });
 
 test('acceptance refuses a stale versioned terms hash', function () {
@@ -284,15 +284,15 @@ test('plain acknowledgement works without charge terms and records share notific
 
     $this->get(route('shares.show', ['token' => $shareResult['token']]))
         ->assertSee('Acknowledge this promise')
-        ->assertSee('Counterparty owes the recording profile')
+        ->assertSee('You owe')
         ->assertDontSee('They owe you')
         ->assertSee('It does not authorize or post any charge or payment.');
-    $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), ['name' => 'Sam', 'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record))])
+    $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), ['name' => 'Plain acknowledgement', 'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record))])
         ->assertRedirect(route('shares.show', ['token' => $shareResult['token']]));
 
-    expect($shareResult['share']->fresh()->acknowledged_name)->toBe('Sam')
+    expect($shareResult['share']->fresh()->acknowledged_name)->toBe('Plain acknowledgement')
         ->and($owner->notifications()->where('type', NotificationType::ShareAcknowledged->value)->exists())->toBeTrue();
-    $this->actingAs($owner)->get(route('notifications.index'))->assertOk()->assertSee('Sam acknowledged a promise');
+    $this->actingAs($owner)->get(route('notifications.index'))->assertOk()->assertSee('Plain acknowledgement acknowledged a promise');
     Livewire::actingAs($owner)->test(NotificationCenter::class)->assertSee('Plain acknowledgement');
 });
 
@@ -348,15 +348,16 @@ test('private promise sharing is limited to its creator and disputed notices res
 
     $snapshots = app(AgreementSnapshot::class);
     $this->post(route('shares.dispute', ['token' => $share['token']]), [
-        'name' => 'Counterparty',
+        'name' => 'Creator private',
         'obligationId' => $record->obligations->firstOrFail()->getKey(),
-        'disputeHash' => $snapshots->disputeHash($record, $snapshots->forRecord($record)),
+        'disputeHash' => $snapshots->obligationDisputeHash($record, (string) $record->obligations->firstOrFail()->getKey(), $snapshots->forRecord($record)),
+        'aspect' => 'obligation',
         'note' => 'We disagree about the amount.',
     ])->assertRedirect(route('shares.show', ['token' => $share['token']]));
 
     expect($record->obligations->firstOrFail()->fresh()->status)->toBe(ObligationStatus::Disputed)
         ->and($share['share']->fresh()->disputed_obligation_id)->toBe($record->obligations->firstOrFail()->getKey())
-        ->and($share['share']->fresh()->disputed_name)->toBe('Counterparty')
+        ->and($share['share']->fresh()->disputed_name)->toBe('Creator private')
         ->and($profile->activityEntries()->where('action', 'record_share_created')->exists())->toBeTrue()
         ->and($profile->activityEntries()->where('action', 'record_share_disputed')->exists())->toBeTrue();
     Notification::assertNotSentTo($owner, ShareDisputed::class);
@@ -505,19 +506,19 @@ test('guest disputes affect only a selected unsettled obligation on the shared r
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
     $url = route('shares.dispute', ['token' => $share['token']]);
     $snapshots = app(AgreementSnapshot::class);
-    $hash = $snapshots->disputeHash($record, $snapshots->forRecord($record));
+    $hash = $snapshots->obligationDisputeHash($record, (string) $other->getKey(), $snapshots->forRecord($record));
 
-    $this->postJson($url, ['name' => 'Guest'])->assertUnprocessable();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $other->getKey()])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $unrelated->getKey(), 'disputeHash' => $hash])->assertNotFound();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $settled->getKey(), 'disputeHash' => $hash])->assertUnprocessable();
+    $this->postJson($url, ['name' => 'Scoped dispute'])->assertUnprocessable();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'aspect' => 'obligation'])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $unrelated->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertNotFound();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $settled->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable();
     $other->forceFill(['due_on' => today()->addDays(3)])->save();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $other->getKey(), 'disputeHash' => $hash])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
     expect($other->fresh()->status)->toBe(ObligationStatus::Open)
         ->and($share['share']->fresh()->disputed_at)->toBeNull();
-    $hash = $snapshots->disputeHash($record, $snapshots->forRecord($record));
-    $this->post($url, ['name' => 'Guest', 'obligationId' => $other->getKey(), 'disputeHash' => $hash])->assertRedirect();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $primary->getKey(), 'disputeHash' => $hash])->assertUnprocessable();
+    $hash = $snapshots->obligationDisputeHash($record, (string) $other->getKey(), $snapshots->forRecord($record));
+    $this->post($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertRedirect();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $primary->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable();
 
     expect($primary->fresh()->status)->toBe(ObligationStatus::Open)
         ->and($other->fresh()->status)->toBe(ObligationStatus::Disputed)
@@ -542,15 +543,15 @@ test('agreement acknowledgements are single-use snapshots and due date changes r
     $url = route('shares.acknowledge', ['token' => $share['token']]);
     $obligation = $record->obligations->firstOrFail();
     $obligation->forceFill(['due_on' => today()->addDays(2)])->save();
-    $this->postJson($url, ['name' => 'Guest', 'agreementHash' => $hash])->assertUnprocessable();
+    $this->postJson($url, ['name' => 'Snapshot person', 'agreementHash' => $hash])->assertUnprocessable();
     $newHash = $snapshots->hash($snapshots->forRecord($record));
-    $this->post($url, ['name' => 'Guest', 'agreementHash' => $newHash])->assertRedirect();
+    $this->post($url, ['name' => 'Snapshot person', 'agreementHash' => $newHash])->assertRedirect();
     $accepted = $share['share']->fresh();
     expect($accepted->acknowledged_hash)->toBe($newHash)
         ->and($snapshots->hash($accepted->acknowledged_snapshot))->toBe($newHash);
     $this->postJson($url, ['name' => 'Other guest', 'agreementHash' => $newHash])->assertUnprocessable();
     $obligation->forceFill(['due_on' => today()->addDays(3)])->save();
-    $this->get(route('shares.show', ['token' => $share['token']]))->assertSee('The agreement has changed since this link was acknowledged')->assertDontSee('Acknowledged by Guest');
+    $this->get(route('shares.show', ['token' => $share['token']]))->assertSee('The agreement has changed since this link was acknowledged')->assertDontSee('Acknowledged by Snapshot person');
     expect($share['share']->fresh()->acknowledged_hash)->toBe($newHash);
 });
 
@@ -571,7 +572,7 @@ test('public share describes reverse settlements as net settled and preserves th
 
     $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
         ->assertOk()
-        ->assertSee('Recording profile owes the counterparty')
+        ->assertSee('owes you')
         ->assertSee('Net settled')
         ->assertSee(Money::display(12000, 'MYR'))
         ->assertSee(Money::display(2000, 'MYR'));
@@ -594,22 +595,22 @@ test('guest dispute state changes after a partial settlement without changing ac
     $snapshots = app(AgreementSnapshot::class);
     $agreement = $snapshots->forRecord($record);
     $agreementHash = $snapshots->hash($agreement);
-    $disputeHash = $snapshots->disputeHash($record, $agreement);
+    $disputeHash = $snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $agreement);
     app(AcknowledgeShare::class)->handle($share['share'], AcknowledgeShareData::fromInput([
-        'name' => 'Guest',
+        'name' => 'Dispute balance changed',
         'agreementHash' => $agreementHash,
     ]));
     app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(1000, 'MYR', today($profile->timezone)->toDateString()));
     $current = $snapshots->forRecord($record);
 
     expect($snapshots->hash($current))->toBe($agreementHash)
-        ->and($snapshots->disputeHash($record, $current))->not->toBe($disputeHash);
+        ->and($snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $current))->not->toBe($disputeHash);
     $url = route('shares.dispute', ['token' => $share['token']]);
-    $input = ['name' => 'Guest', 'obligationId' => $obligation->getKey(), 'disputeHash' => $disputeHash];
+    $input = ['name' => 'Dispute balance changed', 'obligationId' => $obligation->getKey(), 'disputeHash' => $disputeHash, 'aspect' => 'obligation'];
     $this->postJson($url, $input)->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Open)
         ->and($share['share']->fresh()->disputed_at)->toBeNull();
-    $this->post($url, array_replace($input, ['disputeHash' => $snapshots->disputeHash($record, $current)]))->assertRedirect();
+    $this->post($url, array_replace($input, ['disputeHash' => $snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $current)]))->assertRedirect();
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Disputed)
         ->and($share['share']->fresh()->acknowledged_hash)->toBe($agreementHash);
 });

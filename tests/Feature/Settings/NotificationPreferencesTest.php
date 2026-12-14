@@ -23,7 +23,9 @@ test('notification settings toggle native category and channel preferences witho
 
     $component->set('reminderNotificationsEnabled', false)
         ->set('shareAcknowledgedNotificationsEnabled', false)
-        ->set('shareDisputedNotificationsEnabled', false);
+        ->set('shareDisputedNotificationsEnabled', false)
+        ->set('proposalNotificationsEnabled', false)
+        ->set('sharePaymentReportedNotificationsEnabled', false);
 
     foreach (NotificationType::cases() as $type) {
         foreach ($type->channels() as $channel) {
@@ -43,7 +45,7 @@ test('notification settings toggle native category and channel preferences witho
         ->set('shareAcknowledgedNotificationsEnabled', true)
         ->set('shareDisputedNotificationsEnabled', true);
 
-    expect($user->notificationPreferences()->count())->toBe(4)
+    expect($user->notificationPreferences()->count())->toBe(10)
         ->and($user->notificationPreferences()->where('is_enabled', true)->count())->toBe(4)
         ->and($other->notificationPreferences()->where('is_enabled', false)->count())->toBe(2);
 });

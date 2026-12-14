@@ -29,6 +29,7 @@ use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
+use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
@@ -541,6 +542,36 @@ final readonly class ProfileExport
                 'disputed_obligation_id' => $share->disputed_obligation_id,
                 'disputed_name' => $share->disputed_name,
                 'dispute_note' => $share->dispute_note,
+                'recipient_party_id' => $share->recipient_party_id,
+                'recipient_name' => $share->recipient_name ?? $share->recipientParty?->display_name,
+                'verification_level' => $share->verification_level->value,
+                'verified_at' => $share->verified_at?->toIso8601String(),
+                'disputed_aspect' => $share->disputed_aspect?->value,
+                'disputed_amount_minor' => $share->disputed_amount_minor,
+                'disputed_currency' => $share->disputed_currency,
+                'disputed_claimed_on' => $share->disputed_claimed_on?->toDateString(),
+                'disputed_resolved_at' => $share->disputed_resolved_at?->toIso8601String(),
+                'disputed_resolved_by_name' => $share->disputeResolver?->name,
+                'dispute_resolution_note' => $share->dispute_resolution_note,
+            ])->values()->all(),
+            'proposals' => $record->proposals->map(fn (RecordProposal $proposal): array => [
+                'id' => $proposal->getKey(),
+                'obligation_id' => $proposal->obligation_id,
+                'origin' => $proposal->origin->value,
+                'originator_name' => $proposal->originator_name,
+                'originator_share_id' => $proposal->originator_share_id,
+                'recipient_party_id' => $proposal->recipient_party_id,
+                'kind' => $proposal->kind->value,
+                'status' => $proposal->status->value,
+                'terms' => $proposal->terms,
+                'terms_hash' => $proposal->terms_hash,
+                'rationale' => $proposal->rationale,
+                'version' => $proposal->version,
+                'supersedes_id' => $proposal->supersedes_id,
+                'expires_at' => $proposal->expires_at->toIso8601String(),
+                'responded_name' => $proposal->responded_name,
+                'responded_at' => $proposal->responded_at?->toIso8601String(),
+                'applied_at' => $proposal->applied_at?->toIso8601String(),
             ])->values()->all(),
             'obligations' => $record->obligations->map(fn (Obligation $obligation): array => $this->obligation($obligation))->values()->all(),
         ];
@@ -636,6 +667,8 @@ final readonly class ProfileExport
                 'note' => $movement->note,
                 'void_reason' => $movement->void_reason,
                 'period_key' => $movement->period_key,
+                'source_reference' => $movement->source_reference,
+                'verification_level' => $movement->verification_level->value,
                 'calculation' => $movement->calculation,
                 'linked_movement_id' => $movement->linkedMovement?->getKey(),
                 'attachments' => $movement->attachments->modelKeys(),
@@ -670,6 +703,9 @@ final readonly class ProfileExport
                 'mime' => $attachment->mime,
                 'size_bytes' => $attachment->size_bytes,
                 'category' => $attachment->category->value,
+                'content_hash' => $attachment->content_hash,
+                'provenance' => $attachment->provenance->value,
+                'is_shared' => $attachment->is_shared,
                 'link_url' => $attachment->link_url,
                 'created_at' => $attachment->created_at->toIso8601String(),
                 'url' => $this->departedCreator ? null : URL::temporarySignedRoute('attachments.download', now()->addDays(7), [

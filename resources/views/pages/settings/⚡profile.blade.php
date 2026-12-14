@@ -21,6 +21,8 @@ new #[Title('Profile settings')] class extends Component {
     public bool $reminderNotificationsEnabled = true;
     public bool $shareAcknowledgedNotificationsEnabled = true;
     public bool $shareDisputedNotificationsEnabled = true;
+    public bool $proposalNotificationsEnabled = true;
+    public bool $sharePaymentReportedNotificationsEnabled = true;
 
     /**
      * Mount the component.
@@ -36,6 +38,8 @@ new #[Title('Profile settings')] class extends Component {
         $this->reminderNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ReminderDue);
         $this->shareAcknowledgedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareAcknowledged);
         $this->shareDisputedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareDisputed);
+        $this->proposalNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ProposalSent);
+        $this->sharePaymentReportedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::SharePaymentReported);
     }
 
     /**
@@ -82,13 +86,28 @@ new #[Title('Profile settings')] class extends Component {
         $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled);
     }
 
-    private function updateNotificationPreference(NotificationType $type, bool $enabled): void
+    public function updatedProposalNotificationsEnabled(bool $enabled): void
+    {
+        foreach ([NotificationType::ProposalSent, NotificationType::ProposalAccepted, NotificationType::ProposalDeclined, NotificationType::ProposalCountered, NotificationType::ProposalExpired] as $type) {
+            $this->updateNotificationPreference($type, $enabled, false);
+        }
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+    }
+
+    public function updatedSharePaymentReportedNotificationsEnabled(bool $enabled): void
+    {
+        $this->updateNotificationPreference(NotificationType::SharePaymentReported, $enabled);
+    }
+
+    private function updateNotificationPreference(NotificationType $type, bool $enabled, bool $toast = true): void
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, $type, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+        if ($toast) {
+            Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+        }
     }
 
     /**
@@ -187,6 +206,14 @@ new #[Title('Profile settings')] class extends Component {
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="shareDisputedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
                 <span><span class="font-medium">{{ __('app.share_disputed_label') }}</span><span class="block text-zinc-500">{{ __('app.share_disputed_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="proposalNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.proposal_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.proposal_notifications_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="sharePaymentReportedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.share_payment_reported_label') }}</span><span class="block text-zinc-500">{{ __('app.share_payment_reported_help') }}</span></span>
             </label>
         </div>
 

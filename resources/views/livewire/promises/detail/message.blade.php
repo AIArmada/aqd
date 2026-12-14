@@ -6,9 +6,6 @@
                     <flux:heading size="lg">{{ __('promises.message') }}</flux:heading>
                     <flux:text class="mt-1">{{ __('promises.not_sent_automatically') }}</flux:text>
                 </div>
-                @if (in_array('hardship_request', $messageTemplates, true))
-                    <flux:button type="button" wire:click="requestPauseMessage" variant="ghost">{{ __('promises.request_pause') }}</flux:button>
-                @endif
             </div>
             @if ($messageTemplates === [])
                 <flux:text class="mt-4">{{ __('templates.unavailable') }}</flux:text>

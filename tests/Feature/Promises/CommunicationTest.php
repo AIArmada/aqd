@@ -49,13 +49,14 @@ test('message templates render placeholders in English and Bahasa Melayu', funct
     $templates = app(MessageTemplates::class);
 
     $english = $templates->preview('en', 'gentle_reminder', $record, $obligation, 'https://example.test/share');
-    $malay = $templates->preview('ms', 'hardship_request', $record, $obligation);
+    $malay = $templates->preview('ms', 'balance_update', $record, $obligation);
 
     expect($english['selected'])->toBe('balance_update')
         ->and($english['message'])->toContain('Aminah', 'Travel costs', 'I owe you RM125.50')
         ->and($english['message'])->not->toContain('https://example.test/share')
         ->and($english['templates'])->not->toContain('gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice')
-        ->and($malay['message'])->toContain('Aminah', 'Travel costs', 'RM125.50', 'kesukaran membayar');
+        ->and($malay['message'])->toContain('Aminah', 'Travel costs', 'RM125.50', 'menyemak butiran ini bersama')
+        ->and($malay['templates'])->not->toContain('hardship_request');
 });
 
 test('WhatsApp link normalizes Malaysian local numbers and is hidden without a phone contact', function () {
@@ -73,8 +74,8 @@ test('WhatsApp link normalizes Malaysian local numbers and is hidden without a p
     Livewire::actingAs($user)
         ->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
         ->assertSee('https://wa.me/60123456789?text=', false)
-        ->call('requestPauseMessage')
-        ->assertSet('messageTemplate', 'hardship_request');
+        ->set('messageTemplate', 'hardship_request')
+        ->assertSet('messageTemplate', 'balance_update');
 
     $party->contacts()->firstOrFail()->forceFill(['label' => 'email', 'value' => 'aminah@example.test'])->save();
     Livewire::actingAs($user)

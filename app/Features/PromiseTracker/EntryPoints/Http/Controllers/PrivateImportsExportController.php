@@ -32,7 +32,7 @@ final class PrivateImportsExportController
                         ->with('batch')->lazyById(500) as $row) {
                         CsvRowWriter::write($output, [
                             $row->batch->filename,
-                            $row->occurred_on->toDateString(),
+                            $row->occurred_on?->toDateString(),
                             $row->amount_minor,
                             $row->currency,
                             $row->description,

@@ -35,6 +35,7 @@
         "table:quantity_returns",
         "table:quantity_subjects",
         "table:record_parties",
+        "table:record_proposals",
         "table:record_shares",
         "table:records",
         "table:reminders",

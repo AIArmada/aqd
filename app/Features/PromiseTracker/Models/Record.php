@@ -71,6 +71,12 @@ final class Record extends Model
         return $this->hasMany(RecordShare::class);
     }
 
+    /** @return HasMany<RecordProposal, $this> */
+    public function proposals(): HasMany
+    {
+        return $this->hasMany(RecordProposal::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {

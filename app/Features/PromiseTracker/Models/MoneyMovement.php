@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use Database\Factories\MoneyMovementFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -24,6 +25,8 @@ use Illuminate\Support\Carbon;
  * @property string $currency
  * @property Carbon $occurred_on
  * @property string|null $period_key
+ * @property string|null $source_reference
+ * @property VerificationLevel $verification_level
  * @property array<string, mixed>|null $calculation
  * @property string|null $void_reason
  * @property-read Collection<int, Attachment> $attachments
@@ -38,10 +41,13 @@ final class MoneyMovement extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
+    protected $attributes = ['verification_level' => VerificationLevel::Unverified];
+
+    #[\Override]
     protected $fillable = [
         'obligation_id', 'entry', 'amount_minor', 'currency', 'occurred_on',
         'status', 'void_reason', 'note', 'recorded_by',
-        'period_key', 'calculation', 'linked_movement_id',
+        'period_key', 'source_reference', 'verification_level', 'calculation', 'linked_movement_id',
     ];
 
     protected function casts(): array
@@ -49,6 +55,7 @@ final class MoneyMovement extends Model
         return [
             'entry' => MoneyEntry::class,
             'status' => MovementStatus::class,
+            'verification_level' => VerificationLevel::class,
             'amount_minor' => 'integer',
             'occurred_on' => 'date',
             'calculation' => 'array',
