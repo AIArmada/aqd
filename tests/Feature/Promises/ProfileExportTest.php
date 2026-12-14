@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
 use App\Features\PromiseTracker\Actions\Data\RecordGuarantorData;
@@ -601,4 +602,36 @@ test('expired export artifacts cannot be downloaded or republished by a stale re
     $job->handle(app(ProfileExport::class), app(ProfileAccess::class));
     Storage::disk('private')->assertMissing($expiredPath);
     Storage::disk('private')->assertExists($activePath);
+});
+
+test('queued export jobs finish without publishing for deleted or no longer authorized accounts', function () {
+    Storage::fake('private');
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $membership = ProfileMember::query()->forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $member->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+    $expiry = now()->addDay()->timestamp;
+    $job = new GenerateProfileExport($profile->getKey(), $member->getKey(), 'json', 'revoked', $expiry);
+    $membership->forceFill(['revoked_at' => now()])->save();
+    app()->call($job->handle(...));
+
+    $membership->forceFill(['revoked_at' => null])->save();
+    $profile->forceFill(['is_archived' => true])->save();
+    app()->call($job->handle(...));
+
+    $profile->forceFill(['is_archived' => false])->save();
+    app(DeleteUserAccount::class)->handle($member);
+    app()->call($job->handle(...));
+
+    $ownerJob = new GenerateProfileExport($profile->getKey(), $owner->getKey(), 'csv', 'removed-profile', $expiry);
+    $profile->delete();
+    app()->call($ownerJob->handle(...));
+
+    expect(Storage::disk('private')->allFiles())->toBe([]);
 });
