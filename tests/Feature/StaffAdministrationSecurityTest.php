@@ -5,6 +5,7 @@ use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Staff\AssignStaffRole;
 use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
 use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
+use App\Features\PromiseTracker\EntryPoints\Filament\Resources\StaffUsers\Pages\ManageStaffUsers;
 use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\RecentSupportAuditEntries;
 use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\SupportOverview;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
@@ -17,6 +18,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
 
@@ -259,3 +261,35 @@ test('staff dashboard widgets respect each underlying resource permission', func
     ['support_auditor', false, true],
     ['security_admin', false, false],
 ]);
+
+test('staff provisioning requires a verified account and rejects stale email identity', function () {
+    $admin = adminSecurityUser('security_admin');
+    $unverified = User::factory()->unverified()->create();
+    expect(fn () => app(AssignStaffRole::class)->handle($admin, $unverified, 'support_agent'))->toThrow(ValidationException::class);
+
+    $target = User::factory()->create();
+    $stale = $target->fresh();
+    $target->update(['email' => 'changed-staff-address@example.test']);
+    expect(fn () => app(AssignStaffRole::class)->handle($admin, $stale, 'support_agent'))->toThrow(ValidationException::class);
+
+    expect($unverified->fresh()->hasAnyRole(User::STAFF_ROLES, 'web'))->toBeFalse()
+        ->and($target->fresh()->hasAnyRole(User::STAFF_ROLES, 'web'))->toBeFalse();
+});
+
+test('security administrator can provision a verified nonstaff account from the native staff page', function () {
+    $admin = adminSecurityUser('security_admin');
+    $target = User::factory()->create();
+
+    $this->actingAs($admin, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $admin->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $admin->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get('/admin/staff-users')->assertOk()->assertSee('Provision staff access');
+
+    Livewire::test(ManageStaffUsers::class)
+        ->callAction('provisionStaff', data: ['email' => $target->email, 'role_name' => 'support_agent'])
+        ->assertHasNoActionErrors();
+
+    expect($target->fresh()->hasRole('support_agent', 'web'))->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.assigned')->where('subject_id', $target->getKey())->exists())->toBeTrue();
+});

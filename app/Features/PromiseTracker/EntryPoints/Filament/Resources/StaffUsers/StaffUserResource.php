@@ -28,11 +28,31 @@ class StaffUserResource extends Resource
     #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Administration';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.administration');
+    }
 
-    #[\Override]
-    protected static ?string $navigationLabel = 'Staff users';
+    public static function getNavigationLabel(): string
+    {
+        return __('staff.staff_users');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.staff_user');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.staff_users');
+    }
+
+    /** @return array<string, string> */
+    public static function roleOptions(): array
+    {
+        return array_combine(User::STAFF_ROLES, array_map(static fn (string $role): string => (string) __('staff.roles.'.$role), User::STAFF_ROLES));
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -52,15 +72,15 @@ class StaffUserResource extends Resource
             ->columns([
                 TextColumn::make('name')->searchable()->sortable(),
                 TextColumn::make('email')->searchable()->sortable(),
-                TextColumn::make('roles.name')->label('Staff roles')->formatStateUsing(fn (mixed $state, User $record): string => $record->getRoleNames()->intersect(User::STAFF_ROLES)->implode(', ')),
-                TextColumn::make('email_verified_at')->label('Email verified')->dateTime(),
+                TextColumn::make('roles.name')->label(__('staff.staff_roles'))->formatStateUsing(fn (mixed $state, User $record): string => $record->getRoleNames()->intersect(User::STAFF_ROLES)->map(fn (string $role): string => (string) __('staff.roles.'.$role))->implode(', ')),
+                TextColumn::make('email_verified_at')->label(__('staff.email_verified'))->dateTime(),
             ])
             ->recordActions([
                 Action::make('assignRole')
-                    ->label('Assign staff role')
+                    ->label(__('staff.assign_role'))
                     ->visible(fn (): bool => Filament::auth()->user()?->can('staffAccess.assign') === true)
                     ->form([
-                        Select::make('role_name')->label('Staff role')->options(array_combine(User::STAFF_ROLES, User::STAFF_ROLES))->required(),
+                        Select::make('role_name')->label(__('staff.staff_role'))->options(static::roleOptions())->required(),
                     ])
                     ->action(function (array $data, User $record): void {
                         $actor = Filament::auth()->user();
@@ -68,11 +88,11 @@ class StaffUserResource extends Resource
                         app(AssignStaffRole::class)->handle($actor, $record, $data['role_name']);
                     }),
                 Action::make('revokeRole')
-                    ->label('Revoke staff role')
+                    ->label(__('staff.revoke_role'))
                     ->color('danger')
                     ->visible(fn (): bool => Filament::auth()->user()?->can('staffAccess.assign') === true)
                     ->form([
-                        Select::make('role_name')->label('Staff role')->options(fn (User $record): array => $record->getRoleNames()->intersect(User::STAFF_ROLES)->mapWithKeys(fn (string $role): array => [$role => $role])->all())->required(),
+                        Select::make('role_name')->label(__('staff.staff_role'))->options(fn (User $record): array => $record->getRoleNames()->intersect(User::STAFF_ROLES)->mapWithKeys(fn (string $role): array => [$role => (string) __('staff.roles.'.$role)])->all())->required(),
                     ])
                     ->action(function (array $data, User $record): void {
                         $actor = Filament::auth()->user();

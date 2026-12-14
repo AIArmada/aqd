@@ -32,6 +32,10 @@ final readonly class AssignStaffRole
             abort_unless($lockedTarget instanceof User, 404);
             Gate::forUser($actor)->authorize('staffAccess.assign');
 
+            if (! $lockedTarget->hasVerifiedEmail() || $lockedTarget->email !== $target->email) {
+                throw ValidationException::withMessages(['email' => __('staff.account_unavailable')]);
+            }
+
             $assigned = $this->roles->assignExistingRole(
                 new RecordReference($lockedTarget->getMorphClass(), (string) $lockedTarget->getKey()),
                 $roleName,
