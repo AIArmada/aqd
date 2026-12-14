@@ -254,6 +254,56 @@ class RestoreZipTest extends TestCase
         }
     }
 
+    public function test_zip_restore_rejects_duplicate_graph_ids_and_inconsistent_allocations(): void
+    {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        foreach (['First restore promise', 'Second restore promise'] as $name) {
+            $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+                'partyName' => $name,
+                'direction' => Direction::Payable->value,
+                'amount' => '100.00',
+            ], 'MYR'))->obligations()->firstOrFail();
+            app(GenerateInstalmentSchedule::class)->handle($user, $obligation, GenerateInstalmentScheduleData::fromInput([
+                'count' => 2,
+                'frequency' => 'weekly',
+                'firstDueOn' => today()->addWeek()->toDateString(),
+                'payDayOfMonth' => '',
+            ]));
+            app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(1000, 'MYR', today()->toDateString()));
+        }
+
+        $payload = app(ProfileExport::class)->payload($profile, $user);
+        $this->restorePayload($user, $payload);
+        $profileCount = $user->financialProfiles()->count();
+
+        foreach (['record', 'obligation', 'instalment', 'allocation_amount', 'missing_allocation', 'foreign_allocation', 'duplicate_allocation'] as $mutation) {
+            $corrupted = $payload;
+            $first = &$corrupted['records'][0];
+            $second = &$corrupted['records'][1];
+            $instalment = &$first['obligations'][0]['instalments'][0];
+
+            match ($mutation) {
+                'record' => $second['id'] = $first['id'],
+                'obligation' => $second['obligations'][0]['id'] = $first['obligations'][0]['id'],
+                'instalment' => $second['obligations'][0]['instalments'][0]['id'] = $instalment['id'],
+                'allocation_amount' => $instalment['allocations'][0]['amount_minor'] = 1001,
+                'missing_allocation' => $instalment['allocations'] = [],
+                'foreign_allocation' => $instalment['allocations'][0]['movement_id'] = $second['obligations'][0]['instalments'][0]['allocations'][0]['movement_id'],
+                'duplicate_allocation' => $instalment['allocations'][] = $instalment['allocations'][0],
+            };
+            unset($instalment, $first, $second);
+
+            try {
+                $this->restorePayload($user, $corrupted);
+                self::fail('Invalid graph accepted: '.$mutation);
+            } catch (ValidationException $exception) {
+                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame($profileCount, $user->financialProfiles()->count());
+            }
+        }
+    }
+
     /** @param array<string, mixed> $payload */
     private function restorePayload(User $user, array $payload): FinancialProfile
     {

@@ -134,12 +134,19 @@ final readonly class ImportProfileExport
         $pendingChargeTerms = [];
 
         foreach ($payload['records'] as $recordData) {
+            $oldRecordId = $this->requiredUuid($recordData, 'id');
+            if (isset($maps['records'][$oldRecordId])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
             $record = $this->restoreRecord($profile, $user, $recordData, $partyIds);
-            $maps['records'][$this->requiredUuid($recordData, 'id')] = $record;
+            $maps['records'][$oldRecordId] = $record;
 
             foreach ($this->listOfArrays($recordData['obligations'] ?? null) as $obligationData) {
-                $obligation = $this->restoreObligation($record, $obligationData);
                 $oldObligationId = $this->requiredUuid($obligationData, 'id');
+                if (isset($maps['obligations'][$oldObligationId])) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+                $obligation = $this->restoreObligation($record, $obligationData);
                 $maps['obligations'][$oldObligationId] = $obligation;
                 $this->restoreObligationShares($obligation, $obligationData, $partyIds);
                 $this->restoreInstalments($obligation, $obligationData, $maps, $pendingAllocations);
@@ -207,11 +214,16 @@ final readonly class ImportProfileExport
     private function validateArchiveEntries(ZipArchive $archive, array $attachments): void
     {
         $allowedEntries = ['export.json' => true];
+        $attachmentIds = [];
         foreach ($attachments as $attachment) {
+            $id = $this->requiredUuid($attachment, 'id');
+            if (isset($attachmentIds[$id])) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $attachmentIds[$id] = true;
             if (($attachment['link_url'] ?? null) !== null) {
                 continue;
             }
-            $id = $this->requiredUuid($attachment, 'id');
             $name = basename($this->requiredString($attachment, 'original_name'));
             $allowedEntries['files/'.$id.'/'.$name] = true;
         }
@@ -380,7 +392,7 @@ final readonly class ImportProfileExport
             $amountMinor = $this->requiredInt($instalmentData, 'amount_minor');
             $paidMinor = $this->requiredInt($instalmentData, 'paid_minor');
             $currency = strtoupper($this->requiredString($instalmentData, 'currency'));
-            if ($amountMinor <= 0 || $paidMinor < 0 || $paidMinor > $amountMinor || ! Currency::isSupported($currency)) {
+            if (isset($maps['instalments'][$oldId]) || $amountMinor <= 0 || $paidMinor < 0 || $paidMinor > $amountMinor || ! Currency::isSupported($currency)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $instalment = $obligation->instalments()->create([
@@ -458,7 +470,7 @@ final readonly class ImportProfileExport
         foreach ($this->listOfArrays($obligationData['confirmed_returns'] ?? null) as $returnData) {
             $oldId = $this->requiredUuid($returnData, 'id');
             $status = MovementStatus::tryFrom($this->requiredString($returnData, 'status'));
-            if (! in_array($status, [MovementStatus::Confirmed, MovementStatus::Voided], true)) {
+            if (isset($maps['returns'][$oldId]) || ! in_array($status, [MovementStatus::Confirmed, MovementStatus::Voided], true)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $return = $obligation->quantityReturns()->create([
@@ -507,21 +519,44 @@ final readonly class ImportProfileExport
      */
     private function restoreInstalmentAllocations(array $allocations, array $movements, array $instalments): void
     {
+        $unallocated = [];
+        foreach ($instalments as $id => $instalment) {
+            $unallocated[$id] = $instalment->paid_minor;
+        }
+        $remainingMovements = [];
+        $pairs = [];
+
         foreach ($allocations as $allocation) {
             $movementId = $this->requiredUuid($allocation['data'], 'movement_id');
+            $instalmentId = $allocation['instalment_id'];
             $movement = $movements[$movementId] ?? null;
-            $instalment = $instalments[$allocation['instalment_id']] ?? null;
-            if (! $movement instanceof MoneyMovement || ! $instalment instanceof Instalment) {
+            $instalment = $instalments[$instalmentId] ?? null;
+            if (! $movement instanceof MoneyMovement || ! $instalment instanceof Instalment
+                || $movement->obligation_id !== $instalment->obligation_id
+                || $movement->currency !== $instalment->currency
+                || $movement->status !== MovementStatus::Confirmed
+                || ! $movement->entry->isSettlement()
+                || isset($pairs[$instalmentId][$movementId])) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $amountMinor = $this->requiredInt($allocation['data'], 'amount_minor');
-            if ($amountMinor <= 0) {
+            $remainingMovements[$movementId] ??= $movement->amount_minor;
+            if ($amountMinor <= 0 || $amountMinor > $unallocated[$instalmentId] || $amountMinor > $remainingMovements[$movementId]) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
+            $unallocated[$instalmentId] -= $amountMinor;
+            $remainingMovements[$movementId] -= $amountMinor;
+            $pairs[$instalmentId][$movementId] = true;
             $instalment->allocations()->create([
                 'money_movement_id' => $movement->getKey(),
                 'amount_minor' => $amountMinor,
             ]);
+        }
+
+        foreach ($unallocated as $amount) {
+            if ($amount !== 0) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
         }
     }
 
@@ -720,7 +755,7 @@ final readonly class ImportProfileExport
     private function requiredUuid(array $values, string $key): string
     {
         $value = $this->requiredString($values, $key);
-        if (! Str::isUuid($value)) {
+        if (! Str::isUuid($value) || $value !== strtolower($value)) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
 
