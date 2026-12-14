@@ -382,6 +382,8 @@ final class Show extends Component
         ]));
         $this->quantityReturn = '';
         $this->movementNote = '';
+        $this->quantityReturnedOn = today($this->profile->timezone)->toDateString();
+        $this->resetValidation(['quantity', 'returnedOn', 'note']);
         $this->record->refresh();
     }
 
@@ -406,6 +408,7 @@ final class Show extends Component
         ]));
         $this->completionNote = '';
         $this->completedOn = today($this->profile->timezone)->toDateString();
+        $this->resetValidation(['completedOn', 'commitment', 'note']);
         $this->record->refresh();
     }
 
@@ -417,6 +420,8 @@ final class Show extends Component
             'reason' => $this->reopenReason,
         ]));
         $this->reopenReason = '';
+        $this->completedOn = today($this->profile->timezone)->toDateString();
+        $this->resetValidation(['reason', 'commitment']);
         $this->record->refresh();
     }
 
