@@ -30,6 +30,7 @@ final readonly class AttachEvidence
     {
         Gate::forUser($user)->authorize('create', [Attachment::class, $parent]);
         $profile = $this->attachmentParent->profile($parent);
+
         return DB::transaction(function () use ($user, $parent, $data, $profile): Attachment {
             $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
             $parent->refresh();

@@ -4,6 +4,8 @@ use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
 use App\Features\PromiseTracker\Actions\Evidence\DetachEvidence;
 use App\Features\PromiseTracker\Actions\Evidence\DisposeDetachedEvidence;
+use App\Features\PromiseTracker\Actions\Evidence\ReconcileEvidenceUploads;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceUploadIntent;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -64,4 +66,51 @@ test('evidence disposal sees only committed requests and retries storage failure
     Storage::disk('private')->assertMissing($path);
     $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $path]);
     $this->artisan('evidence:dispose-detached')->assertSuccessful();
+});
+
+test('upload reconciliation skips uncommitted writers and removes only rolled-back bytes', function () {
+    Storage::fake('private');
+    $user = User::factory()->create();
+    $record = $user->financialProfiles()->firstOrFail()->records()->create([
+        'created_by' => $user->getKey(),
+        'title' => 'Evidence upload journal',
+    ]);
+    $upload = fn () => app(AttachEvidence::class)->handle(
+        $user,
+        $record,
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf')),
+    );
+    $committed = $upload();
+    $disk = Storage::disk('private');
+    expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(1);
+    config(['database.connections.upload_reader' => config('database.connections.pgsql')]);
+    $original = DB::getDefaultConnection();
+    $writer = DB::connection($original);
+    $writer->beginTransaction();
+
+    try {
+        $rolledBack = $upload();
+        expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(2);
+        DB::setDefaultConnection('upload_reader');
+
+        try {
+            expect(app(ReconcileEvidenceUploads::class)->handle())->toBe(0);
+            expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(1);
+            $disk->assertExists($committed->disk_path);
+            $disk->assertExists($rolledBack->disk_path);
+        } finally {
+            DB::setDefaultConnection($original);
+        }
+    } finally {
+        $writer->rollBack();
+        DB::purge('upload_reader');
+    }
+
+    expect($rolledBack->fresh())->toBeNull();
+    $disk->assertExists($rolledBack->disk_path);
+
+    $this->artisan('evidence:reconcile-uploads')->assertSuccessful();
+    $disk->assertMissing($rolledBack->disk_path);
+    $disk->assertExists($committed->disk_path);
+    expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toBe([]);
 });
