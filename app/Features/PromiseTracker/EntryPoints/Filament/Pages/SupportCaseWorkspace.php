@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Staff\RevokeProfileInvite;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
 use App\Features\PromiseTracker\Domain\Enums\SupportCaseStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\PaymentDestinationPresenter;
 use App\Features\PromiseTracker\Domain\Queries\AttachmentVisibilityQuery;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -96,6 +97,7 @@ class SupportCaseWorkspace extends Page
                 'obligations' => $record->obligations->map(fn (Obligation $obligation) => [
                     'title' => $obligation->title,
                     'status' => $obligation->status->value,
+                    'direction' => $obligation->direction->value,
                     'quantity_subject' => $obligation->quantitySubject === null ? null : [
                         'description' => $obligation->quantitySubject->name,
                         'unit' => $obligation->quantitySubject->unit,
@@ -104,8 +106,8 @@ class SupportCaseWorkspace extends Page
                     ],
                     'movements' => $obligation->moneyMovements->map(fn (MoneyMovement $movement) => [
                         'entry' => $movement->entry->value,
-                        'amount_minor' => $movement->amount_minor,
-                        'currency' => $movement->currency,
+                        'amount' => new Money($movement->amount_minor, $movement->currency)->formatWithCode(),
+                        'status' => $movement->status->value,
                         'occurred_on' => $movement->occurred_on->toDateString(),
                     ])->all(),
                     'quantity_returns' => $obligation->quantityReturns->map(fn (QuantityReturn $quantityReturn) => [
@@ -145,6 +147,7 @@ class SupportCaseWorkspace extends Page
                 'email' => $member->user?->email,
                 'role' => $member->role->value,
                 'accepted_at' => $member->accepted_at?->toDateTimeString(),
+                'revoked_at' => $member->revoked_at?->toDateTimeString(),
             ])->all();
 
             $invites = $profile->invites()->latest()->get(['id', 'email', 'role', 'expires_at', 'accepted_at', 'revoked_at'])->map(

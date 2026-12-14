@@ -6,20 +6,27 @@ use App\Features\PromiseTracker\Actions\Staff\CloseSupportCase;
 use App\Features\PromiseTracker\Actions\Staff\RevokeProfileInvite;
 use App\Features\PromiseTracker\Actions\Staff\RevokeSupportAccess;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
+use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\EntryPoints\Filament\Pages\SupportCaseWorkspace;
 use App\Features\PromiseTracker\EntryPoints\Filament\Resources\FinancialProfiles\FinancialProfileResource;
 use App\Features\PromiseTracker\EntryPoints\Filament\Resources\SupportCases\SupportCaseResource;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportBatch;
+use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\PaymentDestination;
 use App\Features\PromiseTracker\Models\ProfileInvite;
+use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\QuantitySubject;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
@@ -464,4 +471,58 @@ test('staff directory permission never authorizes ordinary customer workspace ex
     foreach (['csv', 'json', 'zip'] as $format) {
         $this->get(route('profile.exports.'.$format, ['profile' => $profile]))->assertForbidden();
     }
+});
+
+test('staff workspace presents exact currency amounts and distinguishes proposed voided and revoked states', function () {
+    $agent = workspaceStaff('support_agent');
+    $lead = workspaceStaff('support_lead');
+    $customer = User::factory()->create();
+    $departed = User::factory()->create();
+    $profile = $customer->financialProfiles()->firstOrFail();
+    $case = SupportCase::factory()->create(['profile_id' => $profile->getKey(), 'opened_by' => $agent->getKey()]);
+    $case->grants()->create([
+        'requested_by' => $agent->getKey(),
+        'approved_by' => $lead->getKey(),
+        'status' => SupportAccessGrantStatus::Approved,
+        'starts_at' => now()->subMinute(),
+        'expires_at' => now()->addMinutes(30),
+    ]);
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'visibility' => RecordVisibility::Shared, 'created_by' => $customer->getKey()]);
+    $obligation = Obligation::factory()->for($record)->create(['direction' => Direction::Payable]);
+    foreach ([MovementStatus::Proposed, MovementStatus::Voided] as $status) {
+        MoneyMovement::factory()->for($obligation)->create([
+            'entry' => MoneyEntry::Payment,
+            'amount_minor' => 12345,
+            'currency' => 'MYR',
+            'status' => $status,
+            'recorded_by' => $customer->getKey(),
+        ]);
+    }
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $departed->getKey(),
+        'role' => MemberRole::Viewer,
+        'accepted_at' => now()->subDay(),
+        'revoked_at' => now(),
+    ]);
+
+    $this->actingAs($agent, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get("/admin/support-cases/{$case->getKey()}/workspace")
+        ->assertOk()
+        ->assertSee(new Money(12345, 'MYR')->formatWithCode())
+        ->assertDontSee('12345 MYR')
+        ->assertSee('Proposed')
+        ->assertSee('Voided')
+        ->assertSee('Revoked')
+        ->assertSee('Workspace owes');
+
+    $this->withSession(['locale' => 'ms'])->get("/admin/support-cases/{$case->getKey()}/workspace")
+        ->assertOk()
+        ->assertSee('Rekod dan tanggungjawab')
+        ->assertSee('Dicadangkan')
+        ->assertSee('Dibatalkan')
+        ->assertSee('Ditarik balik');
 });
