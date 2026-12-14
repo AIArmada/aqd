@@ -12,9 +12,11 @@ use App\Features\PromiseTracker\Actions\Money\RegenerateInstalments;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\SettleObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Queries\DueDateQuery;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -204,4 +206,21 @@ test('the first unpaid instalment becomes overdue at workspace midnight rather t
     $dates = app(DueDateQuery::class);
     expect($dates->recordIsOverdue($record))->toBeTrue()
         ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBeFalse();
+});
+
+test('confirming a final proposed payment records the same closure reason as direct settlement', function () {
+    $user = User::factory()->create();
+    [, $obligation] = instalmentPromise($user, '20.00');
+    $proposal = MoneyMovement::factory()->proposed()->create([
+        'obligation_id' => $obligation->getKey(),
+        'entry' => MoneyEntry::Payment,
+        'amount_minor' => 2000,
+        'currency' => 'MYR',
+        'recorded_by' => $user->getKey(),
+    ]);
+
+    app(ConfirmProposedMovement::class)->handle($user, $proposal);
+
+    expect($obligation->fresh()->status)->toBe(ObligationStatus::Settled)
+        ->and($obligation->fresh()->closure_reason)->toBe(ClosureReason::Paid);
 });

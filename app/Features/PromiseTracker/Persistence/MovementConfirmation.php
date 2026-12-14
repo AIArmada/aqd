@@ -48,7 +48,7 @@ final readonly class MovementConfirmation
         $previousStatus = $obligation->status;
         $nextStatus = $this->statusMachine->afterConfirmedMovement($previousStatus, $afterBalances);
         $closureReason = $nextStatus === ObligationStatus::Settled
-            ? $obligation->closure_reason
+            ? $this->statusMachine->closureReasonForMovement($movement->entry) ?? $obligation->closure_reason
             : null;
         $obligation->forceFill([
             'status' => $nextStatus,

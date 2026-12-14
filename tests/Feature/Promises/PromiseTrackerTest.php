@@ -33,11 +33,14 @@ use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as ShowPromis
 use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\CommitmentSubject;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -434,4 +437,39 @@ test('payment capture preserves the chosen historical date and rejects a future 
     $movement = $obligation->moneyMovements()->where('entry', MoneyEntry::Payment->value)->sole();
     expect($movement->occurred_on->toDateString())->toBe($past)
         ->and($movement->amount_minor)->toBe(1000);
+});
+
+test('full settlement refreshes a previously cached balance and uses the workspace date', function () {
+    $this->travelTo(Carbon::parse('2026-05-20 16:30:00', 'UTC'));
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['timezone' => 'Asia/Kuala_Lumpur'])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Fresh settlement',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations->firstOrFail();
+    $balances = app(OutstandingBalance::class);
+    expect($balances->forObligation($obligation))->toBe(['MYR' => 10000]);
+
+    MoneyMovement::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'entry' => MoneyEntry::Payment,
+        'amount_minor' => 3000,
+        'currency' => 'MYR',
+        'status' => MovementStatus::Confirmed,
+        'recorded_by' => $user->getKey(),
+    ]);
+
+    $action = app(SettleObligation::class);
+    $settlement = $action->handle($user, $obligation, SettleObligationData::fromInput([]))->sole();
+    expect($settlement->amount_minor)->toBe(7000)
+        ->and($settlement->occurred_on->toDateString())->toBe('2026-05-21')
+        ->and($balances->forObligation($obligation))->toBe(['MYR' => 0])
+        ->and($action->handle($user, $obligation, SettleObligationData::fromInput([])))->toBeEmpty();
+
+    $outsider = User::factory()->create();
+    expect(fn () => $action->handle($outsider, $obligation, SettleObligationData::fromInput([])))->toThrow(AuthorizationException::class);
+    expect($obligation->moneyMovements()->count())->toBe(3);
 });
