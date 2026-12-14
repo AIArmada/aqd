@@ -122,6 +122,7 @@ final readonly class ChargeSchedulePreview
         if (! in_array($terms->basis, ['flat', 'reducing_simple'], true)
             || ! in_array($terms->period, ['daily', 'monthly', 'yearly'], true)
             || $rate === null
+            || ! is_numeric($rate)
             || preg_match('/^\d{1,4}(?:\.\d{1,8})?$/D', $rate) !== 1
             || bccomp($rate, '0', 8) <= 0) {
             return [];
