@@ -64,7 +64,9 @@ test('deletion policy explains the actual safety boundary in both locales', func
         ->assertOk()
         ->assertSee('only when the safety checks pass')
         ->assertSee('Other people’s private notes are not deleted with your workspace.')
-        ->assertSee('may prevent immediate deletion');
+        ->assertSee('explicit retention consent')
+        ->assertSee('historical actor identifiers preserved but account credentials removed')
+        ->assertSee('can still prevent deletion');
 
     $this->from(route('legal.deletion'))
         ->get(route('locale.switch', ['locale' => 'ms']))
@@ -74,7 +76,9 @@ test('deletion policy explains the actual safety boundary in both locales', func
         ->assertOk()
         ->assertSee('hanya apabila semakan keselamatan lulus')
         ->assertSee('Nota peribadi orang lain tidak dipadamkan bersama ruang kerja anda.')
-        ->assertSee('mungkin menghalang pemadaman segera');
+        ->assertSee('persetujuan penyimpanan yang jelas')
+        ->assertSee('pengecam pelaku sejarah dikekalkan tetapi kelayakan log masuk dibuang')
+        ->assertSee('masih boleh menghalang pemadaman');
 });
 
 test('all legal pages use the current brand in both locales', function (string $page) {

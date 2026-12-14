@@ -284,5 +284,4 @@ final class Show extends Component
 
         return $this->record->obligations()->whereKey($obligationId)->firstOrFail();
     }
-
 }
