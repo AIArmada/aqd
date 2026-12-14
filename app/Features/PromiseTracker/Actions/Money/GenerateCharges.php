@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -29,7 +30,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use OverflowException;
 
 final readonly class GenerateCharges
 {
@@ -61,7 +61,7 @@ final readonly class GenerateCharges
         foreach ($obligations as $obligation) {
             try {
                 $generated += $this->forObligation($obligation, $today);
-            } catch (OverflowException $exception) {
+            } catch (MoneyRangeException $exception) {
                 $skipped++;
                 Log::notice('Automatic charges exceeded the supported monetary range.', [
                     'obligation_id' => $obligation->getKey(),

@@ -540,4 +540,8 @@ test('profile and counterparty totals fail explicitly rather than silently satur
 
     expect(fn () => app(ProfileTotals::class)->forProfile($profile, $user))->toThrow(OverflowException::class)
         ->and(fn () => app(PartyExposure::class)->forParty($profile->parties()->sole(), $user))->toThrow(OverflowException::class);
+
+    $this->actingAs($user)->getJson(route('promises.index', $profile))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', __('promises.money_range_exceeded'));
 });

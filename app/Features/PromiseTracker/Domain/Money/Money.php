@@ -9,7 +9,6 @@ use Akaunting\Money\Currency as AkauntingCurrency;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Brick\Math\BigInteger;
 use InvalidArgumentException;
-use OverflowException;
 
 final readonly class Money
 {
@@ -80,7 +79,7 @@ final readonly class Money
     {
         $integer = BigInteger::of($amount);
         if ($integer->abs()->isGreaterThan(PHP_INT_MAX)) {
-            throw new OverflowException('Money amount exceeds the supported range.');
+            throw new MoneyRangeException('Money amount exceeds the supported range.');
         }
 
         return $integer->toInt();

@@ -159,6 +159,7 @@ return [
     'restore_file_too_large' => 'Saiz fail eksport ZIP tidak boleh melebihi 100 MB.',
     'restore_zip_required' => 'Fail mestilah arkib ZIP.',
     'restore_version_unsupported' => 'Versi eksport ini tidak disokong.',
+    'money_range_exceeded' => 'Amaun atau jumlah melebihi julat kewangan yang disokong. Tiada amaun anggaran digunakan sebagai ganti.',
     'restore_expanded_too_large' => 'ZIP yang dinyahmampat tidak boleh melebihi 100 MB, dengan manifes 16 MB dan 10,000 entri.',
     'restore_zip_invalid' => 'Eksport ZIP tidak sah atau rosak.',
     'restore_export_partial' => 'Eksport ini hanya mengandungi sebahagian daripada tolak selesai berpasangan. Anda boleh menyimpannya sebagai rekod, tetapi ia tidak boleh dipulihkan sebagai lejar lengkap.',
