@@ -37,7 +37,10 @@ final class Show extends Component
         $this->profile = $profile;
         $this->period = $budgetPeriod;
         Gate::authorize('view', $profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
         $savedStrategy = $budgetPeriod->repaymentPlans()
+            ->generatedBy($user)
             ->where('status', PlanStatus::Active->value)
             ->latest('created_at')
             ->value('strategy');
@@ -73,6 +76,7 @@ final class Show extends Component
             ->whereIn('record_id', $visibleRecordIds)
             ->select('obligations.id');
         $plan = $this->period->repaymentPlans()
+            ->generatedBy($user)
             ->where('status', PlanStatus::Active->value)
             ->with([
                 'allocations' => function (Relation $allocations) use ($visibleObligationIds): void {

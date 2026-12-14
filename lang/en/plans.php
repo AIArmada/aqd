@@ -7,7 +7,7 @@ return [
     'income' => 'Income', 'essentials' => 'Essentials', 'reserve' => 'Reserve', 'create_period' => 'Create period',
     'periods' => 'Budget periods', 'capacity' => 'Capacity', 'open' => 'Open →', 'create_prompt' => 'Create a period to generate a payment plan.',
     'repayment_plan' => 'Repayment plan', 'suggested_allocations' => 'Suggested allocations',
-    'advice_only' => 'Advice only — confirming a payment still happens on the promise.', 'strategy' => 'Strategy', 'generate' => 'Generate plan',
+    'advice_only' => 'Your saved allocations are private to you. Confirm payments on the promise itself.', 'strategy' => 'Strategy', 'generate' => 'Generate plan',
     'planned' => 'Planned', 'paid' => 'Paid', 'generate_prompt' => 'Generate a plan to see suggested allocations.',
     'promise_free_projection' => 'Promise-free projection', 'projection_intro' => 'Estimates for open monetary payables in this budget currency, based on monthly capacity, the selected strategy and saved charge terms. Paused and disputed obligations are excluded.',
     'estimated_time' => 'Estimated time', 'months' => 'months', 'estimated_charges' => 'Estimated charges',

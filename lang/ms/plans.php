@@ -7,7 +7,7 @@ return [
     'income' => 'Pendapatan', 'essentials' => 'Keperluan asas', 'reserve' => 'Simpanan', 'create_period' => 'Cipta tempoh',
     'periods' => 'Tempoh belanjawan', 'capacity' => 'Keupayaan', 'open' => 'Buka →', 'create_prompt' => 'Cipta tempoh untuk menjana pelan bayaran.',
     'repayment_plan' => 'Pelan pembayaran balik', 'suggested_allocations' => 'Agihan dicadangkan',
-    'advice_only' => 'Cadangan sahaja — bayaran masih perlu direkodkan pada janji.', 'strategy' => 'Strategi', 'generate' => 'Jana pelan',
+    'advice_only' => 'Agihan yang disimpan adalah peribadi untuk anda. Sahkan bayaran pada janji itu sendiri.', 'strategy' => 'Strategi', 'generate' => 'Jana pelan',
     'planned' => 'Dirancang', 'paid' => 'Dibayar', 'generate_prompt' => 'Jana pelan untuk melihat agihan yang dicadangkan.',
     'promise_free_projection' => 'Anggaran bebas janji', 'projection_intro' => 'Anggaran hutang wang terbuka dalam mata wang belanjawan ini, berdasarkan keupayaan bulanan, strategi pilihan dan terma caj yang disimpan. Tanggungan yang dijeda atau dipertikaikan tidak disertakan.',
     'estimated_time' => 'Anggaran tempoh', 'months' => 'bulan', 'estimated_charges' => 'Anggaran caj',

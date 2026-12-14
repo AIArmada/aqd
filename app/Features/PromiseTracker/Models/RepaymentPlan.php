@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\Models;
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use Database\Factories\RepaymentPlanFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,11 +27,20 @@ final class RepaymentPlan extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['budget_period_id', 'status', 'strategy', 'generated_at'];
+    protected $fillable = ['budget_period_id', 'generated_by', 'status', 'strategy', 'generated_at'];
 
     protected function casts(): array
     {
         return ['status' => PlanStatus::class, 'strategy' => PlanStrategy::class, 'generated_at' => 'datetime'];
+    }
+
+    /**
+     * @param  Builder<RepaymentPlan>  $query
+     * @return Builder<RepaymentPlan>
+     */
+    public function scopeGeneratedBy(Builder $query, User $user): Builder
+    {
+        return $query->where('generated_by', $user->getKey());
     }
 
     /** @return BelongsTo<BudgetPeriod, $this> */

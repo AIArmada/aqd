@@ -48,8 +48,9 @@ final readonly class GeneratePlan
                 throw new AuthorizationException;
             }
 
-            $period->repaymentPlans()->where('status', PlanStatus::Active->value)->update(['status' => PlanStatus::Superseded]);
+            $period->repaymentPlans()->generatedBy($user)->where('status', PlanStatus::Active->value)->update(['status' => PlanStatus::Superseded]);
             $plan = $period->repaymentPlans()->create([
+                'generated_by' => $user->getKey(),
                 'status' => PlanStatus::Active,
                 'strategy' => $strategy,
                 'generated_at' => now(),

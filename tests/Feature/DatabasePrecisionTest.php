@@ -79,10 +79,10 @@ test('canonical schema contains the performance indexes', function () {
         'reminders_status_effective_date_index',
         'notifications_notifiable_type_notifiable_id_created_at_index',
         'notifications_notifiable_type_notifiable_id_read_at_index',
-        'repayment_plans_one_active_per_period',
+        'repayment_plans_one_active_per_period_and_user',
     ];
     $installed = DB::table('pg_indexes')->whereRaw('schemaname = current_schema()')->whereIn('indexname', $indexes)->pluck('indexdef', 'indexname');
     expect($installed)->toHaveCount(6)
         ->and($installed->get('reminders_status_effective_date_index'))->toContain('COALESCE(snoozed_until, remind_on)')
-        ->and($installed->get('repayment_plans_one_active_per_period'))->toContain('CREATE UNIQUE INDEX', 'budget_period_id', 'WHERE', 'active');
+        ->and($installed->get('repayment_plans_one_active_per_period_and_user'))->toContain('CREATE UNIQUE INDEX', 'budget_period_id', 'generated_by', 'WHERE', 'active');
 });

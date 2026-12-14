@@ -763,19 +763,25 @@ final readonly class ProfileExport
         $partyContactIds = PartyContact::query()->whereIn('party_id', clone $partyIds)->select('id');
         $destinationIds = PaymentDestination::query()->whereIn('party_id', clone $partyIds)->select('id');
         $relationshipIds = PartyRelationship::query()->whereIn('from_party_id', clone $partyIds)->whereIn('to_party_id', clone $partyIds)->select('id');
+        $planIds = RepaymentPlan::query()->generatedBy($viewer)
+            ->whereHas('budgetPeriod', fn (Builder $periods): Builder => $periods->where('profile_id', $profile->getKey()))
+            ->select('repayment_plans.id');
         $workspaceSubjectTypes = [
             (new ApiToken)->getMorphClass(),
             (new ExchangeRate)->getMorphClass(),
             (new FinancialProfile)->getMorphClass(),
             (new ProfileInvite)->getMorphClass(),
             (new ProfileMember)->getMorphClass(),
-            (new RepaymentPlan)->getMorphClass(),
         ];
 
         return ActivityEntry::query()->where('activity_entries.profile_id', $profile->getKey())
-            ->where(function (Builder $query) use ($workspaceSubjectTypes, $recordIds, $obligationIds, $chargeTermIds, $recordPartyIds, $movementIds, $returnIds, $reminderIds, $shareIds, $attachmentIds, $partyIds, $partyContactIds, $destinationIds, $relationshipIds): void {
+            ->where(function (Builder $query) use ($workspaceSubjectTypes, $planIds, $recordIds, $obligationIds, $chargeTermIds, $recordPartyIds, $movementIds, $returnIds, $reminderIds, $shareIds, $attachmentIds, $partyIds, $partyContactIds, $destinationIds, $relationshipIds): void {
                 if (! $this->departedCreator) {
-                    $query->whereIn('subject_type', $workspaceSubjectTypes);
+                    $query->whereIn('subject_type', $workspaceSubjectTypes)
+                        ->orWhere(function (Builder $subject) use ($planIds): void {
+                            $subject->where('subject_type', (new RepaymentPlan)->getMorphClass())
+                                ->whereIn('subject_id', $planIds);
+                        });
                 }
                 $query->orWhere(function (Builder $visible) use ($recordIds, $obligationIds, $chargeTermIds, $recordPartyIds, $movementIds, $returnIds, $reminderIds, $shareIds, $attachmentIds, $partyIds, $partyContactIds, $destinationIds, $relationshipIds): void {
                     $visible->where(function (Builder $subjects) use ($recordIds, $obligationIds, $chargeTermIds, $recordPartyIds, $movementIds, $returnIds, $reminderIds, $shareIds, $attachmentIds, $partyIds, $partyContactIds, $destinationIds, $relationshipIds): void {

@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
+use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Queries\PlanProgress;
 use App\Features\PromiseTracker\Domain\Queries\PromiseFreeProjection;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Plans\Index;
@@ -274,7 +275,7 @@ test('repayment plan aggregates caps and progress across obligations without per
     }
 });
 
-test('regenerating a repayment plan leaves exactly one active plan per budget period', function () {
+test('regenerating a repayment plan leaves exactly one active plan per user and budget period', function () {
     $user = User::factory()->create();
     $period = planBudget($user, '100.00');
     planPromise($user, 'Repayment', '75.00', today()->toDateString());
@@ -287,6 +288,7 @@ test('regenerating a repayment plan leaves exactly one active plan per budget pe
         ->and($period->repaymentPlans()->where('status', PlanStatus::Active->value)->count())->toBe(1);
 
     expect(fn () => DB::transaction(fn () => $period->repaymentPlans()->create([
+        'generated_by' => $user->getKey(),
         'status' => PlanStatus::Active,
         'strategy' => PlanStrategy::DueDate,
         'generated_at' => now(),
@@ -409,4 +411,59 @@ test('budget period defaults follow the workspace calendar date', function () {
     Livewire::test(Index::class, ['profile' => $profile])
         ->assertSet('startsOn', '2026-12-16')
         ->assertSet('endsOn', '2027-01-15');
+});
+
+test('saved repayment plans and their export activity are private to the generating workspace member', function () {
+    $owner = User::factory()->create();
+    $editor = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $editor->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+    [, $private] = planPromise($owner, 'Owner private debt', '75.00', today()->addDay()->toDateString());
+    $shared = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Shared debt',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+        'dueOn' => today()->addDays(2)->toDateString(),
+        'visibility' => RecordVisibility::Shared->value,
+    ], 'MYR'))->obligations()->sole();
+    $period = planBudget($owner, '100.00');
+    $generator = app(GeneratePlan::class);
+    $ownerPlan = $generator->handle($owner, $period, PlanStrategy::Snowball);
+
+    expect($ownerPlan->allocations()->where('obligation_id', $private->getKey())->sole()->planned_minor)->toBe(7500)
+        ->and($ownerPlan->allocations()->where('obligation_id', $shared->getKey())->sole()->planned_minor)->toBe(2500);
+
+    $this->actingAs($editor);
+    Livewire::test(Show::class, ['profile' => $profile, 'budgetPeriod' => $period])
+        ->assertSet('strategy', PlanStrategy::DueDate->value)
+        ->assertSee(__('plans.generate_prompt'))
+        ->assertDontSee($private->title);
+    $editorPlan = $generator->handle($editor, $period, PlanStrategy::Avalanche);
+
+    expect($editorPlan->allocations()->sole()->obligation_id)->toBe($shared->getKey())
+        ->and($editorPlan->allocations()->sole()->planned_minor)->toBe(10000)
+        ->and($ownerPlan->fresh()->status)->toBe(PlanStatus::Active)
+        ->and($period->repaymentPlans()->where('status', PlanStatus::Active->value)->count())->toBe(2);
+
+    Livewire::test(Show::class, ['profile' => $profile, 'budgetPeriod' => $period])
+        ->assertSet('strategy', PlanStrategy::Avalanche->value)
+        ->assertSee($shared->title)
+        ->assertDontSee($private->title);
+    $editorActivity = $this->get(route('profile.exports.json', $profile))->assertOk()->json('activity');
+    $editorSubjects = collect($editorActivity)->pluck('subject_id')->all();
+    expect($editorSubjects)->toContain($editorPlan->getKey())->not->toContain($ownerPlan->getKey());
+
+    $this->actingAs($owner);
+    Livewire::test(Show::class, ['profile' => $profile, 'budgetPeriod' => $period])
+        ->assertSet('strategy', PlanStrategy::Snowball->value)
+        ->assertSee($private->title);
+    $ownerActivity = $this->get(route('profile.exports.json', $profile))->assertOk()->json('activity');
+    $ownerSubjects = collect($ownerActivity)->pluck('subject_id')->all();
+    expect($ownerSubjects)->toContain($ownerPlan->getKey())->not->toContain($editorPlan->getKey());
 });
