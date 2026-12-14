@@ -24,15 +24,7 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['owner_user_id', 'is_archived']);
         });
-        DB::statement("ALTER TABLE financial_profiles ADD CONSTRAINT financial_profiles_country_code_format CHECK (country_code ~ '^[A-Z]{2}
-    }
-
-    public function down(): void
-    {
-        Schema::dropIfExists('financial_profiles');
-    }
-};
-)");
+        DB::statement("ALTER TABLE financial_profiles ADD CONSTRAINT financial_profiles_country_code_format CHECK (country_code ~ '^[A-Z]{2}$')");
     }
 
     public function down(): void
