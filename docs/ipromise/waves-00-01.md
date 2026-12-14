@@ -30,10 +30,19 @@ Implementation ledger (10 December 2026):
 - [e0bf411b](https://github.com/AIArmada/promise/actions/runs/48387665277): 299 tests / 1793 assertions; PostgreSQL 19 fresh migrate/seed, Pint, PHPStan, frontend build and zero architecture violations. Guest acknowledgement only records evidence and never authorizes charges. Removed superseded acceptance fields/UI/API paths; authenticated external-terms attestation is bound to the current charge terms hash. Restore does not transfer authority.
 - eb7c68c7: canonical private-by-default creation in domain and database; API returns visibility. Initial CI exposed 13 old fixtures relying on missing creators or implicit shared parties. ed765c6 corrects the fixtures without weakening access policy.
 - 466867ed: replace old acceptance notification class/category/settings with acknowledgement, explicitly unverified in EN/MS. No compatibility alias or data conversion.
-- 6c5ffe3b: movement API checks record visibility before inspecting obligation type, with same-workspace owner privacy regression test. Latest combined CI pending at this ledger update.
-- Remaining W00: membership revocation and private data ownership lifecycle, comprehensive reader/writer/aggregate/cache audit, recipient-bound verification (W03 implementation), concurrency review, country/configuration/threat model, full brand and launch audit. Remaining W01: finish goal/draft capture, relationship timeline/statement/actions/private notes, Show action refactor, accessibility/mobile/browser and measured usability tests. No acceptance checkbox is completed solely on CI.
+- 6c5ffe3b: movement API checks record visibility before inspecting obligation type, with same-workspace owner privacy regression test. Verified in later exact-head runs recorded below.
+- Remaining scope and current release gates are tracked in the PR #20 continuation ledger. No acceptance checkbox is completed solely on CI.
 - Clean-cut blockers: Authz vendor owns permission-pivot creating migration but omits required foreign keys; application integrity migration retained until upstream schema ownership is resolved. Actual staging/production data status is unverified. No reset/deployment or backfill authorized/executed.
 - All unchecked tasks remain mandatory. #21–24 depend on #20 and remain implementation drafts; no premature merge. Exact-head verification and next actionable steps belong in the PR body.
+
+## Verified implementation continuation (14 December 2026)
+
+- [Exact-head baseline afa6524f](https://github.com/AIArmada/promise/actions/runs/49228050232): 400 PHP tests / 2649 assertions and four Chromium cases; private notes, account deletion review, departure, evidence disposal reconciliation, draft concurrency and bilingual capture/relationship acceptance.
+- [00578a91](https://github.com/AIArmada/promise/actions/runs/49228985221): consensual workspace ownership transfer, prior credential revocation and former-owner private recovery; 402 tests / 2686 assertions.
+- [c58c19b2](https://github.com/AIArmada/promise/actions/runs/49247295351): stale-owner and concurrent API authorization, owner cancellation of pending invitations through the same persistence path as staff; 404 tests / 2701 assertions.
+- [9ec520a2](https://github.com/AIArmada/promise/actions/runs/49249662738): creator-private statement proposals and creator-only password-confirmed raw statement CSV export across departed workspaces, corrected currency-specific minor-unit conversion, incomplete estimate indication and bilingual currency comparisons. 407 tests / 2742 assertions, four browser cases and no-dev production boot passed.
+- All three historical migration examples below have been consolidated and removed. The Authz upstream-owned permission-pivot integrity migration remains an explicit blocker.
+- Remaining: retained historical financial/support attribution and deletion policy, comprehensive authorization and concurrency audit, Today priorities and detail parity, full user-visible brand/accessibility and locale sweep, measured human usability, trademark/domain and deployment verification. The downstream waves remain dependent on the W00–01 acceptance gate.
 
 ## Mandatory clean-cut gate (all waves, no exceptions)
 
@@ -45,4 +54,4 @@ Implementation ledger (10 December 2026):
 
 This is a binding acceptance criterion for every PR in W00–11, not a final-wave cleanup task.
 
-**Wave-specific audit:** Audit and consolidate the existing migration chain, including `2026_09_06_091633_remove_abandoned_promise_tracker_schema.php` (conditional schema repairs and status backfill), `2026_09_06_200000_remove_returned_from_quantity_subjects_table.php` (superseded column), and `2026_09_06_190000_add_abilities_to_api_tokens_table.php` (existing-table alteration), plus every other historical migration. Verify actual deployment status before destructive operations. Remove superseded capture/detail/share implementations and stale branding; do not retain old routes or visibility contracts solely for compatibility.
+**Wave-specific audit:** The abandoned schema repair/backfill, returned-quantity removal and API-token abilities alteration migrations have been removed, with canonical schema definitions in their creating migrations. Audit the remaining migration chain, including the Authz-owned permission-pivot integrity blocker. Verify actual deployment status before destructive operations. Remove superseded capture/detail/share implementations and stale branding; do not retain old routes or visibility contracts solely for compatibility.
