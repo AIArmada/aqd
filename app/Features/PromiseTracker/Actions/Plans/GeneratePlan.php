@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\BudgetPeriod;
@@ -123,7 +124,7 @@ final readonly class GeneratePlan
     private function periodCaps(array $obligationIds, BudgetPeriod $period): array
     {
         $caps = [];
-        $today = today()->toDateString();
+        $today = today($period->profile->timezone)->toDateString();
 
         foreach (array_chunk($obligationIds, 1000) as $ids) {
             $rows = DB::table('instalments')
@@ -136,7 +137,7 @@ final readonly class GeneratePlan
                 ->get();
 
             foreach ($rows as $row) {
-                $caps[(string) $row->obligation_id] = (int) $row->period_cap;
+                $caps[(string) $row->obligation_id] = Money::checkedMinor((string) $row->period_cap);
             }
         }
 

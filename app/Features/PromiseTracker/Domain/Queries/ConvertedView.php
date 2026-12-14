@@ -51,7 +51,7 @@ final readonly class ConvertedView
                 'stale' => $rate !== null && $rate->rated_on->toDateString() < $today->copy()->subDays(30)->toDateString(),
             ];
             $total = $converted[$bucket]['amount_minor'];
-            $converted[$bucket]['amount_minor'] = $total === null || $amount === null ? null : BigDecimal::of($total)->plus($amount)->toInt();
+            $converted[$bucket]['amount_minor'] = $total === null || $amount === null ? null : Money::addMinor($total, $amount);
         }
 
         ksort($converted['to_pay']['sources']);
@@ -72,10 +72,9 @@ final readonly class ConvertedView
 
     private function convert(int $minor, string $source, string $target, string $rate): int
     {
-        return BigDecimal::of($minor)
+        return Money::checkedMinor((string) BigDecimal::of($minor)
             ->multipliedBy($rate)
             ->multipliedBy(10 ** Money::precisionFor($target))
-            ->dividedBy(10 ** Money::precisionFor($source), 0, RoundingMode::HalfUp)
-            ->toInt();
+            ->dividedBy(10 ** Money::precisionFor($source), 0, RoundingMode::HalfUp));
     }
 }
