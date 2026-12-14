@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\ChargeAccrualHistory;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -27,6 +28,7 @@ final readonly class SaveChargeTerms
 {
     public function __construct(
         private readonly ChargeTermsHash $chargeTermsHash,
+        private readonly ChargeAccrualHistory $accrualHistory,
         private readonly ChargeGuard $chargeGuard,
         private readonly ActivityLogger $activityLogger,
         private readonly ChargeProposalInvalidator $proposalInvalidator,
@@ -60,6 +62,7 @@ final readonly class SaveChargeTerms
             $storedTermsHash = $isExisting ? $term->terms_hash : null;
             $term ??= new ObligationChargeTerm(['obligation_id' => $lockedObligation->getKey()]);
             $lockedObligation->setRelation('chargeTerms', $term);
+            $this->assertChargingModelUnmixed($lockedObligation, $term, $data->basis, $currency);
 
             $oldHash = $isExisting ? $this->chargeTermsHash->forObligation($lockedObligation) : null;
             $storedHashIsStale = $isExisting && $term->terms_hash !== $oldHash;
@@ -154,6 +157,34 @@ final readonly class SaveChargeTerms
 
             return $term->refresh();
         });
+    }
+
+    private function assertChargingModelUnmixed(Obligation $obligation, ObligationChargeTerm $term, ?string $basis, string $currency): void
+    {
+        if ($basis === 'fixed_total') {
+            if ($this->accrualHistory->confirmedThrough($obligation, $currency) !== null) {
+                throw ValidationException::withMessages(['chargeTerms' => 'Accrued charges are already confirmed and cannot be replaced with fixed total terms.']);
+            }
+
+            return;
+        }
+
+        if (! in_array($basis, ['flat', 'reducing_simple'], true)) {
+            return;
+        }
+
+        $fixedTotalPosted = $term->fixed_total_posted_at !== null
+            || MoneyMovement::query()
+                ->where('obligation_id', $obligation->getKey())
+                ->where('currency', $currency)
+                ->where('status', MovementStatus::Confirmed->value)
+                ->where('entry', MoneyEntry::ProfitCharge->value)
+                ->whereJsonContains('calculation', ['fixed_total' => true])
+                ->exists();
+
+        if ($fixedTotalPosted) {
+            throw ValidationException::withMessages(['chargeTerms' => 'The fixed total is already posted and cannot be replaced with accrual terms.']);
+        }
     }
 
     private function principalTotal(Obligation $obligation, string $currency): int

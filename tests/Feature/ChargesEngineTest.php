@@ -1269,3 +1269,105 @@ test('changing charge terms cannot create accruals over confirmed historical win
     'changed kind only' => ['profit', 'monthly', 0, '0.10000000', '2026-03-01', 100],
     'shifted anniversary' => ['interest', 'monthly', 14, '0.10000000', '2026-02-15', 45],
 ]);
+
+test('a posted fixed total cannot be replaced with accrual terms', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Posted fixed total',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    $fixedInput = [
+        'currency' => 'MYR',
+        'mode' => 'auto_propose',
+        'kind' => 'profit',
+        'rate' => '',
+        'basis' => 'fixed_total',
+        'period' => 'monthly',
+        'graceDays' => 0,
+        'cap' => '',
+        'totalPayable' => '12.00',
+        'penaltyKind' => 'none',
+        'penaltyValue' => '',
+        'allocationOrder' => 'charges_first',
+        'isFormal' => true,
+        'fixedTotalAgreedUpfront' => true,
+    ];
+    app(SaveChargeTerms::class)->handle($user, $obligation, SaveChargeTermsData::fromInput($fixedInput));
+    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::parse('2026-02-01'));
+    $posted = $obligation->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->sole();
+    app(ConfirmProposedMovement::class)->handle($user, $posted);
+    expect($posted->fresh()->status)->toBe(MovementStatus::Confirmed);
+
+    try {
+        app(SaveChargeTerms::class)->handle($user, $obligation->fresh(), SaveChargeTermsData::fromInput(array_replace($fixedInput, [
+            'kind' => 'interest',
+            'rate' => '0.10000000',
+            'basis' => 'flat',
+            'totalPayable' => '',
+            'isFormal' => false,
+            'fixedTotalAgreedUpfront' => false,
+        ])));
+        $this->fail('Replacing a posted fixed total with accrual terms must fail.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors()['chargeTerms'][0])->toBe('The fixed total is already posted and cannot be replaced with accrual terms.');
+    }
+
+    expect($obligation->chargeTerms()->sole()->basis)->toBe('fixed_total')
+        ->and($obligation->moneyMovements()->count())->toBe(2);
+});
+
+test('confirmed accrual charges cannot be replaced with fixed total terms', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Confirmed accruals',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    $accrualInput = [
+        'currency' => 'MYR',
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'rate' => '0.10000000',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'graceDays' => 0,
+        'cap' => '',
+        'totalPayable' => '',
+        'penaltyKind' => 'none',
+        'penaltyValue' => '',
+        'allocationOrder' => 'charges_first',
+        'isFormal' => false,
+        'fixedTotalAgreedUpfront' => false,
+    ];
+    app(SaveChargeTerms::class)->handle($user, $obligation, SaveChargeTermsData::fromInput($accrualInput));
+    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::parse('2026-02-01'));
+    $accrual = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->sole();
+    app(ConfirmProposedMovement::class)->handle($user, $accrual);
+    expect($accrual->fresh()->status)->toBe(MovementStatus::Confirmed);
+
+    try {
+        app(SaveChargeTerms::class)->handle($user, $obligation->fresh(), SaveChargeTermsData::fromInput(array_replace($accrualInput, [
+            'kind' => 'profit',
+            'rate' => '',
+            'basis' => 'fixed_total',
+            'totalPayable' => '12.00',
+            'isFormal' => true,
+            'fixedTotalAgreedUpfront' => true,
+        ])));
+        $this->fail('Replacing confirmed accruals with fixed total terms must fail.');
+    } catch (ValidationException $exception) {
+        expect($exception->errors()['chargeTerms'][0])->toBe('Accrued charges are already confirmed and cannot be replaced with fixed total terms.');
+    }
+
+    expect($obligation->chargeTerms()->sole()->basis)->toBe('flat')
+        ->and($obligation->moneyMovements()->count())->toBe(2);
+});
