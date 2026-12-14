@@ -128,7 +128,12 @@ final class AccountDeletionReadiness
         $actorGrants = SupportAccessGrant::query()->where(fn (Builder $grants): Builder => $grants
             ->where('requested_by', $userId)->orWhere('approved_by', $userId)->orWhere('revoked_by', $userId));
         $liveSupportHistory = (clone $actorCases)->where('status', SupportCaseStatus::Open->value)->exists()
-            || (clone $actorGrants)->whereIn('status', [SupportAccessGrantStatus::Pending->value, SupportAccessGrantStatus::Approved->value])->exists();
+            || (clone $actorGrants)
+                ->whereHas('supportCase', fn (Builder $cases): Builder => $cases->where('status', SupportCaseStatus::Open->value))
+                ->whereIn('status', [SupportAccessGrantStatus::Pending->value, SupportAccessGrantStatus::Approved->value])
+                ->whereNull('revoked_at')
+                ->where(fn (Builder $grants): Builder => $grants->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->exists();
         $retainedSupportHistory = $actorCases->exists() || $actorGrants->exists()
             || SupportAuditEntry::query()->where('actor_id', $userId)->exists();
         $ownedStoredFiles = Attachment::query()->whereIn('profile_id', $ownedProfiles)->whereNotNull('disk_path')->exists();

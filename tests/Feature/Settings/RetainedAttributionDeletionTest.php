@@ -165,3 +165,42 @@ test('retention consent cannot destroy another participant history in an owned w
         ->and($profile->fresh())->not->toBeNull()
         ->and($record->fresh())->not->toBeNull();
 });
+
+test('closed-case requests and expired grants are retained history rather than live deletion blockers', function () {
+    $user = User::factory()->create();
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $closedCase = SupportCase::factory()->create([
+        'profile_id' => $profile->getKey(),
+        'opened_by' => $owner->getKey(),
+        'closed_by' => $owner->getKey(),
+        'status' => SupportCaseStatus::Closed,
+        'closed_at' => now(),
+    ]);
+    $closedRequest = SupportAccessGrant::factory()->create([
+        'case_id' => $closedCase->getKey(),
+        'requested_by' => $user->getKey(),
+    ]);
+    $openCase = SupportCase::factory()->create(['profile_id' => $profile->getKey(), 'opened_by' => $owner->getKey()]);
+    $expiredGrant = SupportAccessGrant::factory()->create([
+        'case_id' => $openCase->getKey(),
+        'requested_by' => $user->getKey(),
+        'approved_by' => $owner->getKey(),
+        'status' => SupportAccessGrantStatus::Approved,
+        'starts_at' => now()->subHours(2),
+        'expires_at' => now()->subHour(),
+    ]);
+
+    expect($closedRequest->isActive())->toBeFalse()
+        ->and($expiredGrant->isActive())->toBeFalse()
+        ->and(app(AccountDeletionReadiness::class)->blockers($user))->toContain('app.account_deletion_support_review')
+        ->and(app(AccountDeletionReadiness::class)->blockers($user, retainHistoricalAttribution: true))->toBe([]);
+
+    app(DeleteUserAccount::class)->handle($user, retainHistoricalAttribution: true);
+
+    expect($user->fresh())->toBeNull()
+        ->and($closedRequest->refresh()->requested_by)->toBe($user->getKey())
+        ->and($closedRequest->isActive())->toBeFalse()
+        ->and($expiredGrant->refresh()->requested_by)->toBe($user->getKey())
+        ->and($expiredGrant->isActive())->toBeFalse();
+});
