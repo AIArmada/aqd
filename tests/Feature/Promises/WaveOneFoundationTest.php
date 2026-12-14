@@ -461,7 +461,8 @@ test('private promises are created with visibility and are scoped in screens, ex
     Livewire::actingAs($otherEditor)
         ->test(ImportsIndex::class, ['profile' => $profile])
         ->assertDontSee('Editor private promise')
-        ->assertDontSee('Confirm');
+        ->assertDontSee($batch->filename)
+        ->assertDontSee('wire:click="confirm(', false);
 
     $privateAttachmentUrl = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), [
         'profile' => $profile,
