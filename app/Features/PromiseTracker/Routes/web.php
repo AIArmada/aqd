@@ -6,6 +6,7 @@ use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AcceptInvitationCon
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AttachmentController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\LocaleController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PartyStatementController;
+use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PrivateNotesController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PrivateNotesExportController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\ProfileExportController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\RecordShareController;
@@ -77,7 +78,9 @@ Route::middleware('web')->prefix('/')->group(function (): void {
             Route::post('{membership}/transfer', [ProfileExportController::class, 'transfer'])->middleware('throttle:5,1')->name('transfer');
         });
         Route::prefix('settings/private-notes')->name('private-notes.')->middleware('password.confirm')->group(function (): void {
+            Route::get('/', [PrivateNotesController::class, 'index'])->name('index');
             Route::get('export', PrivateNotesExportController::class)->middleware('throttle:5,1')->name('export');
+            Route::patch('{note}', [PrivateNotesController::class, 'update'])->middleware('throttle:20,1')->name('update');
         });
         Route::name('notifications.')->group(function (): void {
             Route::get('notifications', NotificationCenter::class)->name('index');

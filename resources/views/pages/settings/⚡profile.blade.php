@@ -195,6 +195,7 @@ new #[Title('Profile settings')] class extends Component {
                 <flux:heading size="sm">{{ __('app.private_recovery_title') }}</flux:heading>
                 <flux:text>{{ __('app.private_recovery_intro') }}</flux:text>
                 <flux:button :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:button>
+                <flux:button :href="route('private-notes.index')">{{ __('app.manage_private_notes') }}</flux:button>
                 <flux:button :href="route('private-notes.export')">{{ __('app.export_private_notes') }}</flux:button>
                 <flux:text>{{ __('app.export_private_notes_intro') }}</flux:text>
             </div>

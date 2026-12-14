@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('party_private_notes', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            $table->foreignUuid('party_id')->constrained('parties')->cascadeOnDelete();
+            $table->foreignUuid('party_id')->nullable()->constrained('parties')->nullOnDelete();
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
             $table->text('party_label');
             $table->text('note');

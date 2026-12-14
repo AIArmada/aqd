@@ -69,13 +69,44 @@ test('clearing a private note removes only the current account note', function (
     $this->get(route('private-notes.export'))->assertRedirect(route('password.confirm'));
 });
 
-test('deletion cannot cascade another account private relationship note', function () {
+test('deleting a workspace owner preserves another account private relationship note', function () {
     $owner = User::factory()->create();
     $party = Party::factory()->create(['profile_id' => $owner->financialProfiles()->firstOrFail()->getKey()]);
     $other = User::factory()->create();
     $note = PartyPrivateNote::factory()->create(['party_id' => $party->getKey(), 'user_id' => $other->getKey()]);
     $this->actingAs($owner);
-    Livewire::test('pages::settings.delete-user-modal')->set('password', 'password')->call('deleteUser')->assertHasErrors('account');
+    Livewire::test('pages::settings.delete-user-modal')->set('password', 'password')->call('deleteUser')->assertHasNoErrors();
 
-    expect($owner->fresh())->not->toBeNull()->and($note->fresh())->not->toBeNull();
+    expect($owner->fresh())->toBeNull()
+        ->and($party->fresh())->toBeNull()
+        ->and($note->fresh())->not->toBeNull()
+        ->and($note->fresh()->party_id)->toBeNull()
+        ->and($note->fresh()->note)->toBe($note->note);
+    $this->actingAs($other)->withSession(['auth.password_confirmed_at' => time()])->get(route('private-notes.index'))
+        ->assertOk()->assertSee($note->note)->assertSee(__('app.private_note_detached'));
+    $this->get(route('private-notes.export'))->assertOk()->assertJsonPath('notes.0.party_id', null);
+});
+
+test('only note authors can manage their notes independently of current workspace access', function () {
+    $owner = User::factory()->create();
+    $author = User::factory()->create();
+    $party = Party::factory()->create(['profile_id' => $owner->financialProfiles()->firstOrFail()->getKey()]);
+    $note = PartyPrivateNote::factory()->create(['party_id' => $party->getKey(), 'user_id' => $author->getKey(), 'note' => 'Author-only note']);
+    $other = PartyPrivateNote::factory()->create(['party_id' => $party->getKey(), 'user_id' => $owner->getKey(), 'note' => 'Other account secret']);
+
+    $this->actingAs($author)->get(route('private-notes.index'))->assertRedirect(route('password.confirm'));
+    $this->withSession(['auth.password_confirmed_at' => time()])->get(route('private-notes.index'))
+        ->assertOk()->assertSee('Author-only note')->assertDontSee('Other account secret');
+
+    $this->patch(route('private-notes.update', $other->getKey()), ['note' => 'Forged'])->assertNotFound();
+    $this->patch(route('private-notes.update', $note->getKey()), [])->assertSessionHasErrors('note');
+    expect($note->fresh()->note)->toBe('Author-only note');
+    $this->patch(route('private-notes.update', $note->getKey()), ['note' => 'Updated after departure'])
+        ->assertRedirect(route('private-notes.index'));
+    expect($note->fresh()->note)->toBe('Updated after departure')
+        ->and($other->fresh()->note)->toBe('Other account secret');
+
+    $this->patch(route('private-notes.update', $note->getKey()), ['note' => ''])
+        ->assertRedirect(route('private-notes.index'));
+    expect($note->fresh())->toBeNull()->and($other->fresh())->not->toBeNull();
 });
