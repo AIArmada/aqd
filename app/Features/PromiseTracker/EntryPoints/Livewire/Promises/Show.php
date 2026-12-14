@@ -46,7 +46,6 @@ use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
-use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\HijriDatePresenter;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
 use App\Features\PromiseTracker\Domain\Queries\ChargeSchedulePreview;
@@ -71,7 +70,7 @@ use Livewire\WithFileUploads;
 
 final class Show extends Component
 {
-    use ManagesPromiseEvidence, ManagesPromiseParticipants, ManagesPromiseCharges, ManagesPromiseSchedule;
+    use ManagesPromiseCharges, ManagesPromiseEvidence, ManagesPromiseParticipants, ManagesPromiseSchedule;
     use WithFileUploads;
 
     public FinancialProfile $profile;

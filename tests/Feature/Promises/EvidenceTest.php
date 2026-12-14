@@ -302,3 +302,27 @@ test('rolling back evidence detachment retains the file and leaves no disposal r
     $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $attachment->disk_path]);
     Storage::disk('private')->assertExists($attachment->disk_path);
 });
+
+test('the evidence target and form are localized and reset after a successful save', function (string $locale) {
+    app()->setLocale($locale);
+    $user = User::factory()->create(['locale' => $locale]);
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Localized evidence',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+
+    Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->assertSee(__('promises.evidence_target_choose'))
+        ->call('prepareRecordEvidence')
+        ->assertSee(__('promises.evidence_target_record'))
+        ->set('evidenceLinkUrl', 'https://example.test/agreement')
+        ->call('saveEvidence')
+        ->assertHasNoErrors()
+        ->assertSet('showEvidenceForm', false)
+        ->assertSet('evidenceLinkUrl', '')
+        ->assertSee(__('promises.evidence_target_choose'));
+
+    expect($record->attachments()->firstOrFail()->link_url)->toBe('https://example.test/agreement');
+})->with(['en', 'ms']);
