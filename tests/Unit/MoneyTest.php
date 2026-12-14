@@ -22,3 +22,13 @@ test('money addition rejects overflow without using floating point', function ()
 
     expect(fn () => new Money(PHP_INT_MAX, 'MYR')->add(new Money(1, 'MYR')))->toThrow(InvalidArgumentException::class);
 });
+
+test('aggregate minor unit conversion preserves the symmetric signed range without saturation', function () {
+    expect(Money::checkedMinor('9223372036854775807'))->toBe(PHP_INT_MAX)
+        ->and(Money::checkedMinor('-9223372036854775807'))->toBe(-PHP_INT_MAX)
+        ->and(Money::addMinor(PHP_INT_MAX, -1))->toBe(PHP_INT_MAX - 1);
+
+    expect(fn () => Money::checkedMinor('9223372036854775808'))->toThrow(OverflowException::class)
+        ->and(fn () => Money::checkedMinor('-9223372036854775808'))->toThrow(OverflowException::class)
+        ->and(fn () => Money::addMinor(PHP_INT_MAX, 1))->toThrow(OverflowException::class);
+});

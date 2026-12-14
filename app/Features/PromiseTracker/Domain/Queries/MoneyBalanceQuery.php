@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use OverflowException;
 
 final readonly class MoneyBalanceQuery
 {
@@ -62,7 +65,11 @@ final readonly class MoneyBalanceQuery
                 ->get();
 
             foreach ($rows as $row) {
-                $balances[(string) $row->obligation_id][(string) $row->currency] = (int) $row->balance;
+                try {
+                    $balances[(string) $row->obligation_id][(string) $row->currency] = Money::checkedMinor((string) $row->balance);
+                } catch (OverflowException) {
+                    throw ValidationException::withMessages(['amount' => 'The outstanding balance exceeds the supported monetary range.']);
+                }
             }
         }
 

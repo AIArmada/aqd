@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationShare;
 use App\Features\PromiseTracker\Models\Party;
@@ -148,7 +149,7 @@ final readonly class PartyExposure
                     $amount = $amounts[$partyId] ?? 0;
                     if ($amount !== 0) {
                         $exposure = $exposures[$partyId];
-                        $exposure[$bucket][$currency] = ($exposure[$bucket][$currency] ?? 0) + $amount;
+                        $exposure[$bucket][$currency] = Money::addMinor($exposure[$bucket][$currency] ?? 0, $amount);
                         $exposures[$partyId] = $exposure;
                     }
                 }

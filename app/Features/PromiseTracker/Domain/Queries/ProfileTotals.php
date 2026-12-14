@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Record;
@@ -45,7 +46,7 @@ final readonly class ProfileTotals
         foreach ($rows as $row) {
             $bucket = $row->bucket === 'to_pay' ? 'to_pay' : 'to_receive';
             $currency = StringNormalizer::uppercase((string) $row->currency);
-            $totals[$bucket][$currency] = ($totals[$bucket][$currency] ?? 0) + (int) $row->total;
+            $totals[$bucket][$currency] = Money::addMinor($totals[$bucket][$currency] ?? 0, Money::checkedMinor((string) $row->total));
         }
 
         return [

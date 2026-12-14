@@ -23,6 +23,7 @@ use App\Features\PromiseTracker\Domain\Geography\Country;
 use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
@@ -53,6 +54,7 @@ final readonly class ImportProfileExport
         private readonly ChargeTermsHash $chargeTermsHash,
         private readonly AgreementSnapshot $agreementSnapshot,
         private readonly PrepareEvidenceUpload $prepareUpload,
+        private readonly MoneyBalanceQuery $moneyBalanceQuery,
     ) {}
 
     public function handle(User $user, ImportProfileExportData $data): FinancialProfile
@@ -164,6 +166,10 @@ final readonly class ImportProfileExport
             $this->restoreRecordShares($record, $recordData, $user, $maps['obligations']);
         }
 
+        $this->moneyBalanceQuery->forObligations(array_values(array_map(
+            static fn (Obligation $obligation): string => (string) $obligation->getKey(),
+            $maps['obligations'],
+        )));
         $this->restoreMovementLinks($pendingMovementLinks, $maps['movements']);
         $this->restoreInstalmentAllocations($pendingAllocations, $maps['movements'], $maps['instalments']);
         $this->restoreChargeTerms($pendingChargeTerms);
@@ -459,6 +465,10 @@ final readonly class ImportProfileExport
             }
             $calculation = $movementData['calculation'] ?? null;
             if ($calculation !== null && ! is_array($calculation)) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            if (in_array($entry, [MoneyEntry::Forgiveness, MoneyEntry::WriteOff, MoneyEntry::Offset], true)
+                && ! in_array($calculation['signed_effect'] ?? null, [-1, 1], true)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $movement = $obligation->moneyMovements()->create([

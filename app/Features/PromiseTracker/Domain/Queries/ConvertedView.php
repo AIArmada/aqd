@@ -34,7 +34,7 @@ final readonly class ConvertedView
         foreach ($this->moneyBalanceQuery->totalsForProfile($profile, $viewer) as $row) {
             $source = StringNormalizer::uppercase((string) $row->currency);
             $bucket = (string) $row->bucket === 'to_pay' ? 'to_pay' : 'to_receive';
-            $native = (int) $row->total;
+            $native = Money::checkedMinor((string) $row->total);
             if (! array_key_exists($source, $rates)) {
                 $rates[$source] = $source === $target ? null : $this->rate($profile, $source, $target, $today->toDateString());
             }

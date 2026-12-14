@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Data\RecordQuantityReturnData;
 use App\Features\PromiseTracker\Actions\Data\SaveNoteData;
 use App\Features\PromiseTracker\Actions\Data\SettleObligationData;
 use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
+use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\CompleteCommitment;
@@ -25,6 +26,7 @@ use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Index as PeopleComponent;
@@ -41,6 +43,7 @@ use App\Features\PromiseTracker\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -472,4 +475,52 @@ test('full settlement refreshes a previously cached balance and uses the workspa
     $outsider = User::factory()->create();
     expect(fn () => $action->handle($outsider, $obligation, SettleObligationData::fromInput([])))->toThrow(AuthorizationException::class);
     expect($obligation->moneyMovements()->count())->toBe(3);
+});
+
+test('confirmed and proposed movements cannot overflow the outstanding balance', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Maximum balance',
+        'direction' => Direction::Payable->value,
+        'amount' => '92233720368547758.07',
+    ], 'MYR'));
+    $obligation = $record->obligations()->firstOrFail();
+    $writer = app(RecordMoneyMovement::class);
+    $date = today($profile->timezone)->toDateString();
+
+    expect(fn () => $writer->handle($user, $obligation, RecordMovementData::confirmed(1, 'MYR', MoneyEntry::Advance, $date)))
+        ->toThrow(ValidationException::class);
+    expect($obligation->moneyMovements()->count())->toBe(1);
+
+    $proposal = MoneyMovement::factory()->proposed()->create([
+        'obligation_id' => $obligation->getKey(),
+        'entry' => MoneyEntry::Advance,
+        'currency' => 'MYR',
+        'amount_minor' => 1,
+        'recorded_by' => $user->getKey(),
+    ]);
+    expect(fn () => app(ConfirmProposedMovement::class)->handle($user, $proposal))->toThrow(ValidationException::class);
+    expect($proposal->fresh()->status)->toBe(MovementStatus::Proposed)
+        ->and(app(MoneyBalanceQuery::class)->forObligation($obligation))->toBe(['MYR' => PHP_INT_MAX]);
+});
+
+test('voiding a movement cannot produce an out of range outstanding balance', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Maximum reversal',
+        'direction' => Direction::Payable->value,
+        'amount' => '92233720368547758.07',
+    ], 'MYR'));
+    $obligation = $record->obligations()->firstOrFail();
+    $writer = app(RecordMoneyMovement::class);
+    $date = today($profile->timezone)->toDateString();
+    $payment = $writer->handle($user, $obligation, RecordMovementData::settlement(1, 'MYR', $date));
+    $writer->handle($user, $obligation, RecordMovementData::confirmed(1, 'MYR', MoneyEntry::AdjustmentUp, $date));
+
+    expect(fn () => app(VoidMovement::class)->handle($user, $payment, VoidMovementData::fromInput(['reason' => 'Incorrect payment'])))
+        ->toThrow(ValidationException::class);
+    expect($payment->fresh()->status)->toBe(MovementStatus::Confirmed)
+        ->and(app(MoneyBalanceQuery::class)->forObligation($obligation))->toBe(['MYR' => PHP_INT_MAX]);
 });

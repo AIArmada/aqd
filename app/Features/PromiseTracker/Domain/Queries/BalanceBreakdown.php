@@ -6,9 +6,11 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
+use Brick\Math\BigInteger;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
@@ -71,28 +73,28 @@ final class BalanceBreakdown
             $breakdowns[(string) $obligation->getKey()] = [];
 
             foreach ($movementsByCurrency as $currency => $currencyMovements) {
-                $principalIn = 0;
-                $chargesIn = 0;
-                $settledTotal = 0;
+                $principal = BigInteger::zero();
+                $charges = BigInteger::zero();
+                $settled = BigInteger::zero();
 
                 foreach ($currencyMovements as $movement) {
-                    $amountMinor = (int) $movement->amount_minor;
+                    $amountMinor = BigInteger::of((string) $movement->getRawOriginal('amount_minor'));
                     $entry = $movement->entry;
 
                     if (in_array($entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance, MoneyEntry::AdjustmentUp], true)) {
-                        $principalIn += $amountMinor;
+                        $principal = $principal->plus($amountMinor);
                     } elseif ($entry === MoneyEntry::AdjustmentDown) {
-                        $principalIn -= $amountMinor;
+                        $principal = $principal->minus($amountMinor);
                     } elseif ($entry->isCharge() || $entry === MoneyEntry::Charge) {
-                        $chargesIn += $amountMinor;
+                        $charges = $charges->plus($amountMinor);
                     } elseif ($entry->isSettlement()) {
-                        $settledTotal += $amountMinor;
+                        $settled = $settled->plus($amountMinor);
                     }
                 }
 
-                $principalIn = max(0, $principalIn);
-                $chargesIn = max(0, $chargesIn);
-                $settledTotal = max(0, $settledTotal);
+                $principalIn = $principal->isNegative() ? 0 : Money::checkedMinor((string) $principal);
+                $chargesIn = Money::checkedMinor((string) $charges);
+                $settledTotal = Money::checkedMinor((string) $settled);
 
                 if ($allocationOrder === 'principal_first') {
                     $unpaidPrincipal = max(0, $principalIn - min($settledTotal, $principalIn));

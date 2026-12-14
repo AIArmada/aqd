@@ -7,7 +7,9 @@ namespace App\Features\PromiseTracker\Domain\Money;
 use AIArmada\CommerceSupport\Support\MoneyFormatter;
 use Akaunting\Money\Currency as AkauntingCurrency;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
+use Brick\Math\BigInteger;
 use InvalidArgumentException;
+use OverflowException;
 
 final readonly class Money
 {
@@ -72,6 +74,21 @@ final readonly class Money
         }
 
         return new self($this->amountMinor + $other->amountMinor, $this->currency);
+    }
+
+    public static function checkedMinor(int|string $amount): int
+    {
+        $integer = BigInteger::of($amount);
+        if ($integer->abs()->isGreaterThan(PHP_INT_MAX)) {
+            throw new OverflowException('Money amount exceeds the supported range.');
+        }
+
+        return $integer->toInt();
+    }
+
+    public static function addMinor(int $left, int $right): int
+    {
+        return self::checkedMinor((string) BigInteger::of($left)->plus($right));
     }
 
     public static function display(int $amountMinor, string $currency): string
