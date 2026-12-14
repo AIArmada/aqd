@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'account_deletion_review_unnecessary' => 'No staff review is needed for the current blockers. Recheck deletion readiness.',
+    'account_deletion_request_review_intro' => 'Request a staff review of the blocker categories only. This does not grant access to your private records or authorize deletion. Confirm your password below.',
+    'account_deletion_request_review' => 'Request staff review',
+    'account_deletion_review_pending' => 'Your deletion review is pending. Your account and records remain unchanged.',
+    'account_deletion_review_returned' => 'Staff have rechecked your deletion blockers. Resolve any remaining issues and check readiness again before deleting. This is not a deletion approval.',
+    'account_deletion_cancel_review' => 'Cancel review request',
     'account_deletion_summary' => 'Review the records that must be preserved before permanently deleting your account.',
     'account_deletion_review' => 'Check deletion readiness',
     'account_deletion_review_clear' => 'No current blocker was found. All safety checks run again before deletion.',

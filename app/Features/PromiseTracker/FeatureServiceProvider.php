@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\EntryPoints\Auth\FortifyServiceProvider;
 use App\Features\PromiseTracker\EntryPoints\Filament\AdminPanelProvider;
 use App\Features\PromiseTracker\Listeners\CreatePersonalProfileForUser;
+use App\Features\PromiseTracker\Models\AccountDeletionReview;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -24,6 +25,7 @@ use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
+use App\Features\PromiseTracker\Policies\AccountDeletionReviewPolicy;
 use App\Features\PromiseTracker\Policies\AttachmentPolicy;
 use App\Features\PromiseTracker\Policies\FinancialProfilePolicy;
 use App\Features\PromiseTracker\Policies\ObligationPolicy;
@@ -81,6 +83,7 @@ final class FeatureServiceProvider extends ServiceProvider
 
         Livewire::addLocation(classNamespace: 'App\Features\PromiseTracker\EntryPoints\Livewire');
 
+        Gate::policy(AccountDeletionReview::class, AccountDeletionReviewPolicy::class);
         Gate::policy(FinancialProfile::class, FinancialProfilePolicy::class);
         Gate::policy(Attachment::class, AttachmentPolicy::class);
         Gate::policy(Obligation::class, ObligationPolicy::class);

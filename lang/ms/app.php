@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'account_deletion_review_unnecessary' => 'Semakan kakitangan tidak diperlukan untuk halangan semasa. Semak kesediaan pemadaman sekali lagi.',
+    'account_deletion_request_review_intro' => 'Mohon semakan kakitangan bagi kategori halangan sahaja. Ini tidak memberikan akses kepada rekod peribadi anda atau membenarkan pemadaman. Sahkan kata laluan anda di bawah.',
+    'account_deletion_request_review' => 'Mohon semakan kakitangan',
+    'account_deletion_review_pending' => 'Semakan pemadaman anda sedang menunggu. Akaun dan rekod anda kekal tidak berubah.',
+    'account_deletion_review_returned' => 'Kakitangan telah menyemak semula halangan pemadaman anda. Selesaikan isu yang masih ada dan semak kesediaan sekali lagi sebelum memadam. Ini bukan kelulusan pemadaman.',
+    'account_deletion_cancel_review' => 'Batalkan permohonan semakan',
     'account_deletion_summary' => 'Semak rekod yang perlu dikekalkan sebelum memadamkan akaun anda secara kekal.',
     'account_deletion_review' => 'Semak kesediaan pemadaman',
     'account_deletion_review_clear' => 'Tiada halangan semasa ditemui. Semua semakan keselamatan akan dijalankan semula sebelum pemadaman.',

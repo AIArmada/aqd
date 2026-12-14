@@ -3,6 +3,7 @@
     "name": "PromiseTracker",
     "owns": [
         "store:private",
+        "table:account_deletion_reviews",
         "table:activity_entries",
         "table:api_tokens",
         "table:attachments",
