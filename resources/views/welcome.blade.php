@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="application-name" content="{{ config('app.name') }}">
     <meta name="description" content="{{ __('welcome.meta_description') }}">
     <title>{{ __('welcome.title', ['app' => config('app.name')]) }}</title>
 

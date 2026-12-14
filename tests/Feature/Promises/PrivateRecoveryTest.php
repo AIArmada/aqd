@@ -88,7 +88,7 @@ test('departed members can recover only their private data without regaining wor
     $this->get(route('promises.show', [$profile, $mine]))->assertNotFound();
     $this->get(route('private-recovery.index'))->assertOk()->assertSee($url);
 
-    $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/zip');
+    $response = $this->get($url)->assertOk()->assertDownload('ipromise-private-recovery.zip')->assertHeader('Content-Type', 'application/zip');
     expect($response->baseResponse)->toBeInstanceOf(BinaryFileResponse::class);
     $path = $response->baseResponse->getFile()->getPathname();
     $zip = new ZipArchive;

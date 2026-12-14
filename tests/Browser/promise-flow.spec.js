@@ -78,7 +78,22 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
                 await dialog.dismiss();
             });
 
+            await page.goto('/');
+            await page.locator('.landing-language-switch a[lang="' + variant.locale + '"]').click();
+            await expect(page.locator('html')).toHaveAttribute('lang', variant.locale);
+            await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'iPromise');
+            await expect(page).toHaveTitle(/iPromise/);
+            await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+            await expectNoOverflow(page);
+            const publicSkip = page.locator('.landing-skip-link');
+            await publicSkip.focus();
+            await publicSkip.press('Enter');
+            await expect(page.locator('#main-content')).toBeFocused();
+
             await page.goto('/login');
+            await expect(page.locator('html')).toHaveAttribute('lang', variant.locale);
+            await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'iPromise');
+            await expect(page).toHaveTitle(/iPromise/);
             await page.locator('input[name="email"]').fill('test@example.com');
             await page.locator('input[name="password"]').fill('password');
             await page.getByTestId('login-button').click();

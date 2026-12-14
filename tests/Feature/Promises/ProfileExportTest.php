@@ -72,7 +72,7 @@ test('profile exports include promises, confirmed movements, returns, attachment
 
     $this->actingAs($user);
     $jsonResponse = $this->get(route('profile.exports.json', $profile));
-    $jsonResponse->assertOk()->assertHeader('Content-Type', 'application/json; charset=UTF-8');
+    $jsonResponse->assertOk()->assertHeader('Content-Type', 'application/json; charset=UTF-8')->assertHeader('Content-Disposition', 'attachment; filename="ipromise-profile.json"');
     expect($jsonResponse->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $payload = $jsonResponse->json();
 
@@ -93,6 +93,7 @@ test('profile exports include promises, confirmed movements, returns, attachment
     $csvResponse = $this->get(route('profile.exports.csv', $profile));
     $csvResponse->assertOk()
         ->assertHeader('Content-Type', 'text/csv; charset=UTF-8')
+        ->assertHeader('Content-Disposition', 'attachment; filename="ipromise-profile.csv"')
         ->assertSee('total')
         ->assertSee('5000')
         ->assertSee('receipt.pdf')
@@ -213,7 +214,7 @@ test('large exports are queued above the synchronous row cap', function () {
     parse_str((string) parse_url($downloadUrl, PHP_URL_QUERY), $query);
     $expiresAt = (int) $query['expires'];
     Storage::disk('private')->put(ProfileExportStorage::path($profile->getKey(), $exportId, 'json', $expiresAt), new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], [])->toJson()."\nprivate export");
-    $download = $this->actingAs($user)->get($downloadUrl)->assertOk()->assertStreamedContent('private export');
+    $download = $this->actingAs($user)->get($downloadUrl)->assertOk()->assertDownload('ipromise-profile.json')->assertStreamedContent('private export');
     expect($download->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $this->actingAs($user)->get(str_replace('signature=', 'signature=invalid', $downloadUrl))->assertNotFound();
     $this->actingAs($member)->get($downloadUrl)->assertNotFound();

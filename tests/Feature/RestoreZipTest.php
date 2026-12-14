@@ -142,7 +142,7 @@ class RestoreZipTest extends TestCase
         @unlink($archivePath);
 
         $restored = app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
-            'file' => UploadedFile::fake()->createWithContent('promise-profile.zip', $archiveBytes),
+            'file' => UploadedFile::fake()->createWithContent('ipromise-profile.zip', $archiveBytes),
         ]));
         self::assertSame('SG', $restored->country_code);
         $restoredRecord = $restored->records()->where('title', 'Restorable promise')->firstOrFail();

@@ -152,6 +152,7 @@ return [
     'restored_suffix' => '(restored)',
     'restore_title' => 'Restore ZIP export',
     'export_zip' => 'Export ZIP',
+    'export_queued' => 'This export is being prepared. Use the download link when it is ready.',
     'restore_help' => 'Upload a version 3 ZIP export with complete visible offset pairs to restore its profile, promises, history, and attachment files into a new profile.',
     'restore_file' => 'ZIP export file',
     'restore_file_required' => 'Choose a ZIP export file to restore.',

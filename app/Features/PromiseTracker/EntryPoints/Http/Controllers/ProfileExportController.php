@@ -39,7 +39,7 @@ class ProfileExportController extends Controller
 
         return response($export->toCsv($profile, $user), 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="promises.csv"',
+            'Content-Disposition' => 'attachment; filename="ipromise-profile.csv"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -56,7 +56,7 @@ class ProfileExportController extends Controller
 
         return response($export->toJson($profile, $user), 200, [
             'Content-Type' => 'application/json; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="promises.json"',
+            'Content-Disposition' => 'attachment; filename="ipromise-profile.json"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -67,7 +67,7 @@ class ProfileExportController extends Controller
         $user = request()->user() ?? Auth::user();
         abort_unless($user instanceof User, 401);
 
-        return $this->archive($profile, $user, $export);
+        return $this->archive($profile, $user, $export, 'ipromise-profile.zip');
     }
 
     public function recoveryIndex(DepartedWorkspaceQuery $departed): View
@@ -87,7 +87,7 @@ class ProfileExportController extends Controller
         abort_unless(Str::isUuid($membership), 404);
         $member = $departed->forUser($user)->whereKey($membership)->firstOrFail();
 
-        return $this->archive($member->profile, $user, $export->forDepartedCreator());
+        return $this->archive($member->profile, $user, $export->forDepartedCreator(), 'ipromise-private-recovery.zip');
     }
 
     public function transfer(string $membership, RecoverPrivateWorkspace $recover): RedirectResponse
@@ -101,7 +101,7 @@ class ProfileExportController extends Controller
         return redirect()->route('today.index', $profile);
     }
 
-    private function archive(FinancialProfile $profile, User $user, ProfileExport $export): BinaryFileResponse
+    private function archive(FinancialProfile $profile, User $user, ProfileExport $export, string $filename): BinaryFileResponse
     {
         $path = tempnam(sys_get_temp_dir(), 'promise-profile-export-');
         if ($path === false) {
@@ -168,7 +168,7 @@ class ProfileExportController extends Controller
             }
         }
 
-        return response()->download($path, 'promise-profile.zip', [
+        return response()->download($path, $filename, [
             'Content-Type' => 'application/zip',
             'Cache-Control' => 'private, no-store',
         ])->deleteFileAfterSend(true);
@@ -199,7 +199,7 @@ class ProfileExportController extends Controller
             } finally {
                 fclose($contents);
             }
-        }, "promises.{$format}", [
+        }, "ipromise-profile.{$format}", [
             'Content-Type' => $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json; charset=UTF-8',
             'Cache-Control' => 'private, no-store',
         ]);
@@ -213,7 +213,7 @@ class ProfileExportController extends Controller
 
         return response([
             'status' => 'queued',
-            'message' => 'This export is being prepared. Use the download link when it is ready.',
+            'message' => __('promises.export_queued'),
             'download_url' => URL::temporarySignedRoute('profile.exports.download', $expiresAt, [
                 'profile' => $profile,
                 'format' => $format,

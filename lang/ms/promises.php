@@ -152,6 +152,7 @@ return [
     'restored_suffix' => '(dipulihkan)',
     'restore_title' => 'Pulihkan eksport ZIP',
     'export_zip' => 'Eksport ZIP',
+    'export_queued' => 'Eksport ini sedang disediakan. Gunakan pautan muat turun apabila fail tersedia.',
     'restore_help' => 'Muat naik eksport ZIP versi 3 dengan pasangan tolak selesai yang lengkap untuk memulihkan profil, janji, sejarah dan fail lampiran ke dalam profil baharu.',
     'restore_file' => 'Fail eksport ZIP',
     'restore_file_required' => 'Pilih fail eksport ZIP untuk dipulihkan.',
