@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -40,6 +41,7 @@ final readonly class GenerateCharges
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeBudget $chargeBudget,
         private ChargeTermsHash $chargeTermsHash,
         private MovementConfirmation $movementConfirmation,
         private OutstandingBalance $outstandingBalance,
@@ -193,6 +195,11 @@ final readonly class GenerateCharges
 
         $entry = MoneyEntry::ProfitCharge;
         $periodKey = $this->periodKey($obligation, $entry, $openingDate->toDateString());
+        $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency, exceptPeriodKey: $periodKey);
+        if ($remaining !== null && $profitMinor > $remaining) {
+            return 0;
+        }
+
         $movement = $this->movementOnce($obligation, $entry, $currency, $profitMinor, $today, $periodKey, [
             'basis' => 'fixed_total',
             'basis_amount_minor' => $principalMinor,
@@ -245,7 +252,7 @@ final readonly class GenerateCharges
         $principal = $this->balanceBreakdown->forCurrency($obligation, $currency);
         $originalPrincipal = $this->principalTotal($obligation, $currency);
         $alreadyCharged = $principal['charges_in'];
-        $reservedProposed = $this->proposedChargesTotal($obligation, $currency);
+        $reservedProposed = $this->chargeBudget->proposed($obligation, $currency);
         $generated = 0;
         $entry = $terms->kind === 'interest' ? MoneyEntry::InterestCharge : MoneyEntry::ProfitCharge;
 
@@ -354,12 +361,18 @@ final readonly class GenerateCharges
         }
 
         $this->invalidateStalePenalties($obligation, $terms, $currency, $termsHash);
+        $entry = MoneyEntry::Penalty;
+        $periodKey = $this->periodKey($obligation, $entry, $penaltyStart->toDateString());
+        $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency, exceptPeriodKey: $periodKey);
+        if ($remaining !== null) {
+            $calculation['cap_remaining_before_minor'] = $remaining;
+            $calculation['cap_applied'] = $amountMinor > $remaining;
+            $amountMinor = min($amountMinor, $remaining);
+        }
         if ($amountMinor <= 0) {
             return 0;
         }
 
-        $entry = MoneyEntry::Penalty;
-        $periodKey = $this->periodKey($obligation, $entry, $penaltyStart->toDateString());
         $movement = $this->movementOnce(
             $obligation,
             $entry,
@@ -448,22 +461,6 @@ final readonly class GenerateCharges
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor'));
-    }
-
-    private function proposedChargesTotal(Obligation $obligation, string $currency): int
-    {
-        return Money::checkedMinor((string) MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('currency', $currency)
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', [
-                MoneyEntry::Charge->value,
-                MoneyEntry::InterestCharge->value,
-                MoneyEntry::ProfitCharge->value,
-                MoneyEntry::Fee->value,
-                MoneyEntry::Penalty->value,
-            ])
             ->sum('amount_minor'));
     }
 

@@ -1171,3 +1171,41 @@ test('a dismissed penalty is not recreated unchanged but a material balance chan
         ->and($penalty->fresh()->void_reason)->toBe('Dismissed proposal')
         ->and($obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->where('status', MovementStatus::Proposed->value)->sole()->amount_minor)->toBe(45);
 });
+
+test('lifetime charge cap includes manual fees and generated penalties as well as accrual proposals', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Shared lifetime cap',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+        'dueOn' => '2026-01-31',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'cap_minor' => 160,
+        'penalty_kind' => 'fixed',
+        'penalty_value' => 80,
+    ]);
+    $writer = app(RecordMoneyMovement::class);
+    $writer->handle($user, $obligation, RecordMovementData::confirmed(20, 'MYR', MoneyEntry::Fee, '2026-01-01'));
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), CarbonImmutable::parse('2026-02-01'));
+    $penalty = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->sole();
+    $interest = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->sole();
+    expect($penalty->amount_minor)->toBe(40)
+        ->and($penalty->calculation['cap_applied'])->toBeTrue()
+        ->and($interest->amount_minor)->toBe(100)
+        ->and(fn () => $writer->handle($user, $obligation, RecordMovementData::confirmed(1, 'MYR', MoneyEntry::Fee, '2026-02-01')))->toThrow(ValidationException::class);
+    app(ConfirmProposedMovement::class)->handle($user, $interest);
+    app(ConfirmProposedMovement::class)->handle($user, $penalty);
+
+    expect(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1160);
+});

@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -32,6 +33,7 @@ final readonly class ConfirmedMovementWriter
         private ObligationStatusMachine $statusMachine,
         private ActivityLogger $activityLogger,
         private ChargeGuard $chargeGuard,
+        private ChargeBudget $chargeBudget,
         private ChargePrincipalChange $chargePrincipalChange,
         private InstalmentAllocator $instalmentAllocator,
         private RecordWriteLock $writeLock,
@@ -182,12 +184,13 @@ final readonly class ConfirmedMovementWriter
         $entry = $data->entry ?? MoneyEntry::settlementFor($lockedObligation->direction, $currentBalance);
         $amountMinor = $data->amountMinor;
 
-        if ($entry->isCharge()) {
+        if ($entry->isCharge() || $entry === MoneyEntry::Charge) {
             $this->chargeGuard->assertManualEntryAllowed(
                 $lockedObligation->record->profile,
                 $entry,
                 $lockedObligation->chargeTerms,
             );
+            $this->chargeBudget->assertAvailable($lockedObligation, $lockedObligation->chargeTerms, $currency, $amountMinor);
         }
 
         if (in_array($entry, [MoneyEntry::Forgiveness, MoneyEntry::WriteOff, MoneyEntry::Offset], true)

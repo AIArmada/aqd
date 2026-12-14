@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -25,6 +26,7 @@ final readonly class MovementConfirmation
         private ActivityLogger $activityLogger,
         private InstalmentAllocator $instalmentAllocator,
         private ChargeTermsHash $chargeTermsHash,
+        private ChargeBudget $chargeBudget,
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
     ) {}
@@ -115,6 +117,7 @@ final readonly class MovementConfirmation
         $obligation = $movement->obligation;
         $obligation->setRelation('chargeTerms', $terms);
         $currentTermsHash = $this->chargeTermsHash->forObligation($obligation);
+        $this->chargeBudget->assertAvailable($obligation, $terms, $movement->currency, $movement->amount_minor, (string) $movement->getKey());
 
         if (is_string($movementTermsHash)) {
             $this->chargeGuard->assertTermsAllowed(

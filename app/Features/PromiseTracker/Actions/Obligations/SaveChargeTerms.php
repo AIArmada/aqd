@@ -184,6 +184,9 @@ final readonly class SaveChargeTerms
             if ($data->totalPayableMinor <= $principalMinor) {
                 throw ValidationException::withMessages(['totalPayable' => 'Total payable must be greater than the original principal.']);
             }
+            if ($data->capMinor !== null && $data->totalPayableMinor - $principalMinor > $data->capMinor) {
+                throw ValidationException::withMessages(['cap' => __('charges.cap_exceeded')]);
+            }
         } else {
             $rate = $data->rate;
             if ($rate === null || ! is_numeric($rate) || bccomp($rate, '0', 8) <= 0) {

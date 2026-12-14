@@ -214,3 +214,24 @@ test('charge calculations apply the cap before narrowing an oversized exact esti
     expect(fn () => $calculator->calculate($terms, 'MYR', $start, $end, PHP_INT_MAX, PHP_INT_MAX, 0))
         ->toThrow(OverflowException::class);
 });
+
+test('partial calendar periods round exact half minor units upward without truncating the factor first', function () {
+    $terms = new ObligationChargeTerm([
+        'basis' => 'flat',
+        'rate' => '0.01000000',
+        'period' => 'monthly',
+    ]);
+
+    $result = app(ChargeCalculator::class)->calculate(
+        $terms,
+        'MYR',
+        CarbonImmutable::parse('2026-01-01'),
+        CarbonImmutable::parse('2026-01-02'),
+        1550,
+        1550,
+        0,
+    );
+
+    expect($result['amount_minor'])->toBe(1)
+        ->and($result['breakdown']['remainder_days'])->toBe(1);
+});

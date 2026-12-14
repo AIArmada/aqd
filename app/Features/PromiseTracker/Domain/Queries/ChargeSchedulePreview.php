@@ -24,6 +24,7 @@ final readonly class ChargeSchedulePreview
     public function __construct(
         private ChargeCalculator $calculator,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeBudget $chargeBudget,
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
         private OutstandingBalance $outstandingBalance,
@@ -104,7 +105,7 @@ final readonly class ChargeSchedulePreview
         $previewObligation->setRelation('chargeTerms', $terms);
         $balance = $this->balanceBreakdown->forCurrency($previewObligation, $currency);
         $alreadyCharged = $balance['charges_in'];
-        $reservedProposed = $this->proposedChargesTotal($obligation, $currency);
+        $reservedProposed = $this->chargeBudget->proposed($obligation, $currency);
 
         if ($terms->basis === 'fixed_total') {
             if ($terms->fixed_total_posted_at !== null || $terms->total_payable_minor === null) {
@@ -112,7 +113,8 @@ final readonly class ChargeSchedulePreview
             }
 
             $profitMinor = (int) $terms->total_payable_minor - $principalMinor;
-            if ($profitMinor <= 0) {
+            $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency);
+            if ($profitMinor <= 0 || ($remaining !== null && $profitMinor > $remaining)) {
                 return [];
             }
 
@@ -213,22 +215,6 @@ final readonly class ChargeSchedulePreview
             ->value('occurred_on');
 
         return $date === null ? null : CarbonImmutable::parse((string) $date);
-    }
-
-    private function proposedChargesTotal(Obligation $obligation, string $currency): int
-    {
-        return Money::checkedMinor((string) MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('currency', $currency)
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', [
-                MoneyEntry::Charge->value,
-                MoneyEntry::InterestCharge->value,
-                MoneyEntry::ProfitCharge->value,
-                MoneyEntry::Fee->value,
-                MoneyEntry::Penalty->value,
-            ])
-            ->sum('amount_minor'));
     }
 
     private function nextPeriod(CarbonImmutable $anchor, CarbonImmutable $date, string $period): CarbonImmutable
