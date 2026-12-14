@@ -5,6 +5,8 @@ use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Staff\AssignStaffRole;
 use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
 use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
+use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\RecentSupportAuditEntries;
+use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\SupportOverview;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
@@ -231,3 +233,29 @@ test('security administrators cannot remove their own security administration ro
     expect($admin->fresh()->hasRole('security_admin', 'web'))->toBeFalse()
         ->and($replacement->fresh()->hasRole('security_admin', 'web'))->toBeTrue();
 });
+
+test('staff dashboard widgets respect each underlying resource permission', function (string $role, bool $support, bool $audit) {
+    $staff = adminSecurityUser($role);
+
+    $this->actingAs($staff, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ]);
+
+    expect(SupportOverview::canView())->toBe($support)
+        ->and(RecentSupportAuditEntries::canView())->toBe($audit);
+
+    $response = $this->get('/admin')->assertOk();
+
+    if ($support) {
+        $response->assertSee('Open cases');
+    } else {
+        $response->assertDontSee('Open cases')->assertDontSee('Pending access requests');
+    }
+})->with([
+    ['support_agent', true, false],
+    ['support_lead', true, true],
+    ['support_auditor', false, true],
+    ['security_admin', false, false],
+]);

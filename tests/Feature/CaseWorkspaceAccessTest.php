@@ -31,6 +31,7 @@ use Filament\Panel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -447,4 +448,20 @@ test('staff can revoke an invitation under an active grant and it cannot later b
 
     expect(fn () => app(AcceptInvitation::class)->handle($invitee, $rawToken))
         ->toThrow(ValidationException::class);
+});
+
+test('staff directory permission never authorizes ordinary customer workspace exports', function () {
+    $staff = workspaceStaff('support_agent');
+    $customer = User::factory()->create();
+    $profile = $customer->financialProfiles()->firstOrFail();
+
+    expect(Gate::forUser($staff)->allows('viewSummary', $profile))->toBeTrue()
+        ->and(Gate::forUser($staff)->allows('view', $profile))->toBeFalse()
+        ->and(Gate::forUser($customer)->allows('view', $profile))->toBeTrue();
+
+    $this->actingAs($staff, 'web');
+
+    foreach (['csv', 'json', 'zip'] as $format) {
+        $this->get(route('profile.exports.'.$format, ['profile' => $profile]))->assertForbidden();
+    }
 });

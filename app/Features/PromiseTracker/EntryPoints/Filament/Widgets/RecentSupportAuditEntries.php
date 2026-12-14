@@ -24,7 +24,11 @@ class RecentSupportAuditEntries extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => SupportAuditEntry::query()->with('actor')->orderByDesc('created_at')->limit(6))
+            ->query(function (): Builder {
+                abort_unless(static::canView(), 403);
+
+                return SupportAuditEntry::query()->with('actor')->orderByDesc('created_at')->limit(6);
+            })
             ->columns([
                 TextColumn::make('action'),
                 TextColumn::make('actor.name')->label('Staff member'),
