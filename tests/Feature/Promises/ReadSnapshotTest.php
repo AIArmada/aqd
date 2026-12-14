@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Queries\ReadSnapshot;
+use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;

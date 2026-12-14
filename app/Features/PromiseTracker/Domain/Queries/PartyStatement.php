@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
@@ -22,12 +23,12 @@ final readonly class PartyStatement
     public function write(Party $party, User $viewer, $handle): void
     {
         $recordIds = app(ReadSnapshot::class)->run(function () use ($party, $viewer, $handle): array {
-            $current = Party::query()->findOrFail($party->getKey());
+            $current = Party::query()->whereKey($party->getKey())->firstOrFail();
 
             return $this->writeSnapshot($current, $viewer, $handle);
         });
 
-        $current = Party::query()->findOrFail($party->getKey());
+        $current = Party::query()->whereKey($party->getKey())->firstOrFail();
         Gate::forUser($viewer)->authorize('view', $current);
         abort_unless($this->visibility->withinIds($this->visibility->forParty($current, $viewer), $recordIds)->count() === count($recordIds), 404);
     }

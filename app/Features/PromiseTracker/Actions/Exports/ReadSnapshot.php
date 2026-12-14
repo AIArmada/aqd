@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Features\PromiseTracker\Domain\Queries;
+namespace App\Features\PromiseTracker\Actions\Exports;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
 
-final class ReadSnapshot
+final readonly class ReadSnapshot
 {
     /**
      * @template T

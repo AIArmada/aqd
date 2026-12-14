@@ -22,7 +22,6 @@ final class ProfileExportStorage
     {
         $path = self::path($profileId, $exportId, $format);
         $staging = $path.'.'.Str::uuid().'.pending';
-        $disk = Storage::disk('private');
         $bundle = fopen('php://temp', 'w+');
         if ($bundle === false) {
             throw new RuntimeException('The export bundle stream could not be opened.');
@@ -33,13 +32,13 @@ final class ProfileExportStorage
             if (fwrite($bundle, $header) !== strlen($header) || stream_copy_to_stream($contents, $bundle) === false || ! rewind($bundle)) {
                 throw new RuntimeException('The export bundle could not be assembled.');
             }
-            if (! $disk->put($staging, $bundle) || ! $disk->move($staging, $path)) {
+            if (! Storage::disk('private')->put($staging, $bundle) || ! Storage::disk('private')->move($staging, $path)) {
                 throw new RuntimeException('The export bundle could not be published.');
             }
         } finally {
             fclose($bundle);
-            if ($disk->exists($staging)) {
-                $disk->delete($staging);
+            if (Storage::disk('private')->exists($staging)) {
+                Storage::disk('private')->delete($staging);
             }
         }
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\ActivityEntry;
@@ -137,7 +138,7 @@ final readonly class ProfileExport
     public function write(FinancialProfile $profile, User $viewer, string $format, $handle): ProfileExportManifest
     {
         $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle): ProfileExportManifest {
-            $current = FinancialProfile::query()->findOrFail($profile->getKey());
+            $current = FinancialProfile::query()->whereKey($profile->getKey())->firstOrFail();
 
             return match ($format) {
                 'csv' => $this->writeCsv($current, $viewer, $handle),
