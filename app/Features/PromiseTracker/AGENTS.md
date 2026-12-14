@@ -36,7 +36,8 @@ Keep Models internal unless a real public boundary requires an explicit class-fi
 Register the native feature provider in bootstrap/providers.php. Load its route files through Laravel's loadRoutesFrom and register console commands when running in console. Dune metadata is not read at runtime. If overriding FeatureServiceProvider::boot(), call parent::boot().
 
 Framework-managed tables (`sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
-`failed_jobs`, `password_reset_tokens`, `passkeys`) are intentionally not owned here.
+`failed_jobs`, `password_reset_tokens`) are intentionally not owned here.
+The native Laravel Passkeys model extension owns UUID-backed `passkeys` and retains the vendor authentication and credential lifecycle.
 Spatie/Authz package tables are vendor-managed: staff role changes go through the
 package `RoleAdministrationApi`, so `model_has_roles` has no application writer.
 

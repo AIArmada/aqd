@@ -87,7 +87,7 @@ function registerPasskeyComponents() {
         },
 
         async register() {
-            if (!this.name.trim()) {
+            if (this.loading || !this.name.trim()) {
                 return;
             }
 

@@ -26,6 +26,7 @@
         "table:party_contacts",
         "table:party_private_notes",
         "table:party_relationships",
+        "table:passkeys",
         "table:payment_destinations",
         "table:plan_allocations",
         "table:profile_invites",

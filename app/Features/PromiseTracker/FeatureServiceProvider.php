@@ -21,6 +21,7 @@ use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
+use App\Features\PromiseTracker\Models\Passkey;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\SupportAccessGrant;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
@@ -37,6 +38,7 @@ use App\Features\PromiseTracker\Policies\SupportAccessGrantPolicy;
 use App\Features\PromiseTracker\Policies\SupportAuditEntryPolicy;
 use App\Features\PromiseTracker\Policies\SupportCasePolicy;
 use App\Features\PromiseTracker\Policies\UserPolicy;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
@@ -46,6 +48,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passkeys\Passkeys;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -54,6 +57,8 @@ final class FeatureServiceProvider extends ServiceProvider
     public function register(): void
     {
         config(['auth.providers.users.model' => User::class]);
+        Passkeys::useUserModel(User::class);
+        Passkeys::usePasskeyModel(Passkey::class);
 
         $this->app->scoped(OutstandingBalance::class);
         $this->app->scoped(SupportAuditLogger::class);
@@ -90,6 +95,7 @@ final class FeatureServiceProvider extends ServiceProvider
             SendDueReminders::class,
         ]);
 
+        Livewire::addPersistentMiddleware([RequirePassword::class]);
         Livewire::addLocation(classNamespace: 'App\Features\PromiseTracker\EntryPoints\Livewire');
 
         Gate::policy(AccountDeletionReview::class, AccountDeletionReviewPolicy::class);
