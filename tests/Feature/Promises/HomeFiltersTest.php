@@ -152,7 +152,6 @@ test('money promise rows render borrowed charges and paid breakdown amounts', fu
         ->assertSee(Money::display(2000, 'MYR'));
 });
 
-
 test('promise pagination keeps overdue records first and searches the entire profile', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
