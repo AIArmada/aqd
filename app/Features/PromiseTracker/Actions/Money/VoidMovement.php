@@ -41,135 +41,133 @@ final readonly class VoidMovement
         $movement->loadMissing('obligation.record.profile');
         Gate::forUser($user)->authorize('recordMovement', $movement->obligation);
 
-        return DB::transaction(function () use ($user, $movement, $data, $submissionKey): MoneyMovement {
-            return $this->submissions->run(
-                $user,
-                $movement->obligation->record->profile,
-                'money.void',
-                $submissionKey,
-                [
-                    'movement_id' => (string) $movement->getKey(),
-                    'reason' => $data->reason,
-                ],
-                function () use ($user, $movement, $data): MoneyMovement {
-                    $initial = MoneyMovement::query()->whereKey($movement->getKey())->firstOrFail();
-                    $linkedId = $initial->linked_movement_id;
-                    $reverseLinkedIds = MoneyMovement::query()
-                        ->where('linked_movement_id', $initial->getKey())
-                        ->pluck('id');
-                    $movementIds = collect([$initial->getKey(), $linkedId])->merge($reverseLinkedIds)
-                        ->filter()
-                        ->unique()
-                        ->sort()
-                        ->values();
-                    $obligationIds = MoneyMovement::query()->whereIn('id', $movementIds)->pluck('obligation_id')->unique()->sort()->values();
-                    $recordIds = Obligation::query()->whereIn('id', $obligationIds)->pluck('record_id')->unique()->sort()->values();
-                    $this->writeLock->records(array_values($recordIds->map(static fn (mixed $id): string => (string) $id)->all()));
-                    $lockedObligations = Obligation::query()
-                        ->whereKey($obligationIds->all())
-                        ->with('record.profile')
-                        ->orderBy('id')
-                        ->lockForUpdate()
-                        ->get();
-                    foreach ($lockedObligations as $obligation) {
-                        Gate::forUser($user)->authorize('recordMovement', $obligation);
-                        if ($obligation->record->is_archived) {
-                            throw ValidationException::withMessages(['movement' => __('promises.restore_before_recording')]);
-                        }
+        return DB::transaction(fn (): MoneyMovement => $this->submissions->run(
+            $user,
+            $movement->obligation->record->profile,
+            'money.void',
+            $submissionKey,
+            [
+                'movement_id' => (string) $movement->getKey(),
+                'reason' => $data->reason,
+            ],
+            function () use ($user, $movement, $data): MoneyMovement {
+                $initial = MoneyMovement::query()->whereKey($movement->getKey())->firstOrFail();
+                $linkedId = $initial->linked_movement_id;
+                $reverseLinkedIds = MoneyMovement::query()
+                    ->where('linked_movement_id', $initial->getKey())
+                    ->pluck('id');
+                $movementIds = collect([$initial->getKey(), $linkedId])->merge($reverseLinkedIds)
+                    ->filter()
+                    ->unique()
+                    ->sort()
+                    ->values();
+                $obligationIds = MoneyMovement::query()->whereIn('id', $movementIds)->pluck('obligation_id')->unique()->sort()->values();
+                $recordIds = Obligation::query()->whereIn('id', $obligationIds)->pluck('record_id')->unique()->sort()->values();
+                $this->writeLock->records(array_values($recordIds->map(static fn (mixed $id): string => (string) $id)->all()));
+                $lockedObligations = Obligation::query()
+                    ->whereKey($obligationIds->all())
+                    ->with('record.profile')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                foreach ($lockedObligations as $obligation) {
+                    Gate::forUser($user)->authorize('recordMovement', $obligation);
+                    if ($obligation->record->is_archived) {
+                        throw ValidationException::withMessages(['movement' => __('promises.restore_before_recording')]);
                     }
+                }
 
-                    $lockedMovements = MoneyMovement::query()
-                        ->whereIn('id', $movementIds)
-                        ->orderBy('id')
-                        ->lockForUpdate()
-                        ->get();
-                    $lockedMovements->load('obligation.record.profile');
-                    $lockedMovement = $lockedMovements->firstWhere('id', $initial->getKey());
+                $lockedMovements = MoneyMovement::query()
+                    ->whereIn('id', $movementIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                $lockedMovements->load('obligation.record.profile');
+                $lockedMovement = $lockedMovements->firstWhere('id', $initial->getKey());
 
-                    if (! $lockedMovement instanceof MoneyMovement) {
-                        throw ValidationException::withMessages(['movement' => 'This movement is no longer available.']);
-                    }
+                if (! $lockedMovement instanceof MoneyMovement) {
+                    throw ValidationException::withMessages(['movement' => 'This movement is no longer available.']);
+                }
 
-                    if ($lockedMovements->count() !== $movementIds->count() || $lockedObligations->count() !== $obligationIds->count()) {
+                if ($lockedMovements->count() !== $movementIds->count() || $lockedObligations->count() !== $obligationIds->count()) {
+                    throw ValidationException::withMessages(['movement' => 'The linked movement history has changed.']);
+                }
+
+                foreach ($lockedMovements as $candidate) {
+                    $obligation = $lockedObligations->firstWhere('id', $candidate->obligation_id);
+                    if (! $obligation instanceof Obligation) {
                         throw ValidationException::withMessages(['movement' => 'The linked movement history has changed.']);
                     }
+                    Gate::forUser($user)->authorize('recordMovement', $obligation);
+                }
+                $this->assertValidLinkage($lockedMovement, $lockedMovements);
 
-                    foreach ($lockedMovements as $candidate) {
-                        $obligation = $lockedObligations->firstWhere('id', $candidate->obligation_id);
-                        if (! $obligation instanceof Obligation) {
-                            throw ValidationException::withMessages(['movement' => 'The linked movement history has changed.']);
-                        }
-                        Gate::forUser($user)->authorize('recordMovement', $obligation);
-                    }
-                    $this->assertValidLinkage($lockedMovement, $lockedMovements);
+                if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->status === MovementStatus::Proposed)) {
+                    throw ValidationException::withMessages(['movement' => 'Proposed movements must be dismissed, not voided.']);
+                }
 
-                    if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->status === MovementStatus::Proposed)) {
-                        throw ValidationException::withMessages(['movement' => 'Proposed movements must be dismissed, not voided.']);
-                    }
+                if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->status !== MovementStatus::Confirmed)) {
+                    throw ValidationException::withMessages(['movement' => 'Only confirmed movements can be voided.']);
+                }
 
-                    if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->status !== MovementStatus::Confirmed)) {
-                        throw ValidationException::withMessages(['movement' => 'Only confirmed movements can be voided.']);
-                    }
+                $beforeBalances = [];
 
-                    $beforeBalances = [];
+                foreach ($lockedObligations as $obligation) {
+                    $this->outstandingBalance->forget($obligation);
+                    $beforeBalances[$obligation->getKey()] = $this->outstandingBalance->forObligation($obligation);
+                }
 
-                    foreach ($lockedObligations as $obligation) {
-                        $this->outstandingBalance->forget($obligation);
-                        $beforeBalances[$obligation->getKey()] = $this->outstandingBalance->forObligation($obligation);
-                    }
+                foreach ($lockedMovements as $candidate) {
+                    $this->instalmentAllocator->reverseMovementAllocations($candidate);
+                    $candidate->forceFill([
+                        'status' => MovementStatus::Voided,
+                        'void_reason' => $data->reason,
+                    ])->save();
+                }
 
-                    foreach ($lockedMovements as $candidate) {
-                        $this->instalmentAllocator->reverseMovementAllocations($candidate);
-                        $candidate->forceFill([
-                            'status' => MovementStatus::Voided,
-                            'void_reason' => $data->reason,
-                        ])->save();
-                    }
-
-                    foreach ($lockedObligations as $obligation) {
-                        if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->obligation_id === $obligation->getKey()
-                            && in_array($candidate->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))) {
-                            $this->chargePrincipalChange->handle($obligation, $user);
-                        }
-
-                        $this->outstandingBalance->forget($obligation);
-                        $after = $this->outstandingBalance->forObligation($obligation);
-                        $status = $this->statusMachine->afterConfirmedMovement($obligation->status, $after);
-                        $closureReason = $this->closureReasonAfterVoid($obligation, $status);
-                        $obligation->forceFill(['status' => $status, 'closure_reason' => $closureReason])->save();
+                foreach ($lockedObligations as $obligation) {
+                    if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->obligation_id === $obligation->getKey()
+                        && in_array($candidate->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))) {
+                        $this->chargePrincipalChange->handle($obligation, $user);
                     }
 
-                    foreach ($lockedMovements as $candidate) {
-                        $obligation = $lockedObligations->firstWhere('id', $candidate->obligation_id);
-                        if (! $obligation instanceof Obligation) {
-                            throw new \LogicException('The locked movement has no locked obligation.');
-                        }
-                        $this->activityLogger->record(
-                            $obligation->record->profile,
-                            $user,
-                            $candidate,
-                            'money_movement_voided',
-                            before: ['status' => MovementStatus::Confirmed->value, 'balances' => $beforeBalances[$obligation->getKey()]],
-                            after: [
-                                'status' => MovementStatus::Voided->value,
-                                'reason' => $data->reason,
-                                'paired_movement_id' => $lockedMovements->count() > 1 ? $lockedMovements->firstWhere('id', '!=', $candidate->getKey())?->getKey() : null,
-                                'balances' => $this->outstandingBalance->forObligation($obligation),
-                            ],
-                        );
+                    $this->outstandingBalance->forget($obligation);
+                    $after = $this->outstandingBalance->forObligation($obligation);
+                    $status = $this->statusMachine->afterConfirmedMovement($obligation->status, $after);
+                    $closureReason = $this->closureReasonAfterVoid($obligation, $status);
+                    $obligation->forceFill(['status' => $status, 'closure_reason' => $closureReason])->save();
+                }
+
+                foreach ($lockedMovements as $candidate) {
+                    $obligation = $lockedObligations->firstWhere('id', $candidate->obligation_id);
+                    if (! $obligation instanceof Obligation) {
+                        throw new \LogicException('The locked movement has no locked obligation.');
                     }
+                    $this->activityLogger->record(
+                        $obligation->record->profile,
+                        $user,
+                        $candidate,
+                        'money_movement_voided',
+                        before: ['status' => MovementStatus::Confirmed->value, 'balances' => $beforeBalances[$obligation->getKey()]],
+                        after: [
+                            'status' => MovementStatus::Voided->value,
+                            'reason' => $data->reason,
+                            'paired_movement_id' => $lockedMovements->count() > 1 ? $lockedMovements->firstWhere('id', '!=', $candidate->getKey())?->getKey() : null,
+                            'balances' => $this->outstandingBalance->forObligation($obligation),
+                        ],
+                    );
+                }
 
-                    return $lockedMovement->refresh();
-                },
-                fn (MoneyMovement $voided): array => ['movement_id' => (string) $voided->getKey()],
-                function (array $stored) use ($user, $movement): MoneyMovement {
-                    $fresh = Obligation::query()->whereKey($movement->obligation_id)->with('record.profile')->firstOrFail();
-                    Gate::forUser($user)->authorize('recordMovement', $fresh);
+                return $lockedMovement->refresh();
+            },
+            fn (MoneyMovement $voided): array => ['movement_id' => (string) $voided->getKey()],
+            function (array $stored) use ($user, $movement): MoneyMovement {
+                $fresh = Obligation::query()->whereKey($movement->obligation_id)->with('record.profile')->firstOrFail();
+                Gate::forUser($user)->authorize('recordMovement', $fresh);
 
-                    return MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($stored['movement_id'])->firstOrFail();
-                },
-            );
-        });
+                return MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($stored['movement_id'])->firstOrFail();
+            },
+        ));
     }
 
     /** @param Collection<int, MoneyMovement> $movements */

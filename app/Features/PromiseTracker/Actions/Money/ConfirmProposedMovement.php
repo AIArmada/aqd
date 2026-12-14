@@ -24,39 +24,37 @@ final readonly class ConfirmProposedMovement
         $movement->loadMissing('obligation.record.profile');
         Gate::forUser($user)->authorize('recordMovement', $movement->obligation);
 
-        return DB::transaction(function () use ($user, $movement, $submissionKey): MoneyMovement {
-            return $this->submissions->run(
-                $user,
-                $movement->obligation->record->profile,
-                'money.confirm',
-                $submissionKey,
-                ['movement_id' => (string) $movement->getKey()],
-                function () use ($user, $movement): MoneyMovement {
-                    $lockedObligation = $this->writeLock->obligation($movement->obligation);
-                    $lockedObligation->loadMissing('record.profile');
-                    Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
+        return DB::transaction(fn (): MoneyMovement => $this->submissions->run(
+            $user,
+            $movement->obligation->record->profile,
+            'money.confirm',
+            $submissionKey,
+            ['movement_id' => (string) $movement->getKey()],
+            function () use ($user, $movement): MoneyMovement {
+                $lockedObligation = $this->writeLock->obligation($movement->obligation);
+                $lockedObligation->loadMissing('record.profile');
+                Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
-                    $lockedMovement = MoneyMovement::query()
-                        ->whereKey($movement->getKey())
-                        ->where('obligation_id', $lockedObligation->getKey())
-                        ->lockForUpdate()
-                        ->firstOrFail();
-                    if ($lockedMovement->status !== MovementStatus::Proposed) {
-                        throw ValidationException::withMessages(['movement' => 'Only proposed movements can be confirmed.']);
-                    }
+                $lockedMovement = MoneyMovement::query()
+                    ->whereKey($movement->getKey())
+                    ->where('obligation_id', $lockedObligation->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if ($lockedMovement->status !== MovementStatus::Proposed) {
+                    throw ValidationException::withMessages(['movement' => 'Only proposed movements can be confirmed.']);
+                }
 
-                    $lockedMovement->setRelation('obligation', $lockedObligation);
+                $lockedMovement->setRelation('obligation', $lockedObligation);
 
-                    return $this->movementConfirmation->confirm($lockedMovement, $user);
-                },
-                fn (MoneyMovement $confirmed): array => ['movement_id' => (string) $confirmed->getKey()],
-                function (array $stored) use ($user, $movement): MoneyMovement {
-                    $fresh = Obligation::query()->whereKey($movement->obligation_id)->with('record.profile')->firstOrFail();
-                    Gate::forUser($user)->authorize('recordMovement', $fresh);
+                return $this->movementConfirmation->confirm($lockedMovement, $user);
+            },
+            fn (MoneyMovement $confirmed): array => ['movement_id' => (string) $confirmed->getKey()],
+            function (array $stored) use ($user, $movement): MoneyMovement {
+                $fresh = Obligation::query()->whereKey($movement->obligation_id)->with('record.profile')->firstOrFail();
+                Gate::forUser($user)->authorize('recordMovement', $fresh);
 
-                    return MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($stored['movement_id'])->firstOrFail();
-                },
-            );
-        });
+                return MoneyMovement::query()->where('obligation_id', $fresh->getKey())->whereKey($stored['movement_id'])->firstOrFail();
+            },
+        ));
     }
 }
