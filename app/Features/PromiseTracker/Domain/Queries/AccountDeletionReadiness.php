@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -77,6 +78,16 @@ final class AccountDeletionReadiness
         $externalDestinations = PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', $userId)->orWhere('verified_by', $userId))
             ->whereHas('party', fn (Builder $parties): Builder => $parties->whereNotIn('profile_id', $ownedProfiles))->exists();
         $externalRelationships = PartyRelationship::query()->where('created_by', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
+        $ownedOtherHistory = MoneyMovement::query()->where('recorded_by', '!=', $userId)
+            ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
+            || QuantityReturn::query()->where('recorded_by', '!=', $userId)
+                ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
+            || ObligationChargeTerm::query()->where('fixed_total_agreed_upfront_by', '!=', $userId)
+                ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
+            || Attachment::withTrashed()->where('recorded_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
+            || ActivityEntry::query()->where('actor_user_id', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
+            || RecordShare::query()->where('created_by', '!=', $userId)
+                ->whereHas('record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists();
         $retainedSupportHistory = SupportCase::query()->where('opened_by', $userId)->orWhere('closed_by', $userId)->orWhereIn('profile_id', $ownedProfiles)->exists()
             || SupportAccessGrant::query()->where('requested_by', $userId)->orWhere('approved_by', $userId)->orWhere('revoked_by', $userId)->exists()
             || SupportAuditEntry::query()->where('actor_id', $userId)->orWhereIn('profile_id', $ownedProfiles)->exists();
@@ -92,7 +103,7 @@ final class AccountDeletionReadiness
         }
 
         if ($externalMovements || $externalReturns || $externalChargeAttestations || $externalReminders || $externalEvidence || $externalInvites
-            || $externalContacts || $externalDestinations || $externalRelationships) {
+            || $externalContacts || $externalDestinations || $externalRelationships || $ownedOtherHistory) {
             $blockers[] = 'app.account_deletion_history_review';
         }
 

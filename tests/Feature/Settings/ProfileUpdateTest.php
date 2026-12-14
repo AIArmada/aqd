@@ -301,3 +301,26 @@ test('account deletion readiness reports all blockers without deleting or exposi
 
     expect($user->fresh())->not->toBeNull()->and($shared->fresh())->not->toBeNull();
 });
+
+test('account deletion preserves another contributor movement in an owned private record', function () {
+    $owner = User::factory()->create();
+    $contributor = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create([
+        'profile_id' => $profile->getKey(),
+        'created_by' => $owner->getKey(),
+        'visibility' => RecordVisibility::Private,
+    ]);
+    $movement = MoneyMovement::factory()->for(Obligation::factory()->for($record)->create())->create(['recorded_by' => $contributor->getKey()]);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->call('reviewDeletion')
+        ->assertSee(__('app.account_deletion_history_review'))
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors(['account']);
+
+    expect($owner->fresh())->not->toBeNull()
+        ->and($record->fresh())->not->toBeNull()
+        ->and($movement->fresh()->recorded_by)->toBe($contributor->getKey());
+});
