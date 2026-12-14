@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use Database\Factories\ImportBatchFactory;
@@ -9,14 +11,19 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class ImportBatch extends Model
+/**
+ * @property-read FinancialProfile $profile
+ */
+final class ImportBatch extends Model
 {
+    #[\Override]
     protected $table = 'import_batches';
 
     /** @use HasFactory<ImportBatchFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['profile_id', 'source_hash', 'filename', 'row_count'];
+    #[\Override]
+    protected $fillable = ['profile_id', 'created_by', 'source_hash', 'filename', 'row_count'];
 
     protected function casts(): array
     {

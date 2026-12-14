@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,11 +15,13 @@ return new class extends Migration
         Schema::create('import_batches', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('profile_id')->constrained('financial_profiles')->cascadeOnDelete();
+            $table->foreignUuid('created_by')->constrained('users')->cascadeOnDelete();
             $table->string('source_hash', 64);
             $table->string('filename', 255);
             $table->unsignedInteger('row_count')->default(0);
             $table->timestamps();
             $table->unique(['profile_id', 'source_hash']);
+            $table->index(['profile_id', 'created_by']);
         });
 
         Schema::create('import_rows', function (Blueprint $table): void {

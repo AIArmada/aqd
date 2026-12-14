@@ -30,6 +30,7 @@ class GuarantorTest extends TestCase
         $profile = $owner->financialProfiles()->firstOrFail();
         $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
             'partyName' => 'Primary counterparty',
+            'visibility' => 'shared',
             'direction' => Direction::Payable->value,
             'amount' => '45.00',
         ], (string) $profile->base_currency));
@@ -66,6 +67,7 @@ class GuarantorTest extends TestCase
         $profile = $owner->financialProfiles()->firstOrFail();
         $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
             'partyName' => 'Protected promise',
+            'visibility' => 'shared',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
         ], (string) $profile->base_currency));

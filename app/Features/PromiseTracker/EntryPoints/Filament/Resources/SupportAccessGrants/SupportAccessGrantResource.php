@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Filament\Resources\SupportAccessGrants;
 
 use App\Features\PromiseTracker\Actions\Staff\ApproveSupportAccess;
@@ -22,11 +24,26 @@ use UnitEnum;
 
 class SupportAccessGrantResource extends Resource
 {
+    #[\Override]
     protected static ?string $model = SupportAccessGrant::class;
 
+    #[\Override]
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Support';
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return __('staff.support');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('staff.support_access_grant');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('staff.support_access_grants');
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -48,15 +65,16 @@ class SupportAccessGrantResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('supportCase.subject')->label('Case')->limit(60),
-                TextColumn::make('supportCase.profile.name')->label('Profile')->limit(40),
-                TextColumn::make('requester.name')->label('Requested by'),
-                TextColumn::make('approver.name')->label('Approved by'),
-                TextColumn::make('status')->badge()->formatStateUsing(fn (SupportAccessGrantStatus $state): string => $state->value),
-                TextColumn::make('expires_at')->dateTime()->sortable(),
+                TextColumn::make('supportCase.subject')->label(__('staff.case'))->limit(60),
+                TextColumn::make('supportCase.profile.name')->label(__('staff.profile'))->limit(40),
+                TextColumn::make('requester.name')->label(__('staff.requested_by'))->placeholder(__('app.deleted_account')),
+                TextColumn::make('approver.name')->label(__('staff.approved_by'))->placeholder(fn (SupportAccessGrant $record): string => $record->approved_by === null ? '—' : __('app.deleted_account')),
+                TextColumn::make('status')->label(__('staff.status'))->badge()->formatStateUsing(fn (SupportAccessGrantStatus $state): string => (string) __('staff.access_statuses.'.$state->value)),
+                TextColumn::make('expires_at')->label(__('staff.expires_at'))->dateTime()->sortable(),
             ])
             ->recordActions([
                 Action::make('approve')
+                    ->label(__('staff.approve_access'))
                     ->requiresConfirmation()
                     ->visible(function (SupportAccessGrant $record): bool {
                         $actor = auth()->user();
@@ -72,6 +90,7 @@ class SupportAccessGrantResource extends Resource
                         app(ApproveSupportAccess::class)->handle($actor, $record);
                     }),
                 Action::make('revoke')
+                    ->label(__('staff.revoke_access'))
                     ->color('danger')
                     ->requiresConfirmation()
                     ->visible(fn (SupportAccessGrant $record): bool => auth()->user()?->can('supportAccess.revoke') === true && in_array($record->status, [SupportAccessGrantStatus::Pending, SupportAccessGrantStatus::Approved], true))

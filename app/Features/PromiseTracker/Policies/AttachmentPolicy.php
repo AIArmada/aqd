@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Policies;
 
 use App\Features\PromiseTracker\Domain\Attachments\AttachmentParent;
@@ -15,11 +17,11 @@ use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
-final class AttachmentPolicy
+final readonly class AttachmentPolicy
 {
     public function __construct(
-        private readonly AttachmentParent $attachmentParent,
-        private readonly ProfileAccess $profileAccess,
+        private AttachmentParent $attachmentParent,
+        private ProfileAccess $profileAccess,
     ) {}
 
     public function create(User $user, Model $parent): bool

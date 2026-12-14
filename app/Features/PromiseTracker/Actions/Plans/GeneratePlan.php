@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Plans;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -8,10 +10,11 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\Instalment;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
 use App\Features\PromiseTracker\Models\User;
@@ -21,7 +24,7 @@ use Brick\Math\BigDecimal;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
-final class GeneratePlan
+final readonly class GeneratePlan
 {
     public function __construct(
         private readonly ProfileAccess $profileAccess,
@@ -38,42 +41,46 @@ final class GeneratePlan
         }
 
         return DB::transaction(function () use ($user, $period, $strategy): RepaymentPlan {
-            $period = BudgetPeriod::query()->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
-            $period->load('profile');
+            $profile = FinancialProfile::query()->whereKey($period->profile_id)->lockForUpdate()->firstOrFail();
+            $period = BudgetPeriod::query()->where('profile_id', $profile->getKey())->whereKey($period->getKey())->lockForUpdate()->firstOrFail();
+            $period->setRelation('profile', $profile);
             if (! $this->profileAccess->can($user, $period->profile, [MemberRole::Owner, MemberRole::Editor])) {
                 throw new AuthorizationException;
             }
 
-            $period->repaymentPlans()->where('status', PlanStatus::Active->value)->update(['status' => PlanStatus::Superseded]);
+            $period->repaymentPlans()->generatedBy($user)->where('status', PlanStatus::Active->value)->update(['status' => PlanStatus::Superseded]);
             $plan = $period->repaymentPlans()->create([
+                'generated_by' => $user->getKey(),
                 'status' => PlanStatus::Active,
                 'strategy' => $strategy,
                 'generated_at' => now(),
             ]);
             $capacity = $period->capacity();
-            $visibleRecords = $this->recordVisibilityQuery->forUser($period->profile->records()->getQuery(), $user)
+            $visibleRecords = $this->recordVisibilityQuery->forProfile($period->profile, $user)
                 ->where('is_archived', false)
                 ->select('records.id');
             $candidates = Obligation::query()
                 ->whereIn('record_id', $visibleRecords)
                 ->where('subject_type', SubjectType::Money->value)
                 ->where('status', ObligationStatus::Open->value)
-                ->where('direction', Direction::Payable->value)
-                ->with('chargeTerms')
+                ->with(['chargeTerms', 'moneySubject'])
                 ->get();
             $balances = $this->outstandingBalance->forObligations($candidates);
-            $caps = $this->periodCaps(array_values($candidates->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()), $period);
+            $scheduledPayables = $candidates->filter(static fn (Obligation $obligation): bool => $obligation->direction === Direction::Payable
+                && ($balances[(string) $obligation->getKey()][$period->currency] ?? 0) > 0);
+            $caps = $this->periodCaps(array_values($scheduledPayables->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()), $period);
             $obligations = $candidates
                 ->map(function (Obligation $obligation) use ($period, $balances, $caps, $strategy): array {
-                    $balance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
-
-                    $balance = max(0, $balance);
+                    $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
+                    $balance = $obligation->direction->forBalance($signedBalance) === Direction::Payable ? abs($signedBalance) : 0;
+                    $originalDirection = $signedBalance > 0;
 
                     return [
                         'obligation' => $obligation,
                         'balance' => $balance,
-                        'cap' => min($balance, $caps[(string) $obligation->getKey()] ?? $balance),
-                        'annual_rate' => BigDecimal::of($strategy === PlanStrategy::Avalanche ? $this->annualRate($obligation) : '0'),
+                        'cap' => $originalDirection ? min($balance, $caps[(string) $obligation->getKey()] ?? $balance) : $balance,
+                        'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
+                        'annual_rate' => BigDecimal::of($strategy === PlanStrategy::Avalanche && $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $this->annualRate($obligation) : '0'),
                     ];
                 })
                 ->filter(static fn (array $item): bool => $item['balance'] > 0 && $item['cap'] > 0)
@@ -87,10 +94,7 @@ final class GeneratePlan
                         return $comparison;
                     }
 
-                    $leftDate = $left['obligation']->due_on?->getTimestamp() ?? PHP_INT_MAX;
-                    $rightDate = $right['obligation']->due_on?->getTimestamp() ?? PHP_INT_MAX;
-
-                    return $leftDate <=> $rightDate
+                    return $left['due_on'] <=> $right['due_on']
                         ?: ($strategy === PlanStrategy::DueDate ? $right['balance'] <=> $left['balance'] : 0)
                         ?: $left['obligation']->getKey() <=> $right['obligation']->getKey();
                 });
@@ -120,21 +124,20 @@ final class GeneratePlan
     private function periodCaps(array $obligationIds, BudgetPeriod $period): array
     {
         $caps = [];
-        $today = today()->toDateString();
+        $today = today($period->profile->timezone)->toDateString();
 
         foreach (array_chunk($obligationIds, 1000) as $ids) {
-            $rows = Instalment::query()
+            $rows = DB::table('instalments')
                 ->whereIn('obligation_id', $ids)
                 ->where('currency', $period->currency)
                 ->selectRaw('obligation_id, SUM(CASE WHEN paid_minor < amount_minor AND (due_on < ? OR (due_on BETWEEN ? AND ? AND due_on >= ?)) THEN amount_minor - paid_minor ELSE 0 END) AS period_cap', [
                     $today, $period->starts_on->toDateString(), $period->ends_on->toDateString(), $today,
                 ])
                 ->groupBy('obligation_id')
-                ->toBase()
                 ->get();
 
             foreach ($rows as $row) {
-                $caps[(string) $row->obligation_id] = (int) $row->period_cap;
+                $caps[(string) $row->obligation_id] = Money::checkedMinor((string) $row->period_cap);
             }
         }
 

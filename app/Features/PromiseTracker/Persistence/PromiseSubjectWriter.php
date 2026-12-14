@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Actions\Data\PromiseSubjectData;
@@ -9,9 +11,9 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 
-final class PromiseSubjectWriter
+final readonly class PromiseSubjectWriter
 {
-    public function __construct(private readonly RecordMoneyMovement $recordMoneyMovement) {}
+    public function __construct(private RecordMoneyMovement $recordMoneyMovement) {}
 
     public function handle(User $user, Obligation $obligation, PromiseSubjectData $data, ?string $note = null): void
     {
@@ -35,7 +37,7 @@ final class PromiseSubjectWriter
         $this->recordMoneyMovement->handle(
             $user,
             $obligation,
-            RecordMovementData::opening($data->amountMinor, $data->currency, today()->toDateString(), $note),
+            RecordMovementData::opening($data->amountMinor, $data->currency, today($obligation->record->profile->timezone)->toDateString(), $note),
         );
     }
 }

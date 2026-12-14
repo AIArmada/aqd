@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
@@ -11,14 +13,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** @property SupportCaseStatus $status */
-class SupportCase extends Model
+/** @property SupportCaseStatus $status * @property-read FinancialProfile $profile
+ */
+final class SupportCase extends Model
 {
+    #[\Override]
     protected $table = 'support_cases';
 
     /** @use HasFactory<SupportCaseFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['profile_id', 'opened_by', 'subject', 'reason', 'status', 'closed_at', 'closed_by'];
 
     protected function casts(): array

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
@@ -16,14 +18,18 @@ use Illuminate\Support\Carbon;
  * @property ReminderStatus $status
  * @property Carbon $remind_on
  * @property Carbon|null $snoozed_until
+ * @property-read Obligation $obligation
+ * @property-read User $creator
  */
-class Reminder extends Model
+final class Reminder extends Model
 {
+    #[\Override]
     protected $table = 'reminders';
 
     /** @use HasFactory<ReminderFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['obligation_id', 'remind_on', 'snoozed_until', 'channel', 'status', 'created_by'];
 
     protected function casts(): array

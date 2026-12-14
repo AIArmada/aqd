@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Profiles;
 
 use App\Features\PromiseTracker\Actions\Data\SetExchangeRateData;
@@ -10,7 +12,7 @@ use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final class SetExchangeRate
+final readonly class SetExchangeRate
 {
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -19,6 +21,8 @@ final class SetExchangeRate
         Gate::forUser($user)->authorize('update', $profile);
 
         return DB::transaction(function () use ($user, $profile, $data): ExchangeRate {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('update', $profile);
             $rate = ExchangeRate::query()->updateOrCreate(
                 [
                     'profile_id' => $profile->getKey(),

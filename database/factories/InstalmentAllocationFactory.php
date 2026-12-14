@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\Instalment;
@@ -10,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<InstalmentAllocation> */
 class InstalmentAllocationFactory extends Factory
 {
+    #[\Override]
     protected $model = InstalmentAllocation::class;
 
     /** @return array<string, mixed> */

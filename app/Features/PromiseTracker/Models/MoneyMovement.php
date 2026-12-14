@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
@@ -25,14 +27,17 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $calculation
  * @property string|null $void_reason
  * @property-read Collection<int, Attachment> $attachments
+ * @property-read Obligation $obligation
  */
-class MoneyMovement extends Model
+final class MoneyMovement extends Model
 {
+    #[\Override]
     protected $table = 'money_movements';
 
     /** @use HasFactory<MoneyMovementFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = [
         'obligation_id', 'entry', 'amount_minor', 'currency', 'occurred_on',
         'status', 'void_reason', 'note', 'recorded_by',

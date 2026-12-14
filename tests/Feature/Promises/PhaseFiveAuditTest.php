@@ -16,10 +16,12 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\ConvertedView;
+use App\Features\PromiseTracker\Models\ApiToken;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\QuantityReturn;
+use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -66,7 +68,7 @@ test('FX display conversion uses decimal arithmetic', function () {
         'source' => 'test',
     ]));
 
-    expect(app(ConvertedView::class)->forProfile($profile, 'USD', $user)['to_pay']['USD']['amount_minor'])
+    expect(app(ConvertedView::class)->forProfile($profile, 'USD', $user)['to_pay']['amount_minor'])
         ->toBe(101);
 });
 
@@ -84,13 +86,13 @@ test('the home route resolves an accessible member profile', function () {
 
     $this->actingAs($viewer)
         ->get(route('home'))
-        ->assertRedirect(route('promises.index', ['profile' => $profile]));
+        ->assertRedirect(route('today.index', ['profile' => $profile]));
 });
 
 test('promise details can change title and a past due date without changing ledger fields', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = $profile->records()->create(['title' => 'Original promise', 'note' => null, 'is_archived' => false]);
+    $record = $profile->records()->create(['created_by' => $user->getKey(), 'title' => 'Original promise', 'note' => null, 'is_archived' => false]);
     $obligation = $record->obligations()->create([
         'direction' => Direction::Payable,
         'title' => $record->title,
@@ -144,10 +146,10 @@ test('promise title and due date can change after a confirmed movement without c
     ]);
 });
 
-test('a record can be deleted only when it has no confirmed movements, returns, or attachments', function () {
+test('a record without protected history can be deleted', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = $profile->records()->create(['title' => 'Delete me', 'note' => null, 'is_archived' => false]);
+    $record = $profile->records()->create(['created_by' => $user->getKey(), 'title' => 'Delete me', 'note' => null, 'is_archived' => false]);
     $obligation = $record->obligations()->create([
         'direction' => Direction::Payable,
         'title' => $record->title,
@@ -170,9 +172,9 @@ test('a record can be deleted only when it has no confirmed movements, returns, 
 test('record deletion is blocked by each protected child type', function (string $protectedBy) {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = $profile->records()->create(['title' => 'Protected record', 'note' => null, 'is_archived' => false]);
+    $record = $profile->records()->create(['created_by' => $user->getKey(), 'title' => 'Protected record', 'note' => null, 'is_archived' => false]);
 
-    if ($protectedBy === 'movement') {
+    if (in_array($protectedBy, ['movement', 'voided movement'], true)) {
         $obligation = $record->obligations()->create([
             'direction' => Direction::Payable,
             'title' => $record->title,
@@ -183,7 +185,7 @@ test('record deletion is blocked by each protected child type', function (string
         MoneyMovement::factory()->create([
             'obligation_id' => $obligation->getKey(),
             'recorded_by' => $user->getKey(),
-            'status' => MovementStatus::Confirmed,
+            'status' => $protectedBy === 'voided movement' ? MovementStatus::Voided : MovementStatus::Confirmed,
         ]);
     } elseif ($protectedBy === 'return') {
         $obligation = $record->obligations()->create([
@@ -202,6 +204,14 @@ test('record deletion is blocked by each protected child type', function (string
             'obligation_id' => $obligation->getKey(),
             'recorded_by' => $user->getKey(),
         ]);
+    } elseif (in_array($protectedBy, ['acknowledgement', 'dispute'], true)) {
+        RecordShare::factory()->create([
+            'record_id' => $record->getKey(),
+            'created_by' => $user->getKey(),
+            'revoked_at' => now(),
+            'acknowledged_at' => $protectedBy === 'acknowledgement' ? now() : null,
+            'disputed_at' => $protectedBy === 'dispute' ? now() : null,
+        ]);
     } else {
         Attachment::factory()->create([
             'attachable_id' => $record->getKey(),
@@ -213,12 +223,14 @@ test('record deletion is blocked by each protected child type', function (string
     expect($record->fresh()->canBeDeleted())->toBeFalse();
     expect(fn () => app(DeleteRecord::class)->handle($user, $record->fresh()))
         ->toThrow(ValidationException::class);
-})->with(['movement', 'return', 'attachment']);
+    $this->assertDatabaseHas('records', ['id' => $record->getKey()]);
+})->with(['movement', 'voided movement', 'return', 'attachment', 'acknowledgement', 'dispute']);
 
 test('a user cannot delete a record from another profile', function () {
     $owner = User::factory()->create();
     $other = User::factory()->create();
     $record = $owner->financialProfiles()->firstOrFail()->records()->create([
+        'created_by' => $owner->getKey(),
         'title' => 'Private record',
         'note' => null,
         'is_archived' => false,
@@ -233,6 +245,7 @@ test('a promise route cannot cross profile tenancy', function () {
     $other = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $record = $profile->records()->create([
+        'created_by' => $owner->getKey(),
         'title' => 'Private promise',
         'note' => null,
         'is_archived' => false,
@@ -241,4 +254,62 @@ test('a promise route cannot cross profile tenancy', function () {
     $this->actingAs($other)
         ->get(route('promises.show', [$profile, $record]))
         ->assertNotFound();
+});
+
+test('movement API does not disclose private obligations to a workspace owner', function () {
+    $owner = User::factory()->create();
+    $editor = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $editor->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+    ]);
+    $record = app(CreatePromise::class)->handle($editor, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Private API counterparty',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $money = $record->obligations->firstOrFail();
+    $commitment = $record->obligations()->create([
+        'direction' => Direction::Payable,
+        'title' => 'Private commitment',
+        'status' => ObligationStatus::Open,
+        'subject_type' => SubjectType::Commitment,
+    ]);
+    $commitment->commitmentSubject()->create(['done_criteria' => 'Finish privately.']);
+    $token = app(CreateApiToken::class)->handle($owner, $profile, CreateApiTokenData::fromInput(['name' => 'Owner CLI']));
+    $this->withHeader('Authorization', 'Bearer '.(string) $token->getAttribute('plain_token'))
+        ->getJson('/api/v1/promises')
+        ->assertOk()
+        ->assertJsonCount(0, 'data');
+
+    foreach ([$money, $commitment] as $obligation) {
+        $this->postJson('/api/v1/promises/'.$obligation->getKey().'/movements', ['amount' => '1.00'])
+            ->assertNotFound();
+    }
+
+    expect($money->moneyMovements()->count())->toBe(1);
+});
+
+test('owner API credentials expire at the issued boundary and cannot be used again', function () {
+    $this->travelTo(now()->startOfSecond());
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $token = app(CreateApiToken::class)->handle($owner, $profile, CreateApiTokenData::fromInput(['name' => 'Expiring integration']));
+    $plainToken = (string) $token->getAttribute('plain_token');
+    expect($token->expires_at->equalTo(now()->addDays(ApiToken::LIFETIME_DAYS)))->toBeTrue()
+        ->and($token->toArray())->not->toHaveKey('token_hash')
+        ->and($token->toArray())->not->toHaveKey('plain_token');
+
+    $this->withHeader('Authorization', 'Bearer '.$plainToken)->getJson('/api/v1/promises')->assertOk();
+    $this->travelTo($token->expires_at);
+    $this->getJson('/api/v1/promises')->assertUnauthorized();
+    $this->postJson('/api/v1/promises', [
+        'partyName' => 'Expired token write',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ])->assertUnauthorized();
+    expect($profile->records()->count())->toBe(0);
 });

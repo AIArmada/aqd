@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -16,7 +18,7 @@ class NettingSuggestion
     public function forProfile(FinancialProfile $profile, User $viewer): array
     {
         $netByCurrency = [];
-        $parties = $profile->parties()->orderBy('id')->get();
+        $parties = $profile->parties()->visibleTo($viewer)->orderBy('id')->get();
         $exposures = $this->partyExposure->forParties($parties, $viewer);
         foreach ($parties as $party) {
             $exposure = $exposures[(string) $party->getKey()];
@@ -44,8 +46,8 @@ class NettingSuggestion
             while (isset($payables[$payableIndex], $creditors[$creditorIndex])) {
                 $amount = min(abs($payables[$payableIndex]['net']), $creditors[$creditorIndex]['net']);
                 $currencySuggestions[] = [
-                    'from_party' => $payables[$payableIndex]['party'],
-                    'to_party' => $creditors[$creditorIndex]['party'],
+                    'from_party' => $creditors[$creditorIndex]['party'],
+                    'to_party' => $payables[$payableIndex]['party'],
                     'amount_minor' => $amount,
                     'currency' => $currency,
                 ];

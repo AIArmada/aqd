@@ -520,7 +520,7 @@
 
 @media (max-width: 639px) {
     [data-flux-main].app-main {
-        padding: 1rem;
+        padding: 1rem 1rem calc(5rem + env(safe-area-inset-bottom));
     }
 
     [data-flux-main] [data-flux-modal] > dialog:not([data-flux-modal-overflow]) {
@@ -585,3 +585,27 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+.app-skip-link {
+    position: fixed;
+    inset-inline-start: 1rem;
+    top: 1rem;
+    z-index: 100;
+    transform: translateY(-200%);
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: #0f4035;
+    color: #fff;
+}
+
+.app-skip-link:focus {
+    transform: translateY(0);
+    outline: 3px solid #d8ef72;
+    outline-offset: 2px;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+    [data-flux-main].app-main {
+        padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+}

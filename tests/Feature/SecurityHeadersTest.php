@@ -1,5 +1,10 @@
 <?php
 
+use App\Features\PromiseTracker\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+pest()->use(RefreshDatabase::class);
+
 test('application responses include baseline security headers', function () {
     $response = $this->get(route('home'));
 
@@ -22,4 +27,12 @@ test('livewire runtime expression evaluation is allowed in every environment', f
     $productionResponse = $this->get(route('home'));
 
     expect($productionResponse->headers->get('Content-Security-Policy'))->toContain("'unsafe-eval'");
+});
+
+test('authenticated financial pages are not stored by browser or shared caches', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $response = $this->actingAs($user)->get(route('today.index', $profile))->assertOk();
+
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
 });

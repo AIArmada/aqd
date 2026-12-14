@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Actions\Obligations\ChangeObligationStatus;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 
-final class ResolveDispute
+final readonly class ResolveDispute
 {
     public function __construct(private readonly ChangeObligationStatus $changeStatus) {}
 

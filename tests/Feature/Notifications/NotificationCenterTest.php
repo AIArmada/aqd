@@ -3,9 +3,12 @@
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
+use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Notifications\NotificationCenter;
+use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\User;
@@ -40,8 +43,8 @@ $makeReminderNotification = function (User $user, string $title = 'Inbox reminde
         'profile_name' => $profile->name,
         'record_id' => $record->getKey(),
         'title' => $title,
-        'amount_snapshot' => ['MYR' => 1234],
-        'direction_snapshot' => Direction::Payable->value,
+        'positions_snapshot' => ['MYR' => ['amount_minor' => 1234, 'direction' => Direction::Payable->value]],
+        'direction_snapshot' => null,
         'due_on_snapshot' => '2026-09-10',
     ]));
 
@@ -122,7 +125,7 @@ test('inbox dismiss and snooze reuse reminder actions', function () use ($makeRe
     Livewire::actingAs($user)->test(NotificationCenter::class)
         ->call('snooze', $snoozed['notification']->getKey());
     expect($snoozed['reminder']->fresh()->status)->toBe(ReminderStatus::Snoozed)
-        ->and($snoozed['reminder']->fresh()->snoozed_until->toDateString())->toBe(today()->addDay()->toDateString())
+        ->and($snoozed['reminder']->fresh()->snoozed_until->toDateString())->toBe(today($user->financialProfiles()->firstOrFail()->timezone)->addDay()->toDateString())
         ->and($snoozed['notification']->fresh()->read_at)->not->toBeNull();
 });
 
@@ -176,4 +179,35 @@ test('malformed notification snapshots cannot open or mutate a different record'
         ->call('openPromise', $first['notification']->getKey())
         ->assertNotFound();
     expect($first['notification']->fresh()->read_at)->toBeNull();
+});
+
+test('the unread badge and mark-read actions exclude notifications that have lost current disclosure', function () use ($makeReminderNotification) {
+    $user = User::factory()->create();
+    $owner = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $otherProfile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $otherProfile->getKey(), 'user_id' => $user->getKey(),
+        'role' => MemberRole::Editor, 'accepted_at' => now(),
+    ]);
+    $shared = Record::factory()->create([
+        'profile_id' => $otherProfile->getKey(), 'created_by' => $owner->getKey(),
+        'visibility' => RecordVisibility::Shared,
+    ]);
+    $visible = $makeReminderNotification($user, 'Still visible');
+    $user->notify(new ReminderDue([
+        'profile_id' => $otherProfile->getKey(), 'record_id' => $shared->getKey(),
+        'title' => 'Former shared title',
+    ]));
+    $notification = $user->notifications()->where('data', 'like', '%Former shared title%')->firstOrFail();
+
+    $this->actingAs($user)->get(route('promises.index', $profile))->assertOk()->assertSee('2 unread notifications');
+    $shared->forceFill(['visibility' => RecordVisibility::Private])->save();
+
+    $this->get(route('promises.index', $profile))->assertOk()->assertSee('1 unread notifications')->assertDontSee('2 unread notifications');
+    $this->get(route('notifications.index'))->assertOk()->assertDontSee('Former shared title');
+    Livewire::actingAs($user)->test(NotificationCenter::class)->call('markRead', $notification->getKey())->assertNotFound();
+    Livewire::actingAs($user)->test(NotificationCenter::class)->call('markAllRead')->assertHasNoErrors();
+    expect($visible['notification']->fresh()->read_at)->not->toBeNull()
+        ->and($notification->fresh()->read_at)->toBeNull();
 });

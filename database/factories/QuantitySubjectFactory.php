@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\Obligation;
@@ -9,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<QuantitySubject> */
 class QuantitySubjectFactory extends Factory
 {
+    #[\Override]
     protected $model = QuantitySubject::class;
 
     /** @return array<string, mixed> */

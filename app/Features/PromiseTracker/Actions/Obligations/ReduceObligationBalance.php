@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
@@ -11,16 +13,18 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-final class ReduceObligationBalance
+final readonly class ReduceObligationBalance
 {
     public function __construct(
         private readonly OutstandingBalance $outstandingBalance,
         private readonly RecordMoneyMovement $recordMoneyMovement,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     /** @return Collection<int, MoneyMovement> */
@@ -30,7 +34,7 @@ final class ReduceObligationBalance
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $data, $entry): Collection {
-            $locked = Obligation::query()->whereKey($obligation->getKey())->lockForUpdate()->firstOrFail();
+            $locked = $this->writeLock->obligation($obligation);
             $locked->loadMissing('record.profile', 'moneySubject');
             Gate::forUser($user)->authorize('recordMovement', $locked);
 
@@ -58,7 +62,7 @@ final class ReduceObligationBalance
                     $amountMinor,
                     (string) $currency,
                     $entry,
-                    today()->toDateString(),
+                    today($locked->record->profile->timezone)->toDateString(),
                     $data->note,
                     ['signed_effect' => $entry->signedEffectForBalance($locked->direction, $balance)],
                     $entry === MoneyEntry::Forgiveness ? 'obligation_forgiven' : 'obligation_written_off',

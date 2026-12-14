@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Obligations;
 
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
@@ -40,13 +42,7 @@ final class ObligationStatusMachine
             return false;
         }
 
-        foreach ($balances as $balance) {
-            if ($balance !== 0) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all($balances, fn ($balance) => ! ($balance !== 0));
     }
 
     /** @param numeric-string $remaining */

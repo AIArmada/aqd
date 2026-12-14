@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -15,22 +17,23 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
-final class ImportMatcher
+final readonly class ImportMatcher
 {
     public function __construct(
-        private readonly MoneyBalanceQuery $moneyBalanceQuery,
-        private readonly RecordVisibilityQuery $recordVisibilityQuery,
+        private MoneyBalanceQuery $moneyBalanceQuery,
+        private RecordVisibilityQuery $recordVisibilityQuery,
     ) {}
 
     public function suggestForBatch(ImportBatch $batch, User $user): void
     {
+        abort_unless($batch->created_by === $user->getKey(), 403);
         $batch->loadMissing('profile');
         $currencies = $batch->rows()->distinct()->pluck('currency');
         if ($currencies->isEmpty()) {
             return;
         }
 
-        $visibleRecords = $this->recordVisibilityQuery->forUser($batch->profile->records()->getQuery(), $user)
+        $visibleRecords = $this->recordVisibilityQuery->forProfile($batch->profile, $user)
             ->where('is_archived', false)
             ->select('records.id');
         $obligations = Obligation::query()

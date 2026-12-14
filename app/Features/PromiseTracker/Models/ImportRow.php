@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
@@ -14,14 +16,17 @@ use Illuminate\Support\Carbon;
  * @property ImportRowStatus $status
  * @property string|null $suggested_entry
  * @property Carbon $occurred_on
+ * @property-read ImportBatch $batch
  */
-class ImportRow extends Model
+final class ImportRow extends Model
 {
+    #[\Override]
     protected $table = 'import_rows';
 
     /** @use HasFactory<ImportRowFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['import_batch_id', 'occurred_on', 'amount_minor', 'currency', 'description', 'status', 'suggested_obligation_id', 'suggested_entry', 'matched_movement_id'];
 
     protected function casts(): array

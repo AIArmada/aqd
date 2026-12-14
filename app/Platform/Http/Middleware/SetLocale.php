@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Platform\Http\Middleware;
 
 use Closure;
@@ -22,6 +24,10 @@ class SetLocale
 
         if (! in_array($locale, ['en', 'ms'], true)) {
             $locale = config('app.locale');
+        }
+
+        if (! in_array($locale, ['en', 'ms'], true)) {
+            $locale = config('app.fallback_locale');
         }
 
         if (! in_array($locale, ['en', 'ms'], true)) {

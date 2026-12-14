@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -7,6 +9,7 @@ use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class SupportAuditLogger
@@ -37,27 +40,31 @@ class SupportAuditLogger
             }
         }
 
-        $entry = new SupportAuditEntry;
-        $entry->forceFill([
-            'actor_id' => $actor->getKey(),
-            'case_id' => $case?->getKey(),
-            'profile_id' => $profile?->getKey(),
-            'action' => $action,
-            'subject_type' => $subject?->getMorphClass(),
-            'subject_id' => $subject?->getKey(),
-            'metadata' => $redacted,
-            'created_at' => now(),
-        ]);
+        return DB::transaction(function () use ($actor, $action, $case, $profile, $subject, $redacted): SupportAuditEntry {
+            User::query()->whereKey($actor->getKey())->lock('for key share')->firstOrFail();
 
-        $this->pendingEntry = $entry;
+            $entry = new SupportAuditEntry;
+            $entry->forceFill([
+                'actor_id' => $actor->getKey(),
+                'case_id' => $case?->getKey(),
+                'profile_id' => $profile?->getKey(),
+                'action' => $action,
+                'subject_type' => $subject?->getMorphClass(),
+                'subject_id' => $subject?->getKey(),
+                'metadata' => $redacted,
+                'created_at' => now(),
+            ]);
 
-        try {
-            $entry->save();
+            $this->pendingEntry = $entry;
 
-            return $entry;
-        } finally {
-            $this->pendingEntry = null;
-        }
+            try {
+                $entry->save();
+
+                return $entry;
+            } finally {
+                $this->pendingEntry = null;
+            }
+        });
     }
 
     public function isCreatingEntry(SupportAuditEntry $entry): bool

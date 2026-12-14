@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
@@ -13,14 +15,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property PaymentDestinationKind $kind
  * @property string $details_encrypted
  * @property bool $is_verified
+ * @property-read Party $party
  */
-class PaymentDestination extends Model
+final class PaymentDestination extends Model
 {
+    #[\Override]
     protected $table = 'payment_destinations';
 
     /** @use HasFactory<PaymentDestinationFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['party_id', 'kind', 'label', 'details_encrypted', 'is_verified', 'verified_by', 'verified_at', 'created_by'];
 
     protected function casts(): array

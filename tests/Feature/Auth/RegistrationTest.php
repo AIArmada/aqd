@@ -6,7 +6,7 @@ use Laravel\Fortify\Features;
 pest()->use(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::registration());
+    $this->requireFortifyFeature(Features::registration());
 });
 
 test('registration screen can be rendered', function () {

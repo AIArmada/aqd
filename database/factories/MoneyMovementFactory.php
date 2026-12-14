@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<MoneyMovement> */
 class MoneyMovementFactory extends Factory
 {
+    #[\Override]
     protected $model = MoneyMovement::class;
 
     /** @return array<string, mixed> */

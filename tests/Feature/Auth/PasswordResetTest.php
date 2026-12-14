@@ -9,7 +9,7 @@ use Laravel\Fortify\Features;
 pest()->use(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::resetPasswords());
+    $this->requireFortifyFeature(Features::resetPasswords());
 });
 
 test('reset password link screen can be rendered', function () {

@@ -16,7 +16,11 @@
                 <flux:input wire:model="income" type="text" inputmode="decimal" :label="__('plans.income')" required />
                 <flux:input wire:model="essentials" type="text" inputmode="decimal" :label="__('plans.essentials')" required />
                 <flux:input wire:model="reserve" type="text" inputmode="decimal" :label="__('plans.reserve')" required />
-                <div class="sm:col-span-3 sm:flex sm:justify-end"><flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('plans.create_period') }}</flux:button></div>
+                <div class="sm:col-span-3">
+                    <flux:error name="startsOn" />
+                    <flux:error name="endsOn" />
+                    <div class="sm:flex sm:justify-end"><flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('plans.create_period') }}</flux:button></div>
+                </div>
             </form>
         </section>
     @endcan

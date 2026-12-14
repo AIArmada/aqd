@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
@@ -7,13 +9,15 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
-final class CreateRecordShare
+final readonly class CreateRecordShare
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     /** @return array{share: RecordShare, token: string} */
     public function handle(User $user, Record $record, CreateRecordShareData $data): array
@@ -22,9 +26,13 @@ final class CreateRecordShare
         Gate::forUser($user)->authorize('createShare', $record);
 
         return DB::transaction(function () use ($user, $record, $data): array {
-            $lockedRecord = Record::query()->whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+            $lockedRecord = $this->writeLock->record((string) $record->getKey());
             $lockedRecord->loadMissing('profile');
             Gate::forUser($user)->authorize('createShare', $lockedRecord);
+            if (! $data->expiresAt->isFuture() || $data->expiresAt->greaterThan(now()->addDays(CreateRecordShareData::MAX_LIFETIME_DAYS))) {
+                throw ValidationException::withMessages(['expiresAt' => 'Choose a share expiry within the next 30 days.']);
+            }
+
             $token = Str::random(64);
             $share = $lockedRecord->shares()->create([
                 'token_hash' => hash('sha256', $token),
@@ -36,7 +44,7 @@ final class CreateRecordShare
                 $user,
                 $share,
                 'record_share_created',
-                after: ['record_id' => $lockedRecord->getKey(), 'share_id' => $share->getKey(), 'expires_at' => $share->expires_at?->toIso8601String()],
+                after: ['record_id' => $lockedRecord->getKey(), 'share_id' => $share->getKey(), 'expires_at' => $share->expires_at->toIso8601String()],
             );
 
             return ['share' => $share, 'token' => $token];
