@@ -63,22 +63,24 @@ final readonly class GeneratePlan
                 ->whereIn('record_id', $visibleRecords)
                 ->where('subject_type', SubjectType::Money->value)
                 ->where('status', ObligationStatus::Open->value)
-                ->where('direction', Direction::Payable->value)
-                ->with('chargeTerms')
+                ->with(['chargeTerms', 'moneySubject'])
                 ->get();
             $balances = $this->outstandingBalance->forObligations($candidates);
-            $caps = $this->periodCaps(array_values($candidates->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()), $period);
+            $scheduledPayables = $candidates->filter(static fn (Obligation $obligation): bool => $obligation->direction === Direction::Payable
+                && ($balances[(string) $obligation->getKey()][$period->currency] ?? 0) > 0);
+            $caps = $this->periodCaps(array_values($scheduledPayables->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()), $period);
             $obligations = $candidates
                 ->map(function (Obligation $obligation) use ($period, $balances, $caps, $strategy): array {
-                    $balance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
-
-                    $balance = max(0, $balance);
+                    $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
+                    $balance = $obligation->direction->forBalance($signedBalance) === Direction::Payable ? abs($signedBalance) : 0;
+                    $originalDirection = $signedBalance > 0;
 
                     return [
                         'obligation' => $obligation,
                         'balance' => $balance,
-                        'cap' => min($balance, $caps[(string) $obligation->getKey()] ?? $balance),
-                        'annual_rate' => BigDecimal::of($strategy === PlanStrategy::Avalanche ? $this->annualRate($obligation) : '0'),
+                        'cap' => $originalDirection ? min($balance, $caps[(string) $obligation->getKey()] ?? $balance) : $balance,
+                        'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
+                        'annual_rate' => BigDecimal::of($strategy === PlanStrategy::Avalanche && $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $this->annualRate($obligation) : '0'),
                     ];
                 })
                 ->filter(static fn (array $item): bool => $item['balance'] > 0 && $item['cap'] > 0)
@@ -92,10 +94,7 @@ final readonly class GeneratePlan
                         return $comparison;
                     }
 
-                    $leftDate = $left['obligation']->due_on?->getTimestamp() ?? PHP_INT_MAX;
-                    $rightDate = $right['obligation']->due_on?->getTimestamp() ?? PHP_INT_MAX;
-
-                    return $leftDate <=> $rightDate
+                    return $left['due_on'] <=> $right['due_on']
                         ?: ($strategy === PlanStrategy::DueDate ? $right['balance'] <=> $left['balance'] : 0)
                         ?: $left['obligation']->getKey() <=> $right['obligation']->getKey();
                 });

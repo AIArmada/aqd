@@ -2,6 +2,8 @@
 
 use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
+use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
 use App\Features\PromiseTracker\Actions\Plans\GeneratePlan;
 use App\Features\PromiseTracker\Actions\Profiles\RemoveMember;
@@ -466,4 +468,42 @@ test('saved repayment plans and their export activity are private to the generat
     $ownerActivity = $this->get(route('profile.exports.json', $profile))->assertOk()->json('activity');
     $ownerSubjects = collect($ownerActivity)->pluck('subject_id')->all();
     expect($ownerSubjects)->toContain($ownerPlan->getKey())->not->toContain($editorPlan->getKey());
+});
+
+test('repayment allocations and projections use the current monetary direction after overpayment', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    $refund = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Refund owed',
+        'direction' => Direction::Receivable->value,
+        'amount' => '100.00',
+    ], 'MYR'))->obligations()->sole();
+    [, $credit] = planPromise($user, 'Refund expected', '50.00', $date);
+    $writer = app(RecordMoneyMovement::class);
+    $writer->handle($user, $refund, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+    $writer->handle($user, $credit, RecordMovementData::confirmed(6000, 'MYR', MoneyEntry::Payment, $date));
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $refund->getKey(),
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+    ]);
+    $period = planBudget($user, '10.00');
+    $plan = app(GeneratePlan::class)->handle($user, $period, PlanStrategy::Avalanche);
+    $allocation = $plan->allocations()->sole();
+
+    expect($allocation->obligation_id)->toBe($refund->getKey())
+        ->and($allocation->planned_minor)->toBe(1000)
+        ->and(app(PlanProgress::class)->forPlan($plan)[$allocation->getKey()]['paid_minor'])->toBe(0);
+
+    $projection = app(PromiseFreeProjection::class)->forPeriod($user, $period, PlanStrategy::Avalanche);
+    expect($projection['months_to_free'])->toBe(3)
+        ->and($projection['total_estimated_charges_minor'])->toBe(0)
+        ->and($projection['collect_first'])->toBe([['title' => 'Refund expected', 'party' => 'Refund expected', 'amount_minor' => 1000, 'currency' => 'MYR']]);
+
+    $writer->handle($user, $refund, RecordMovementData::settlement(500, 'MYR', $date));
+
+    expect(app(PlanProgress::class)->forPlan($plan)[$allocation->getKey()]['paid_minor'])->toBe(500);
 });

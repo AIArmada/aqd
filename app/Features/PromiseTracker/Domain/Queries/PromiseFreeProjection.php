@@ -45,7 +45,7 @@ final readonly class PromiseFreeProjection
         $records = $this->recordVisibilityQuery
             ->forProfile($period->profile, $user)
             ->where('is_archived', false)
-            ->with(['partyLinks.party', 'obligations.chargeTerms'])
+            ->with(['partyLinks.party', 'obligations.chargeTerms', 'obligations.moneySubject'])
             ->get();
         $obligations = $records->flatMap(static fn (Record $record): EloquentCollection => $record->obligations);
         $breakdowns = $this->balanceBreakdown->forObligations($obligations);
@@ -79,8 +79,12 @@ final readonly class PromiseFreeProjection
         $receivables = [];
 
         foreach ($openMoneyObligations as $obligation) {
-            $balance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
-            if ($obligation->direction === Direction::Receivable && $balance > 0) {
+            $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
+            if ($signedBalance === 0) {
+                continue;
+            }
+            $balance = abs($signedBalance);
+            if ($obligation->direction->forBalance($signedBalance) === Direction::Receivable) {
                 $record = $recordsById->get($obligation->record_id);
                 if ($record === null) {
                     continue;
@@ -93,32 +97,32 @@ final readonly class PromiseFreeProjection
                     'amount_minor' => $balance,
                     'currency' => $period->currency,
                 ];
-            }
-            if ($obligation->direction !== Direction::Payable || $balance <= 0) {
+
                 continue;
             }
 
-            $breakdown = $breakdowns[(string) $obligation->getKey()][$period->currency] ?? [
+            $originalDirection = $signedBalance > 0;
+            $breakdown = $originalDirection ? ($breakdowns[(string) $obligation->getKey()][$period->currency] ?? [
                 'principal_in' => 0,
                 'charges_in' => 0,
                 'unpaid_charges' => 0,
-            ];
+            ]) : ['principal_in' => 0, 'charges_in' => 0, 'unpaid_charges' => 0];
             $chargeBalance = min($balance, $breakdown['unpaid_charges']);
-            $terms = $obligation->chargeTerms;
+            $terms = $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $obligation->chargeTerms : null;
             $capRemaining = $terms instanceof ObligationChargeTerm && $terms->cap_minor !== null
                 ? max(0, (int) $terms->cap_minor - (int) $breakdown['charges_in'])
                 : null;
             $payables[] = [
                 'id' => (string) $obligation->getKey(),
                 'title' => $obligation->title,
-                'due_on' => $obligation->due_on?->getTimestamp() ?? PHP_INT_MAX,
+                'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
                 'balance' => $balance,
                 'principal_remaining' => max(0, $balance - $chargeBalance),
                 'charges_remaining' => $chargeBalance,
                 'original_principal' => max(0, $breakdown['principal_in']),
-                'annual_rate' => $this->annualRate($obligation),
-                'basis' => $obligation->chargeTerms->basis ?? null,
-                'allocation_order' => $obligation->chargeTerms->allocation_order ?? 'charges_first',
+                'annual_rate' => $terms === null ? '0' : $this->annualRate($obligation),
+                'basis' => $terms->basis ?? null,
+                'allocation_order' => $terms->allocation_order ?? 'charges_first',
                 'cap_remaining' => $capRemaining,
                 'grace_months_remaining' => $this->graceMonthsRemaining(
                     $openingDates[(string) $obligation->getKey()] ?? null,
