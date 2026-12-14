@@ -193,6 +193,16 @@ test('attachment metadata and quantity subject details are visible only under an
     ]);
     Attachment::factory()->create([
         'profile_id' => $profile->getKey(),
+        'attachable_type' => $profile->getMorphClass(),
+        'attachable_id' => $profile->getKey(),
+        'recorded_by' => $agent->getKey(),
+        'original_name' => 'workspace-profile-evidence.pdf',
+        'category' => AttachmentCategory::Other,
+        'mime' => 'application/pdf',
+        'size_bytes' => 4096,
+    ]);
+    Attachment::factory()->create([
+        'profile_id' => $profile->getKey(),
         'attachable_type' => $record->getMorphClass(),
         'attachable_id' => $record->getKey(),
         'recorded_by' => $agent->getKey(),
@@ -240,6 +250,8 @@ test('attachment metadata and quantity subject details are visible only under an
         ->assertSee('Total quantity: 3.5000')
         ->assertSee('Fractionable: Yes')
         ->assertDontSee('private/internal/receipt.pdf')
+        ->assertDontSee('workspace-profile-evidence.pdf')
+        ->assertDontSee('4096 bytes')
         ->assertDontSee('https://secret-download.example.test/receipt');
 });
 
