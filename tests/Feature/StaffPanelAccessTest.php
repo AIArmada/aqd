@@ -303,3 +303,38 @@ test('staff MFA challenge cannot validate recovery codes after authenticator rem
         ->assertSessionMissing('staff_mfa_verified_user_id');
     expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toHaveCount(1);
 });
+
+test('staff challenge is localized and never flashes submitted authentication credentials', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('unused-recovery-code')]);
+
+    $this->actingAs($staff, 'web')->withSession(['locale' => 'ms'])
+        ->get(route('staff.mfa.challenge'))
+        ->assertOk()
+        ->assertSee('Sahkan log masuk kakitangan anda')
+        ->assertSee('Kod pemulihan');
+
+    $this->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'code' => '123456',
+        'recovery_code' => 'invalid-recovery-code',
+    ])->assertRedirect(route('staff.mfa.challenge'))
+        ->assertSessionHasErrors(['recovery_code' => 'Kod tidak sah atau telah digunakan.'])
+        ->assertSessionMissing('_old_input.code')
+        ->assertSessionMissing('_old_input.recovery_code')
+        ->assertSessionMissing('staff_mfa_verified_user_id');
+
+    $this->get(route('staff.mfa.challenge'))
+        ->assertOk()
+        ->assertSee('aria-describedby="recovery-code-error"', false)
+        ->assertDontSee('invalid-recovery-code');
+
+    $this->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'code' => str_repeat('1', 129),
+        'recovery_code' => 'unused-recovery-code',
+    ])->assertSessionHasErrors('code')
+        ->assertSessionMissing('_old_input.code')
+        ->assertSessionMissing('_old_input.recovery_code');
+
+    expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toHaveCount(1);
+});

@@ -50,13 +50,13 @@ class StaffMfaChallengeController extends Controller
         $recoveryCode = trim((string) ($validated['recovery_code'] ?? ''));
 
         if ($code === '' && $recoveryCode === '') {
-            throw ValidationException::withMessages(['code' => 'Enter an authenticator code or a recovery code.']);
+            throw ValidationException::withMessages(['code' => __('staff.mfa_required')]);
         }
 
         $limiterKey = 'staff-mfa:'.hash('sha256', $user->getAuthIdentifier().'|'.$request->ip());
 
         if (RateLimiter::tooManyAttempts($limiterKey, 5)) {
-            throw ValidationException::withMessages(['code' => 'Too many attempts. Try again later.']);
+            throw ValidationException::withMessages(['code' => __('staff.mfa_rate_limited')]);
         }
 
         RateLimiter::hit($limiterKey, 60);
@@ -65,7 +65,7 @@ class StaffMfaChallengeController extends Controller
             : $authentication->verifyCode($code, $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true);
 
         if (! $valid) {
-            throw ValidationException::withMessages(['code' => 'The code is invalid or has already been used.']);
+            throw ValidationException::withMessages([$recoveryCode !== '' ? 'recovery_code' : 'code' => __('staff.mfa_invalid')]);
         }
 
         RateLimiter::clear($limiterKey);
