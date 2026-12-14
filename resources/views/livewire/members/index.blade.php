@@ -16,6 +16,24 @@
             <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('app.members_invite_action') }}</flux:button>
         </form>
     </section>
+    <section class="app-card rounded-2xl p-5 sm:p-7">
+        <flux:heading size="lg">{{ __('app.invitation_pending_title') }}</flux:heading>
+        <flux:text class="mt-2">{{ __('app.invitation_pending_intro') }}</flux:text>
+        <div class="mt-4 space-y-3">
+            @forelse ($pendingInvitations as $invite)
+                <div wire:key="invite-{{ $invite->id }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 py-3 dark:border-zinc-700">
+                    <div class="min-w-0 break-all">
+                        <div class="font-medium">{{ $invite->email }}</div>
+                        <flux:text>{{ __('app.member_roles.'.$invite->role->value) }} · {{ __('app.invitation_expires', ['date' => $invite->expires_at->timezone($profile->timezone)->format('Y-m-d H:i')]) }}</flux:text>
+                    </div>
+                    <flux:button wire:click="cancelInvitation('{{ $invite->id }}')" wire:confirm="{{ __('app.invitation_cancel_confirm') }}" wire:loading.attr="disabled" variant="danger">{{ __('app.invitation_cancel') }}</flux:button>
+                </div>
+            @empty
+                <flux:text>{{ __('app.invitation_pending_empty') }}</flux:text>
+            @endforelse
+            <flux:error name="invite" />
+        </div>
+    </section>
     <section class="app-card overflow-hidden rounded-2xl">
         <div class="border-b border-zinc-200/80 px-5 py-5 dark:border-zinc-700/80"><flux:heading size="lg">{{ __('app.members_current') }}</flux:heading></div>
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">

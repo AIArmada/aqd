@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Members;
 
 use App\Features\PromiseTracker\Actions\Data\ChangeMemberRoleData;
 use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
+use App\Features\PromiseTracker\Actions\Profiles\CancelInvitation;
 use App\Features\PromiseTracker\Actions\Profiles\CancelWorkspaceOwnership;
 use App\Features\PromiseTracker\Actions\Profiles\ChangeMemberRole;
 use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
@@ -55,6 +56,16 @@ final class Index extends Component
         $this->reset(['email']);
     }
 
+    public function cancelInvitation(string $inviteId, CancelInvitation $cancel): void
+    {
+        Gate::authorize('manageMembers', $this->profile);
+        abort_unless(Str::isUuid($inviteId), 404);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $cancel->handle($user, $this->profile, $inviteId);
+        $this->reset('latestInvitationLink');
+    }
+
     public function changeRole(string $memberId, string $role, ChangeMemberRole $changeMemberRole): void
     {
         Gate::authorize('manageMembers', $this->profile);
@@ -102,6 +113,7 @@ final class Index extends Component
 
         return view('livewire.members.index', [
             'members' => $this->profile->members()->with('user')->whereNull('revoked_at')->get(),
+            'pendingInvitations' => $this->profile->invites()->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->latest()->get(),
             'ownershipOffer' => ProfileOwnershipOffer::query()->where('profile_id', $this->profile->getKey())->with('recipient.user')->first(),
         ])
             ->layout('layouts.app', ['title' => __('app.members_title')]);

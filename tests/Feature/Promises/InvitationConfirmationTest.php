@@ -3,6 +3,7 @@
 use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
 use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
+use App\Features\PromiseTracker\EntryPoints\Livewire\Members\Index;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -61,5 +62,30 @@ test('deleting an account revokes old pending invitations addressed to it', func
 
     $replacement = User::factory()->create(['email' => $email]);
     $this->actingAs($replacement)->get(route('invitations.show', ['token' => $token]))->assertNotFound();
+    $this->postJson(route('invitations.accept', ['token' => $token]))->assertUnprocessable();
+});
+
+test('owners can cancel only their own pending invitations and tokens cannot be reused', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    $recipient = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $otherProfile = $other->financialProfiles()->firstOrFail();
+    $data = InviteMemberData::fromInput(['email' => $recipient->email, 'role' => MemberRole::Viewer->value]);
+    $invite = app(InviteMember::class)->handle($owner, $profile, $data);
+    $foreign = app(InviteMember::class)->handle($other, $otherProfile, $data);
+    $token = (string) $invite->getAttribute('token');
+
+    Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
+        ->call('cancelInvitation', $foreign->getKey())->assertNotFound();
+    Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
+        ->assertSee($recipient->email)
+        ->call('cancelInvitation', $invite->getKey())->assertHasNoErrors()
+        ->assertSee(__('app.invitation_pending_empty'));
+
+    expect($invite->fresh()->revoked_at)->not->toBeNull()
+        ->and($foreign->fresh()->revoked_at)->toBeNull();
+
+    $this->actingAs($recipient)->get(route('invitations.show', ['token' => $token]))->assertNotFound();
     $this->postJson(route('invitations.accept', ['token' => $token]))->assertUnprocessable();
 });
