@@ -31,8 +31,7 @@ public boundary is worth introducing.
 Entrypoints adapt transport; concrete Actions implement local use cases.
 Add Api contracts/values only when another feature needs a public boundary.
 Read feature.json for durable resource ownership before changing writes.
-Keep Models internal. Named Actions/Persistence classes listed in feature.json may write owned state.
-If you add a write path, add its class to the matching resource in feature.json.
+Keep Models internal unless an existing native consumer needs an explicit exported contract. Native Actions, Persistence and Models may write resources owned by this feature. Declare new durable resources in the owns list; export only real cross-boundary contracts. The feature service provider is registered natively in bootstrap/providers.php. Dune is development-only.
 If overriding FeatureServiceProvider::boot(), call parent::boot().
 
 Framework-managed tables (`sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
@@ -48,7 +47,6 @@ from `.env`, then override the test database and schema:
 ```sh
 set -a; eval "$(grep -E '^(DB_|REDIS_)' .env)"; set +a
 DB_DATABASE=promise_staging DB_SEARCH_PATH=promise_test php artisan test --compact
-composer architecture:test
-composer types:check
+composer dune:check
 vendor/bin/pint --test --format agent
 ```
