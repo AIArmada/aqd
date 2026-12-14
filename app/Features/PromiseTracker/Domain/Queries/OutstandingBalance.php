@@ -50,7 +50,7 @@ final class OutstandingBalance
                 unset($this->cache[$key]);
             }
 
-            return $this->moneyBalanceQuery->forObligations($keys);
+            return $this->moneyBalanceQuery->forObligations(array_values($keys));
         }
         $missing = array_values(array_filter($keys, fn (string $key): bool => ! array_key_exists($key, $this->cache)));
 
