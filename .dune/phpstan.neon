@@ -1,12 +1,12 @@
 includes:
-    - ../vendor/larastan/larastan/extension.neon
+    - "../vendor/larastan/larastan/extension.neon"
 
 parameters:
+    customRulesetUsed: true
     level: 8
-    reportUnmatchedIgnoredErrors: true
     ignoreErrors:
         -
-            identifier: missingType.generics
+            identifier: 'missingType.generics'
             reportUnmatched: false
     configDirectories:
         - "%currentWorkingDirectory%/config"
@@ -22,13 +22,8 @@ services:
         class: AIArmada\Dune\OwnershipCacheMeta
         arguments:
             projectRoot: %currentWorkingDirectory%
+            contextMembers: ["."]
         tags:
             - phpstan.resultCacheMetaExtension
-    -
-        class: AIArmada\Dune\MethodCallableOwnershipRule
-        tags:
-            - phpstan.rules.rule
-    -
-        class: AIArmada\Dune\StaticCallableOwnershipRule
-        tags:
-            - phpstan.rules.rule
+    errorFormatter.dune:
+        class: AIArmada\Dune\AnalysisErrorFormatter
