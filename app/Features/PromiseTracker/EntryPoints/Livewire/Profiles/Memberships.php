@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 final class Memberships extends Component
@@ -24,6 +25,7 @@ final class Memberships extends Component
         $this->validate(['password' => $this->currentPasswordRules()]);
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($membershipId), 404);
         $member = $this->memberships($user)->whereKey($membershipId)->firstOrFail();
         $remove->handle($user, $member);
         $this->reset('password');
