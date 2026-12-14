@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
 use App\Features\PromiseTracker\Actions\Shares\RevokeRecordShare;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -21,6 +22,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
+use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Notifications\NotificationCenter;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -628,4 +630,75 @@ test('share lifetimes cannot exceed the bounded expiry window or issue expired l
     $this->travel(2)->minutes();
     expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, $data))->toThrow(ValidationException::class)
         ->and($record->shares()->count())->toBe(0);
+});
+
+test('local midnight changes instalment presentation without invalidating a reviewed dispute', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-01-10 23:59:00', 'Asia/Kuala_Lumpur'));
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $profile->forceFill(['timezone' => 'Asia/Kuala_Lumpur'])->save();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Midnight dispute',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->instalments()->create([
+        'sequence' => 1,
+        'due_on' => today($profile->timezone)->toDateString(),
+        'amount_minor' => 10000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $view = app(RecordShareView::class);
+    $before = $view->forShare($share['share']);
+    expect($before['instalments'][0]['status'])->toBe(InstalmentStatus::Pending->value);
+
+    $this->travel(2)->minutes();
+    $after = $view->forShare($share['share']->fresh());
+    expect($after['instalments'][0]['status'])->toBe(InstalmentStatus::Overdue->value)
+        ->and($after['agreement_hash'])->toBe($before['agreement_hash'])
+        ->and($after['dispute_hash'])->toBe($before['dispute_hash']);
+
+    $this->post(route('shares.dispute', ['token' => $share['token']]), [
+        'name' => 'Guest',
+        'obligationId' => $obligation->getKey(),
+        'disputeHash' => $before['dispute_hash'],
+    ])->assertRedirect();
+    expect($obligation->fresh()->status)->toBe(ObligationStatus::Disputed)
+        ->and($share['share']->fresh()->disputed_obligation_id)->toBe($obligation->getKey());
+});
+
+test('actual instalment progress still invalidates the previous dispute revision', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Instalment dispute progress',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->instalments()->create([
+        'sequence' => 1,
+        'due_on' => today($profile->timezone)->addDay()->toDateString(),
+        'amount_minor' => 10000,
+        'currency' => 'MYR',
+        'paid_minor' => 0,
+    ]);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $view = app(RecordShareView::class);
+    $before = $view->forShare($share['share']);
+    app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(1000, 'MYR', today($profile->timezone)->toDateString()));
+    $after = $view->forShare($share['share']->fresh());
+    expect($after['instalments'][0]['paid_minor'])->toBe(1000)
+        ->and($after['agreement_hash'])->toBe($before['agreement_hash'])
+        ->and($after['dispute_hash'])->not->toBe($before['dispute_hash']);
+
+    $this->postJson(route('shares.dispute', ['token' => $share['token']]), [
+        'name' => 'Guest',
+        'obligationId' => $obligation->getKey(),
+        'disputeHash' => $before['dispute_hash'],
+    ])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    expect($share['share']->fresh()->disputed_at)->toBeNull();
 });

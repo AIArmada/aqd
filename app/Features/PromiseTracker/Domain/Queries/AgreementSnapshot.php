@@ -115,7 +115,6 @@ final readonly class AgreementSnapshot
                 'instalments' => $obligation->instalments->sortBy('sequence')->map(fn (Instalment $instalment): array => [
                     'sequence' => $instalment->sequence,
                     'paid_minor' => $instalment->paid_minor,
-                    'status' => $instalment->status($record->profile->timezone)->value,
                 ])->values()->all(),
             ])->values()->all(),
         ]);
