@@ -33,7 +33,7 @@ return [
         'eyebrow' => 'Your control', 'title' => 'Deletion Policy', 'updated' => '6 September 2026',
         'intro' => 'Export your information before deleting your account if you may need the history later.',
         'sections' => [
-            ['title' => 'What deletion does', 'body' => 'Self-service deletion removes the account and its eligible personal records only when the safety checks pass. Other people’s private notes are not deleted with your workspace. Shared financial history, evidence and support records may prevent immediate deletion.', 'items' => []],
+            ['title' => 'What deletion does', 'body' => 'Self-service deletion removes the account and its eligible personal records only when the safety checks pass. Other people’s private notes are not deleted with your workspace. Eligible shared financial and closed support history can remain after explicit retention consent, with historical actor identifiers preserved but account credentials removed. Private ownership conflicts, active support access and protected evidence can still prevent deletion.', 'items' => []],
             ['title' => 'How to request help', 'body' => 'Use account settings to export accessible records, recover eligible private records from a former workspace, manage your own notes, or request deletion. If deletion is blocked, follow the reason shown in Settings; do not assume all records can be erased immediately.', 'items' => []],
         ],
     ],

@@ -94,7 +94,7 @@ final class Index extends Component
                 ])
                 ->latest()
                 ->get(),
-        ])->layout('layouts.app', ['title' => 'Imports']);
+        ])->layout('layouts.app', ['title' => __('app.import_title')]);
     }
 
     private function row(string $rowId): ImportRow

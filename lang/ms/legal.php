@@ -33,7 +33,7 @@ return [
         'eyebrow' => 'Kawalan anda', 'title' => 'Dasar Pemadaman', 'updated' => '6 September 2026',
         'intro' => 'Eksport maklumat anda sebelum memadam akaun jika anda mungkin memerlukan sejarah tersebut kemudian.',
         'sections' => [
-            ['title' => 'Kesan pemadaman', 'body' => 'Pemadaman kendiri membuang akaun dan rekod peribadi yang layak hanya apabila semakan keselamatan lulus. Nota peribadi orang lain tidak dipadamkan bersama ruang kerja anda. Sejarah kewangan dikongsi, bukti dan rekod sokongan mungkin menghalang pemadaman segera.', 'items' => []],
+            ['title' => 'Kesan pemadaman', 'body' => 'Pemadaman kendiri membuang akaun dan rekod peribadi yang layak hanya apabila semakan keselamatan lulus. Nota peribadi orang lain tidak dipadamkan bersama ruang kerja anda. Sejarah kewangan dikongsi dan sejarah sokongan yang telah ditutup dan layak boleh dikekalkan selepas persetujuan penyimpanan yang jelas, dengan pengecam pelaku sejarah dikekalkan tetapi kelayakan log masuk dibuang. Konflik pemilikan peribadi, akses sokongan aktif dan bukti dilindungi masih boleh menghalang pemadaman.', 'items' => []],
             ['title' => 'Cara meminta bantuan', 'body' => 'Gunakan Tetapan untuk mengeksport rekod yang boleh diakses, memulihkan rekod peribadi yang layak daripada ruang kerja terdahulu, mengurus nota sendiri atau memohon pemadaman. Jika pemadaman dihalang, ikuti sebab yang dipaparkan dalam Tetapan; jangan anggap semua rekod boleh dipadam serta-merta.', 'items' => []],
         ],
     ],

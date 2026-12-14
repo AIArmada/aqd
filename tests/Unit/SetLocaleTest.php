@@ -43,6 +43,7 @@ class SetLocaleTest extends TestCase
         self::assertSame('ms', app()->getLocale());
         self::assertSame(204, $response->getStatusCode());
     }
+
     public function test_it_prefers_supported_session_locale_and_ignores_an_invalid_session_locale(): void
     {
         config(['app.locale' => 'en']);

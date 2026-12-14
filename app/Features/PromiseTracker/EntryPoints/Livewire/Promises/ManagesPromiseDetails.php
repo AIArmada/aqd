@@ -18,7 +18,6 @@ use App\Features\PromiseTracker\Actions\Records\UpdatePromiseDetails;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\PromiseShowData;
 use Illuminate\Support\Facades\Gate;
 

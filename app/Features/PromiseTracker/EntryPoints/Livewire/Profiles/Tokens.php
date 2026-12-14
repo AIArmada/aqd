@@ -66,6 +66,6 @@ final class Tokens extends Component
         return view('livewire.profiles.tokens', [
             'tokens' => $this->profile->apiTokens()->latest()->get(),
             'abilityOptions' => ApiTokenAbility::cases(),
-        ])->layout('layouts.app', ['title' => 'API tokens']);
+        ])->layout('layouts.app', ['title' => __('app.token_title')]);
     }
 }
