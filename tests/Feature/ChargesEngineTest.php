@@ -848,3 +848,51 @@ test('live charge preview rejects malformed and disallowed unsaved terms without
     expect($query->forDraft($obligation->fresh(), $input, now()))->toHaveCount(6);
     expect($query->forDraft($obligation->fresh(), array_replace($input, ['cap' => 'invalid']), now()))->toBe([]);
 });
+
+test('balance breakdown nets reverse cash movements and signed reductions against the original direction', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Reversed balance breakdown',
+        'direction' => Direction::Receivable->value,
+        'amount' => '100.00',
+    ], 'MYR'))->obligations()->sole();
+    $writer = app(RecordMoneyMovement::class);
+    $query = app(BalanceBreakdown::class);
+    $writer->handle($user, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+
+    expect($query->forCurrency($obligation, 'MYR')['settled_total'])->toBe(12500)
+        ->and(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(-2500);
+
+    $writer->handle($user, $obligation, RecordMovementData::confirmed(1000, 'MYR', MoneyEntry::Forgiveness, $date));
+    $writer->handle($user, $obligation, RecordMovementData::settlement(1500, 'MYR', $date));
+
+    expect($query->forCurrency($obligation, 'MYR'))->toBe([
+        'principal_in' => 10000,
+        'charges_in' => 0,
+        'settled_total' => 10000,
+        'unpaid_charges' => 0,
+        'unpaid_principal' => 0,
+    ])->and(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(0);
+});
+
+test('balance breakdown preserves the outstanding principal when net settlement is negative', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Additional net outflow',
+        'direction' => Direction::Receivable->value,
+        'amount' => '100.00',
+    ], 'MYR'))->obligations()->sole();
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(500, 'MYR', MoneyEntry::Payment, $date));
+
+    expect(app(BalanceBreakdown::class)->forCurrency($obligation, 'MYR'))->toBe([
+        'principal_in' => 10000,
+        'charges_in' => 0,
+        'settled_total' => -500,
+        'unpaid_charges' => 0,
+        'unpaid_principal' => 10500,
+    ])->and(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(10500);
+});

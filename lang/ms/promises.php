@@ -115,6 +115,7 @@ return [
     'borrowed' => 'Dipinjam',
     'charges' => 'Caj',
     'paid' => 'Dibayar',
+    'net_settled' => 'Penyelesaian bersih',
     'remaining_principal' => 'Baki pokok',
     'remaining_charges' => 'Baki caj',
     'final_due' => 'Tarikh akhir terakhir :date',

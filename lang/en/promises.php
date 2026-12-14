@@ -115,6 +115,7 @@ return [
     'borrowed' => 'Borrowed',
     'charges' => 'Charges',
     'paid' => 'Paid',
+    'net_settled' => 'Net settled',
     'remaining_principal' => 'Remaining principal',
     'remaining_charges' => 'Remaining charges',
     'final_due' => 'Final due :date',

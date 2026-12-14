@@ -12,7 +12,7 @@
                 <dl wire:key="breakdown-{{ $currency }}" class="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-zinc-500 sm:grid-cols-3">
                     <div><dt>{{ __('promises.borrowed') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['principal_in'], $currency) }}</dd></div>
                     <div><dt>{{ __('promises.charges') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['charges_in'], $currency) }}</dd></div>
-                    <div><dt>{{ __('promises.paid') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['settled_total'], $currency) }}</dd></div>
+                    <div><dt>{{ __('promises.net_settled') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['settled_total'], $currency) }}</dd></div>
                     <div><dt>{{ __('promises.remaining_principal') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_principal'], $currency) }}</dd></div>
                     <div><dt>{{ __('promises.remaining_charges') }}</dt><dd class="font-medium text-zinc-800 dark:text-zinc-200">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_charges'], $currency) }}</dd></div>
                 </dl>
