@@ -25,6 +25,7 @@ test('opening an invitation does not join a workspace and only the verified reci
     $this->actingAs($recipient)->get(route('invitations.show', ['token' => $token]))
         ->assertOk()
         ->assertSee(__('app.invitation_accept'))
+        ->assertSee(__('app.invitation_role', ['role' => __('app.member_roles.editor')]))
         ->assertHeader('Referrer-Policy', 'no-referrer');
 
     expect($invite->fresh()->accepted_at)->toBeNull()
