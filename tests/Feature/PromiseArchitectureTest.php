@@ -51,3 +51,12 @@ test('native provider registration exposes feature routes and commands without a
         ->and(Artisan::all())->toHaveKeys(['charges:generate-due', 'reminders:send-due', 'support-access:expire'])
         ->and(Artisan::all())->not->toHaveKeys(['platform:cache', 'platform:clear']);
 });
+
+test('promise feature registration and resource ownership use the canonical manifest without a runtime Dune dependency', function (): void {
+    $manifest = json_decode(File::get(app_path('Features/PromiseTracker/feature.json')), true, 512, JSON_THROW_ON_ERROR);
+
+    expect(array_is_list($manifest['owns']))->toBeTrue()
+        ->and($manifest['owns'])->toContain('table:records', 'table:obligations', 'store:private')
+        ->and($manifest['exports'])->toContain('FeatureServiceProvider.php')
+        ->and(app()->getProvider(FeatureServiceProvider::class))->not->toBeNull();
+});

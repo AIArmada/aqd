@@ -93,7 +93,8 @@
         ],
         "test": [
             "Composer\\Config::disableProcessTimeout",
-            "@quality",
+            "@quality:pint",
+            "@quality:rector",
             "@dune:check",
             "@dune:tests"
         ],
@@ -113,13 +114,12 @@
         "dune:routes:compare": "@php vendor/bin/dune routes:compare",
         "ci": [
             "Composer\\Config::disableProcessTimeout",
-            "@quality",
+            "@quality:pint",
+            "@quality:rector",
             "@dune:ci"
         ],
-        "quality": [
-            "@php vendor/bin/pint --test -v",
-            "@php vendor/bin/rector process --dry-run"
-        ]
+        "quality:pint": "pint --test -v --cache-file=.dune/cache/pint.cache",
+        "quality:rector": "rector process --dry-run --no-progress-bar"
     },
     "extra": {
         "laravel": {

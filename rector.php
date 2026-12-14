@@ -13,4 +13,5 @@ return RectorConfig::configure()
         __DIR__.'/tests',
     ])
     ->withSkip([__DIR__.'/bootstrap/cache/*'])
+    ->withCache(cacheDirectory: __DIR__.'/.dune/cache/rector')
     ->withPhpSets();
