@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
+use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\EntryPoints\Auth\FortifyServiceProvider;
@@ -39,12 +40,14 @@ use App\Features\PromiseTracker\Policies\UserPolicy;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class FeatureServiceProvider extends ServiceProvider
 {
@@ -56,6 +59,10 @@ final class FeatureServiceProvider extends ServiceProvider
         $this->app->scoped(SupportAuditLogger::class);
         $this->app->register(FortifyServiceProvider::class);
         $this->app->register(AdminPanelProvider::class);
+
+        $this->callAfterResolving(Handler::class, static function (Handler $handler): void {
+            $handler->map(MoneyRangeException::class, static fn (MoneyRangeException $exception): HttpException => new HttpException(422, __('promises.money_range_exceeded'), $exception));
+        });
 
         Factory::guessFactoryNamesUsing(static function (string $modelName): string {
             /** @var class-string<Factory<Model>> $factory */
