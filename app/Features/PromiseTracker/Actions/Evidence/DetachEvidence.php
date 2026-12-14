@@ -10,7 +10,6 @@ use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 
 final readonly class DetachEvidence
 {
@@ -28,7 +27,7 @@ final readonly class DetachEvidence
             Gate::forUser($user)->authorize('delete', $attachment);
 
             if ($attachment->disk_path !== null) {
-                Storage::disk('private')->delete($attachment->disk_path);
+                DB::table('evidence_disposals')->insert(['disk_path' => $attachment->disk_path]);
             }
 
             $this->activityLogger->record(

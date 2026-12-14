@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker;
 
+use App\Features\PromiseTracker\Commands\DisposeDetachedEvidence;
 use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
@@ -70,6 +71,7 @@ final class FeatureServiceProvider extends ServiceProvider
         }
 
         $this->commands([
+            DisposeDetachedEvidence::class,
             ExpireSupportAccessGrants::class,
             GenerateDueCharges::class,
             SendDueReminders::class,

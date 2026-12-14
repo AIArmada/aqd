@@ -118,7 +118,13 @@ test('voiding a movement leaves its evidence reachable and detaching soft delete
     app(DetachEvidence::class)->handle($user, $attachment);
 
     expect(Attachment::withTrashed()->find($attachment->getKey())?->deleted_at)->not->toBeNull();
+    Storage::disk('private')->assertExists($attachment->disk_path);
+    $this->assertDatabaseHas('evidence_disposals', ['disk_path' => $attachment->disk_path]);
+
+    $this->artisan('evidence:dispose-detached')->assertSuccessful();
+
     Storage::disk('private')->assertMissing($attachment->disk_path);
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $attachment->disk_path]);
     expect(ActivityEntry::query()->where('subject_id', $attachment->getKey())->where('action', 'evidence_detached')->exists())->toBeTrue();
 });
 
@@ -275,4 +281,28 @@ test('external evidence redirects do not expose a private signed referrer or cac
 
     $response = $this->actingAs($owner)->get($url)->assertRedirect('https://example.test/receipt')->assertHeader('Referrer-Policy', 'no-referrer');
     expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+});
+
+test('rolling back evidence detachment retains the file and leaves no disposal request', function () {
+    Storage::fake('private');
+    $user = User::factory()->create();
+    $record = $user->financialProfiles()->firstOrFail()->records()->create([
+        'created_by' => $user->getKey(),
+        'title' => 'Retained evidence',
+    ]);
+    $attachment = app(AttachEvidence::class)->handle(
+        $user,
+        $record,
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('retained.pdf', 10, 'application/pdf')),
+    );
+
+    expect(fn () => DB::transaction(function () use ($user, $attachment): void {
+        app(DetachEvidence::class)->handle($user, $attachment);
+
+        throw new RuntimeException('forced detachment rollback');
+    }))->toThrow(RuntimeException::class, 'forced detachment rollback');
+
+    expect($attachment->fresh()->deleted_at)->toBeNull();
+    $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $attachment->disk_path]);
+    Storage::disk('private')->assertExists($attachment->disk_path);
 });

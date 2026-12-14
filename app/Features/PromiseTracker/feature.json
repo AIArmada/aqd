@@ -8,6 +8,7 @@
         "table:attachments",
         "table:budget_periods",
         "table:commitment_subjects",
+        "table:evidence_disposals",
         "table:exchange_rates",
         "table:financial_profiles",
         "table:import_batches",
