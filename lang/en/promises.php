@@ -217,6 +217,7 @@ return [
     'commitment_history' => 'Commitments keep progress in their note and completion history.', 'activity' => 'Activity', 'activity_intro' => 'A quiet record of changes to this promise.',
     'system' => 'System', 'no_activity' => 'No activity recorded yet.', 'full_history_export' => 'Full history is available in export.',
     'danger_zone' => 'Danger zone', 'delete_empty_only' => 'This promise has no protected movement, return, evidence or acknowledgement history.',
+    'restart_single_part_only' => 'Restart is available only for a promise with one part. Create a separate promise instead.',
     'restart_promise' => 'Restart promise', 'restart_confirm' => 'Delete this promise and start a fresh copy? This cannot be undone.',
     'delete_promise' => 'Delete promise', 'delete_confirm' => 'Delete this promise? This cannot be undone.', 'deletion_unavailable' => 'Deletion unavailable',
     'delete_requirements' => 'A promise with confirmed or corrected financial history, returns, evidence, acknowledgements or disputes cannot be deleted. Archive it instead.',

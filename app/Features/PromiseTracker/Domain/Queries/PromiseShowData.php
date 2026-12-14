@@ -24,12 +24,11 @@ final class PromiseShowData
     }
 
     /** @return array<string, string> */
-    public function prefill(Record $record): array
+    public function prefill(Record $record, string $obligationId): array
     {
         $obligation = $record->obligations()
             ->with(['quantitySubject', 'commitmentSubject', 'moneySubject'])
-            ->oldest('created_at')
-            ->oldest('id')
+            ->whereKey($obligationId)
             ->firstOrFail();
         $primaryParty = $record->partyLinks()
             ->where('role', PartyRole::Counterparty->value)

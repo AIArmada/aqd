@@ -7,6 +7,7 @@ use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\User;
@@ -78,4 +79,56 @@ test('relationship shortcuts target the exact part and never grant viewer write 
     ]);
     $this->actingAs($viewer)->get(route('people.show', [$profile, $party]))
         ->assertOk()->assertDontSee($url.'#promise-summary')->assertDontSee($url.'#promise-message');
+});
+
+test('copying a promise prefills the selected part without deleting the original', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Copy selected',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $second = app(AddObligation::class)->handle($user, $record, AddObligationData::fromInput([
+        'direction' => Direction::Receivable->value,
+        'subjectType' => SubjectType::Commitment->value,
+        'doneCriteria' => 'Return the signed agreement',
+    ], 'MYR'));
+
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
+        ->call('selectObligation', $second->getKey())
+        ->call('addAnotherLikeThis')
+        ->assertRedirect(route('promises.create', $profile));
+
+    $prefill = session('promise-prefill.'.$user->getKey().'.'.$profile->getKey());
+    expect($prefill['direction'])->toBe(Direction::Receivable->value)
+        ->and($prefill['subjectType'])->toBe(SubjectType::Commitment->value)
+        ->and($prefill['doneCriteria'])->toBe('Return the signed agreement')
+        ->and($record->obligations()->count())->toBe(2);
+});
+
+test('restart cannot discard the other parts of a multi-part promise', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Keep both commitments',
+        'direction' => Direction::Payable->value,
+        'subjectType' => SubjectType::Commitment->value,
+        'doneCriteria' => 'Send the documents',
+    ], 'MYR'));
+    $second = app(AddObligation::class)->handle($user, $record, AddObligationData::fromInput([
+        'direction' => Direction::Receivable->value,
+        'subjectType' => SubjectType::Commitment->value,
+        'doneCriteria' => 'Sign the documents',
+    ], 'MYR'));
+
+    expect($record->canBeDeleted())->toBeTrue();
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
+        ->call('selectObligation', $second->getKey())
+        ->assertDontSee(__('promises.restart_promise'))
+        ->call('restart')
+        ->assertHasErrors('record');
+
+    expect($record->fresh())->not->toBeNull()
+        ->and($record->obligations()->count())->toBe(2);
 });

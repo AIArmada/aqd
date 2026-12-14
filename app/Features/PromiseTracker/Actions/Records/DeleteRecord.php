@@ -15,18 +15,22 @@ final readonly class DeleteRecord
 {
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
-    public function handle(User $user, Record $record): void
+    public function handle(User $user, Record $record, ?string $restartPartId = null): void
     {
         $record->loadMissing('profile');
         Gate::forUser($user)->authorize('delete', $record);
 
-        DB::transaction(function () use ($user, $record): void {
+        DB::transaction(function () use ($user, $record, $restartPartId): void {
             $lockedRecord = Record::query()
                 ->whereKey($record->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
             $lockedRecord->loadMissing('profile');
             Gate::forUser($user)->authorize('delete', $lockedRecord);
+
+            if ($restartPartId !== null && ($lockedRecord->obligations()->count() !== 1 || ! $lockedRecord->obligations()->whereKey($restartPartId)->exists())) {
+                throw ValidationException::withMessages(['record' => __('promises.restart_single_part_only')]);
+            }
 
             if (! $lockedRecord->canBeDeleted()) {
                 throw ValidationException::withMessages([

@@ -216,6 +216,7 @@ return [
     'commitment_history' => 'Kemajuan komitmen dicatat dalam nota dan sejarah penyelesaian.', 'activity' => 'Aktiviti', 'activity_intro' => 'Rekod ringkas perubahan pada janji ini.',
     'system' => 'Sistem', 'no_activity' => 'Tiada aktiviti direkodkan lagi.', 'full_history_export' => 'Sejarah penuh tersedia dalam eksport.',
     'danger_zone' => 'Zon bahaya', 'delete_empty_only' => 'Janji ini tiada sejarah transaksi, pemulangan, bukti atau pengakuan yang dilindungi.',
+    'restart_single_part_only' => 'Mulakan semula hanya tersedia untuk janji yang mempunyai satu bahagian. Cipta janji berasingan.',
     'restart_promise' => 'Mulakan semula janji', 'restart_confirm' => 'Padam janji ini dan mulakan salinan baharu? Tindakan ini tidak boleh dibuat asal.',
     'delete_promise' => 'Padam janji', 'delete_confirm' => 'Padam janji ini? Tindakan ini tidak boleh dibuat asal.', 'deletion_unavailable' => 'Pemadaman tidak tersedia',
     'delete_requirements' => 'Janji dengan sejarah kewangan yang disahkan atau dibetulkan, pemulangan, bukti, pengakuan atau pertikaian tidak boleh dipadam. Arkibkan janji tersebut.',

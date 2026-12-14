@@ -477,8 +477,8 @@ final class Show extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         Gate::authorize('view', $this->record);
-        $prefill = $promiseShowData->prefill($this->record);
-        $deleteRecord->handle($user, $this->record);
+        $prefill = $promiseShowData->prefill($this->record, $this->selectedObligationId);
+        $deleteRecord->handle($user, $this->record, $this->selectedObligationId);
         session()->flash('promise-prefill.'.$user->getKey().'.'.$this->profile->getKey(), $prefill);
         $this->redirectRoute('promises.create', ['profile' => $this->profile], navigate: true);
     }
@@ -487,7 +487,7 @@ final class Show extends Component
     {
         Gate::authorize('createObligation', $this->profile);
         Gate::authorize('view', $this->record);
-        session()->flash('promise-prefill.'.$this->user()->getKey().'.'.$this->profile->getKey(), $promiseShowData->prefill($this->record));
+        session()->flash('promise-prefill.'.$this->user()->getKey().'.'.$this->profile->getKey(), $promiseShowData->prefill($this->record, $this->selectedObligationId));
         $this->redirectRoute('promises.create', ['profile' => $this->profile], navigate: true);
     }
 
@@ -950,6 +950,7 @@ final class Show extends Component
             'recordStatus' => $recordStatus->fromStatuses($obligations->pluck('status')),
             'shares' => $this->record->shares()->latest('created_at')->get(),
             'canDeleteRecord' => $this->record->canBeDeleted(),
+            'canRestartRecord' => $obligations->count() === 1,
             'messagePreview' => $message['message'],
             'whatsAppUrl' => $message['whatsAppUrl'],
             'messageTemplates' => $message['templates'],
