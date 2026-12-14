@@ -19,6 +19,7 @@ final readonly class CloseSupportCase
     public function handle(User $actor, SupportCase $case): SupportCase
     {
         return DB::transaction(function () use ($actor, $case): SupportCase {
+            $actor = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
             $lockedCase = SupportCase::query()->whereKey($case->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('update', $lockedCase);
 
@@ -30,6 +31,6 @@ final readonly class CloseSupportCase
             $this->auditLogger->record($actor, 'support_case.closed', $lockedCase, $lockedCase->profile, $lockedCase);
 
             return $lockedCase->refresh();
-        });
+        }, attempts: 3);
     }
 }

@@ -1,9 +1,12 @@
 <?php
 
+use App\Features\PromiseTracker\Models\Passkey;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
+use Laravel\Passkeys\Passkeys;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -113,4 +116,44 @@ test('correct password must be provided to update password', function () {
         ->call('updatePassword');
 
     $response->assertHasErrors(['current_password']);
+});
+
+test('native passkeys use UUID identifiers and owner scoped management', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $passkey = $user->passkeys()->create([
+        'name' => 'My device',
+        'credential_id' => 'own-test-credential',
+        'credential' => [],
+    ]);
+    $otherPasskey = $other->passkeys()->create([
+        'name' => 'Other device',
+        'credential_id' => 'other-test-credential',
+        'credential' => [],
+    ]);
+
+    expect(Passkeys::passkeyModel())->toBe(Passkey::class)
+        ->and(Passkeys::userModel())->toBe(User::class)
+        ->and($passkey)->toBeInstanceOf(Passkey::class)
+        ->and(Str::isUuid((string) $passkey->getKey()))->toBeTrue()
+        ->and($passkey->user->getKey())->toBe($user->getKey())
+        ->and($passkey->toArray())->not->toHaveKeys(['credential', 'credential_id']);
+
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+
+    Livewire::test('pages::settings.security')
+        ->assertSee('My device')
+        ->assertDontSee('Other device')
+        ->call('confirmDelete', (string) $otherPasskey->getKey())
+        ->assertStatus(404);
+
+    Livewire::test('pages::settings.security')
+        ->call('confirmDelete', (string) $passkey->getKey())
+        ->assertSet('deletingPasskeyId', (string) $passkey->getKey())
+        ->call('deletePasskey')
+        ->assertHasNoErrors()
+        ->assertDontSee('My device');
+
+    expect($passkey->fresh())->toBeNull()
+        ->and($otherPasskey->fresh())->not->toBeNull();
 });

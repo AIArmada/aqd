@@ -8,18 +8,20 @@ use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class RemoveRecordGuarantor
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, RecordParty $link): void
     {
         DB::transaction(function () use ($user, $link): void {
-            $lockedLink = RecordParty::query()->whereKey($link->getKey())->lockForUpdate()->firstOrFail();
+            $record = $this->writeLock->record((string) $link->record_id);
+            $lockedLink = RecordParty::query()->where('record_id', $record->getKey())->whereKey($link->getKey())->lockForUpdate()->firstOrFail();
             $lockedLink->load('record.profile', 'party');
             Gate::forUser($user)->authorize('update', $lockedLink->record);
 

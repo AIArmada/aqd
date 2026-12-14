@@ -21,7 +21,7 @@ pest()->use(RefreshDatabase::class);
 test('the activity timeline renders phase one and two actions with their actor', function () {
     $user = User::factory()->create(['name' => 'Activity Actor']);
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = $profile->records()->create(['title' => 'Activity promise', 'note' => null, 'is_archived' => false]);
+    $record = $profile->records()->create(['created_by' => $user->getKey(), 'title' => 'Activity promise', 'note' => null, 'is_archived' => false]);
     $moneyObligation = $record->obligations()->create([
         'direction' => Direction::Payable,
         'title' => $record->title,
@@ -108,8 +108,8 @@ test('record activity is capped at fifty entries and does not leak across profil
     $otherUser = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $otherProfile = $otherUser->financialProfiles()->firstOrFail();
-    $record = $profile->records()->create(['title' => 'Private activity', 'note' => null, 'is_archived' => false]);
-    $otherRecord = $otherProfile->records()->create(['title' => 'Other activity', 'note' => null, 'is_archived' => false]);
+    $record = $profile->records()->create(['created_by' => $user->getKey(), 'title' => 'Private activity', 'note' => null, 'is_archived' => false]);
+    $otherRecord = $otherProfile->records()->create(['created_by' => $otherUser->getKey(), 'title' => 'Other activity', 'note' => null, 'is_archived' => false]);
 
     foreach (range(1, 55) as $number) {
         ActivityEntry::create([

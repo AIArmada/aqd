@@ -19,7 +19,7 @@ return new class extends Migration
             $table->date('snoozed_until')->nullable();
             $table->string('channel', 30)->default(ReminderChannel::Database->value);
             $table->string('status', 30)->default(ReminderStatus::Pending->value);
-            $table->foreignUuid('created_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('created_by');
             $table->timestamps();
             $table->index(['obligation_id', 'status']);
         });

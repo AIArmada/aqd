@@ -6,7 +6,6 @@ namespace App\Features\PromiseTracker\Notifications;
 
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
-use App\Features\PromiseTracker\Domain\Money\Money;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -41,27 +40,9 @@ final class ReminderDue extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $title = (string) ($this->payload['title'] ?? 'Promise reminder');
-        $amounts = $this->payload['amount_snapshot'] ?? [];
-        $formattedAmounts = [];
-        foreach ($amounts as $currency => $amount) {
-            $formattedAmounts[] = Money::display((int) $amount, (string) $currency);
-        }
-        $dueOn = $this->payload['due_on_snapshot'] ?? null;
-        $mail = (new MailMessage)
-            ->subject('Reminder: '.$title)
-            ->line('A promise reminder is due.')
-            ->line('Promise: '.$title);
-        if ($formattedAmounts !== []) {
-            $mail->line('Amount: '.implode(', ', $formattedAmounts));
-        }
-        if (is_string($dueOn) && $dueOn !== '') {
-            $mail->line('Due: '.$dueOn);
-        }
-        if (is_string($this->payload['action_url'] ?? null)) {
-            $mail->action('View promise', $this->payload['action_url']);
-        }
-
-        return $mail;
+        return (new MailMessage)
+            ->subject(__('app.reminder_email_subject'))
+            ->line(__('app.reminder_email_body'))
+            ->action(__('app.reminder_email_action'), route('home'));
     }
 }

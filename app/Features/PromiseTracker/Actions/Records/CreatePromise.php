@@ -31,11 +31,14 @@ final readonly class CreatePromise
         Gate::forUser($user)->authorize('createObligation', $profile);
 
         return DB::transaction(function () use ($user, $profile, $data): Record {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('createObligation', $profile);
+
             $party = $this->resolveCounterparty->handle($profile, ResolveCounterpartyData::fromInput([
                 'name' => $data->partyName,
                 'partyId' => $data->partyId,
                 'kind' => PartyKind::Individual->value,
-            ]));
+            ]), $data->visibility->partyOwnerId($user->getKey()));
             $title = $data->purpose ?? $party->display_name;
             $record = $profile->records()->create([
                 'title' => $title,

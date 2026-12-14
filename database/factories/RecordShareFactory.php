@@ -23,11 +23,12 @@ class RecordShareFactory extends Factory
             'record_id' => Record::factory(),
             'token_hash' => hash('sha256', Str::random(64)),
             'created_by' => User::factory(),
-            'expires_at' => null,
+            'expires_at' => now()->addDays(7),
             'revoked_at' => null,
             'acknowledged_at' => null,
             'acknowledged_name' => null,
             'disputed_at' => null,
+            'disputed_obligation_id' => null,
             'disputed_name' => null,
             'dispute_note' => null,
         ];

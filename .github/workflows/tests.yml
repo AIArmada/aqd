@@ -179,6 +179,17 @@ jobs:
           path: .dune/cache/rector
           key: ${{ steps.rector-cache.outputs.cache-primary-key }}
 
+      - name: Install Chromium for browser acceptance
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify bilingual desktop and mobile browser flows
+        env:
+          SESSION_DRIVER: database
+          APP_URL: http://localhost:8000
+        run: |
+          php artisan db:seed --force
+          npm run test:browser
+
       - name: Verify production boot without dev dependencies
         env:
           APP_ENV: production

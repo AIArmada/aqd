@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Records;
 
 use App\Features\PromiseTracker\Actions\Data\RecordGuarantorData;
+use App\Features\PromiseTracker\Actions\Data\ResolveCounterpartyData;
+use App\Features\PromiseTracker\Actions\Parties\ResolveCounterparty;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
@@ -13,22 +15,25 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class AddRecordGuarantor
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly ResolveCounterparty $resolveCounterparty, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, Record $record, RecordGuarantorData $data): RecordParty
     {
         return DB::transaction(function () use ($user, $record, $data): RecordParty {
+            $record = $this->writeLock->record((string) $record->getKey());
             $record->loadMissing('profile');
             Gate::forUser($user)->authorize('update', $record);
 
+            $privateOwnerId = $record->visibility->partyOwnerId($user->getKey());
             if ($data->partyId !== null) {
-                $party = Party::query()
+                $party = Party::query()->inNamespace($privateOwnerId)
                     ->whereKey($data->partyId)
                     ->where('profile_id', $record->profile_id)
                     ->where('status', PartyStatus::Active->value)
@@ -37,12 +42,10 @@ final readonly class AddRecordGuarantor
                     throw ValidationException::withMessages(['partyId' => 'Choose an active party from this profile.']);
                 }
             } else {
-                $party = Party::query()->create([
-                    'profile_id' => $record->profile_id,
-                    'kind' => PartyKind::Individual,
-                    'display_name' => $data->partyName,
-                    'status' => PartyStatus::Active,
-                ]);
+                $party = $this->resolveCounterparty->handle($record->profile, ResolveCounterpartyData::fromInput([
+                    'name' => $data->partyName,
+                    'kind' => PartyKind::Individual->value,
+                ]), $privateOwnerId);
             }
 
             $existing = RecordParty::query()

@@ -29,6 +29,11 @@ final readonly class CreateApiToken
         }
 
         return DB::transaction(function () use ($user, $profile, $data): ApiToken {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner])) {
+                throw new AuthorizationException;
+            }
+
             $token = Str::random(64);
             $apiToken = ApiToken::query()->create([
                 'profile_id' => $profile->getKey(),
@@ -36,9 +41,10 @@ final readonly class CreateApiToken
                 'name' => $data->name,
                 'token_hash' => hash('sha256', $token),
                 'abilities' => $data->abilities,
+                'expires_at' => now()->addDays(ApiToken::LIFETIME_DAYS),
             ]);
             $apiToken->setAttribute('plain_token', $token);
-            $this->activityLogger->record($profile, $user, $apiToken, 'api_token_created', after: ['name' => $apiToken->name, 'abilities' => $data->abilities]);
+            $this->activityLogger->record($profile, $user, $apiToken, 'api_token_created', after: ['name' => $apiToken->name, 'abilities' => $data->abilities, 'expires_at' => $apiToken->expires_at->toIso8601String()]);
 
             return $apiToken;
         });

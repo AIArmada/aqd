@@ -29,12 +29,14 @@ final readonly class UpdateFinancialProfile
             $before = [
                 'name' => $lockedProfile->name,
                 'timezone' => $lockedProfile->timezone,
+                'country_code' => $lockedProfile->country_code,
                 'interest_free_mode' => $lockedProfile->interest_free_mode,
                 'show_hijri' => $lockedProfile->show_hijri,
             ];
             $lockedProfile->forceFill([
                 'name' => $data->name,
                 'timezone' => $data->timezone,
+                'country_code' => $data->countryCodeProvided ? $data->countryCode : $lockedProfile->country_code,
                 'interest_free_mode' => $data->interestFreeModeProvided ? $data->interestFreeMode : $lockedProfile->interest_free_mode,
                 'show_hijri' => $data->showHijriProvided ? $data->showHijri : $lockedProfile->show_hijri,
             ])->save();
@@ -47,6 +49,7 @@ final readonly class UpdateFinancialProfile
                 after: [
                     'name' => $lockedProfile->name,
                     'timezone' => $lockedProfile->timezone,
+                    'country_code' => $lockedProfile->country_code,
                     'interest_free_mode' => $lockedProfile->interest_free_mode,
                     'show_hijri' => $lockedProfile->show_hijri,
                 ],

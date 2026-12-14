@@ -13,6 +13,8 @@ use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class Tokens extends Component
@@ -24,6 +26,7 @@ final class Tokens extends Component
     /** @var list<string> */
     public array $abilities = [ApiTokenAbility::Read->value, ApiTokenAbility::Write->value];
 
+    #[Locked]
     public ?string $latestPlainToken = null;
 
     public function mount(FinancialProfile $profile): void
@@ -47,6 +50,8 @@ final class Tokens extends Component
 
     public function revoke(string $tokenId, RevokeApiToken $revokeApiToken): void
     {
+        Gate::authorize('update', $this->profile);
+        abort_unless(Str::isUuid($tokenId), 404);
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $token = $this->profile->apiTokens()->whereKey($tokenId)->firstOrFail();
@@ -56,9 +61,11 @@ final class Tokens extends Component
 
     public function render(): View
     {
+        Gate::authorize('update', $this->profile);
+
         return view('livewire.profiles.tokens', [
             'tokens' => $this->profile->apiTokens()->latest()->get(),
             'abilityOptions' => ApiTokenAbility::cases(),
-        ])->layout('layouts.app', ['title' => 'API tokens']);
+        ])->layout('layouts.app', ['title' => __('app.token_title')]);
     }
 }

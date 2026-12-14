@@ -24,6 +24,7 @@ class ApiTokenFactory extends Factory
             'name' => 'Test token',
             'token_hash' => hash('sha256', fake()->unique()->sha256()),
             'abilities' => [ApiTokenAbility::Read->value, ApiTokenAbility::Write->value],
+            'expires_at' => now()->addDays(ApiToken::LIFETIME_DAYS),
             'last_used_at' => null,
         ];
     }

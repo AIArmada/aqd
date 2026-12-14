@@ -1,7 +1,9 @@
 <?php
 
 use App\Features\PromiseTracker\FeatureServiceProvider;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 
 test('promise actions stay independent from the livewire delivery layer', function () {
     foreach (File::allFiles(app_path('Features/PromiseTracker/Actions')) as $file) {
@@ -40,6 +42,14 @@ test('the old top-level promise support namespaces contain no php sources', func
 
         expect(collect($files)->filter(fn ($file): bool => $file->getExtension() === 'php'))->toBeEmpty();
     }
+});
+
+test('native provider registration exposes feature routes and commands without a runtime architecture catalog', function () {
+    expect(app()->getProvider(FeatureServiceProvider::class))->toBeInstanceOf(FeatureServiceProvider::class)
+        ->and(Route::has('today.index'))->toBeTrue()
+        ->and(Route::has('promises.show'))->toBeTrue()
+        ->and(Artisan::all())->toHaveKeys(['charges:generate-due', 'reminders:send-due', 'support-access:expire'])
+        ->and(Artisan::all())->not->toHaveKeys(['platform:cache', 'platform:clear']);
 });
 
 test('promise feature registration and resource ownership use the canonical manifest without a runtime Dune dependency', function (): void {

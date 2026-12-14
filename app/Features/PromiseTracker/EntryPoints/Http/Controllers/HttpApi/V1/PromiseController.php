@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 final class PromiseController
 {
@@ -50,18 +51,20 @@ final class PromiseController
         $user = $this->user($request);
         $record = $createPromise->handle($user, $profile, CreatePromiseData::fromInput($request->all(), (string) $profile->base_currency));
 
-        return response()->json(['data' => ['id' => $record->getKey(), 'title' => $record->title]], 201);
+        return response()->json(['data' => ['id' => $record->getKey(), 'title' => $record->title, 'visibility' => $record->visibility->value]], 201);
     }
 
     public function storeMovement(Request $request, Obligation $obligation, RecordMoneyMovement $recordMoneyMovement, OutstandingBalance $outstandingBalance): JsonResponse
     {
         $profile = $this->profile($request);
-        $obligation->loadMissing('record.profile', 'moneySubject');
-        abort_unless($obligation->record->profile->is($profile), 404);
+        $user = $this->user($request);
+        $obligation->loadMissing('record.profile');
+        abort_unless($obligation->record->profile->is($profile) && Gate::forUser($user)->allows('view', $obligation->record), 404);
+        $obligation->loadMissing('moneySubject');
         abort_unless($obligation->subject_type === SubjectType::Money && $obligation->moneySubject !== null, 422);
         $currency = (string) $obligation->moneySubject->currency;
-        $data = RecordMovementData::settlementFromInput($request->all(), $currency, today()->toDateString());
-        $movement = $recordMoneyMovement->handle($this->user($request), $obligation, $data);
+        $data = RecordMovementData::settlementFromInput($request->all(), $currency, today($profile->timezone)->toDateString());
+        $movement = $recordMoneyMovement->handle($user, $obligation, $data);
 
         return response()->json(['data' => ['id' => $movement->getKey(), 'balance' => $outstandingBalance->forObligation($obligation->refresh())]], 201);
     }
@@ -84,13 +87,14 @@ final class PromiseController
 
     /**
      * @param  array<string, array<string, int>>  $balances
-     * @return array{id: mixed, title: string, note: string|null, parts: Collection<int, array{id: mixed, direction: string, subject_type: string, status: string, balances: array<string, int>}>}
+     * @return array{id: mixed, title: string, visibility: string, note: string|null, parts: Collection<int, array{id: mixed, direction: string, subject_type: string, status: string, balances: array<string, int>}>}
      */
     private function recordPayload(Record $record, array $balances): array
     {
         return [
             'id' => $record->getKey(),
             'title' => $record->title,
+            'visibility' => $record->visibility->value,
             'note' => $record->note,
             'parts' => $record->obligations
                 ->map(fn (Obligation $obligation): array => $this->obligationPayload($obligation, $balances))

@@ -21,11 +21,12 @@ final class GenerateDueCharges extends Command
     {
         $generated = 0;
         $skipped = 0;
-        $timezones = FinancialProfile::query()->distinct()->orderBy('timezone')->pluck('timezone');
+        $timezones = FinancialProfile::query()->where('is_archived', false)->distinct()->orderBy('timezone')->pluck('timezone');
 
         foreach ($timezones as $timezone) {
             $today = CarbonImmutable::now((string) $timezone);
             $profiles = FinancialProfile::query()
+                ->where('is_archived', false)
                 ->where('timezone', $timezone)
                 ->orderBy('id')
                 ->get();

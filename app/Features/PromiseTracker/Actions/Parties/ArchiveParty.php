@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +20,7 @@ final readonly class ArchiveParty
 {
     public function __construct(
         private readonly ActivityLogger $activityLogger,
+        private readonly PartyWriteLock $partyWriteLock,
         private readonly RecordVisibilityQuery $recordVisibilityQuery,
     ) {}
 
@@ -28,11 +30,17 @@ final readonly class ArchiveParty
         Gate::forUser($user)->authorize('update', $party);
 
         return DB::transaction(function () use ($user, $party): Party {
-            $locked = Party::query()->whereKey($party->getKey())->lockForUpdate()->firstOrFail();
+            $locked = $this->partyWriteLock->party($party);
             $locked->loadMissing('profile');
+            Gate::forUser($user)->authorize('update', $locked);
             $hasOpenObligation = $this->recordVisibilityQuery->forProfile($locked->profile, $user)
-                ->whereHas('partyLinks', fn (Builder $query): Builder => $query->where('party_id', $locked->getKey()))
-                ->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value))
+                ->where(fn (Builder $records): Builder => $records
+                    ->where(fn (Builder $linked): Builder => $linked
+                        ->whereHas('partyLinks', fn (Builder $query): Builder => $query->where('party_id', $locked->getKey()))
+                        ->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value)))
+                    ->orWhereHas('obligations', fn (Builder $query): Builder => $query
+                        ->where('status', '!=', ObligationStatus::Settled->value)
+                        ->whereHas('shares', fn (Builder $shares): Builder => $shares->where('party_id', $locked->getKey()))))
                 ->exists();
 
             if ($hasOpenObligation) {

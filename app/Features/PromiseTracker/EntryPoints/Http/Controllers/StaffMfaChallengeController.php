@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
+use App\Features\PromiseTracker\Actions\Staff\VerifyStaffMfa;
 use App\Features\PromiseTracker\Models\User;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
+use App\Features\PromiseTracker\Services\StaffMfaSession;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Http\RedirectResponse;
@@ -29,11 +30,17 @@ class StaffMfaChallengeController extends Controller
         return view('staff.mfa-challenge');
     }
 
-    public function verify(Request $request, AppAuthentication $authentication): RedirectResponse
+    public function verify(Request $request, VerifyStaffMfa $verify): RedirectResponse
     {
         $user = $request->user('web');
         $panel = Filament::getPanel('admin');
         abort_unless($user instanceof User && $panel instanceof Panel && $user->canAccessPanel($panel), 403);
+
+        if (blank($user->getAppAuthenticationSecret())) {
+            StaffMfaSession::clear($request->session());
+
+            return redirect()->to('/admin/multi-factor-authentication/set-up');
+        }
 
         $validated = $request->validate([
             'code' => ['nullable', 'string', 'max:128'],
@@ -43,29 +50,26 @@ class StaffMfaChallengeController extends Controller
         $recoveryCode = trim((string) ($validated['recovery_code'] ?? ''));
 
         if ($code === '' && $recoveryCode === '') {
-            throw ValidationException::withMessages(['code' => 'Enter an authenticator code or a recovery code.']);
+            throw ValidationException::withMessages(['code' => __('staff.mfa_required')]);
         }
 
         $limiterKey = 'staff-mfa:'.hash('sha256', $user->getAuthIdentifier().'|'.$request->ip());
 
         if (RateLimiter::tooManyAttempts($limiterKey, 5)) {
-            throw ValidationException::withMessages(['code' => 'Too many attempts. Try again later.']);
+            throw ValidationException::withMessages(['code' => __('staff.mfa_rate_limited')]);
         }
 
         RateLimiter::hit($limiterKey, 60);
-        $valid = $recoveryCode !== ''
-            ? $authentication->verifyRecoveryCode($recoveryCode, $user)
-            : $authentication->verifyCode($code, $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true);
+        $verified = $verify->handle($user, $panel, $code, $recoveryCode);
 
-        if (! $valid) {
-            throw ValidationException::withMessages(['code' => 'The code is invalid or has already been used.']);
+        if ($verified === null) {
+            StaffMfaSession::clear($request->session());
+
+            return redirect()->to('/admin/multi-factor-authentication/set-up');
         }
 
         RateLimiter::clear($limiterKey);
-        $request->session()->put([
-            'staff_mfa_verified_user_id' => (string) $user->getAuthIdentifier(),
-            'staff_mfa_verified_at' => now()->timestamp,
-        ]);
+        StaffMfaSession::mark($verified, $request->session());
 
         $intended = $request->session()->pull('staff_mfa_intended', '/admin');
 

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final readonly class MoneyBalanceQuery
 {
@@ -60,7 +65,11 @@ final readonly class MoneyBalanceQuery
                 ->get();
 
             foreach ($rows as $row) {
-                $balances[(string) $row->obligation_id][(string) $row->currency] = (int) $row->balance;
+                try {
+                    $balances[(string) $row->obligation_id][(string) $row->currency] = Money::checkedMinor((string) $row->balance);
+                } catch (MoneyRangeException) {
+                    throw ValidationException::withMessages(['amount' => __('promises.money_range_exceeded')]);
+                }
             }
         }
 
@@ -79,12 +88,46 @@ final readonly class MoneyBalanceQuery
      */
     public function totalsForProfile(FinancialProfile $profile, User $viewer, ?array $recordIds = null): Collection
     {
-        return DB::query()
-            ->fromSub($this->profileBalances($profile, $viewer, $recordIds), 'balances')
+        $visibleRecords = $this->recordVisibilityQuery->forProfile($profile, $viewer)->select('records.id');
+        if ($recordIds !== null) {
+            $this->recordVisibilityQuery->withinIds($visibleRecords, $recordIds);
+        }
+
+        return $this->totalsForRecords($profile, $visibleRecords);
+    }
+
+    /**
+     * @param  EloquentBuilder<Record>  $visibleRecords
+     * @return Collection<int, \stdClass>
+     */
+    public function totalsForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecords): Collection
+    {
+        return $this->aggregateBalances($profile, $visibleRecords, false)->get();
+    }
+
+    /**
+     * @param  EloquentBuilder<Record>  $visibleRecords
+     * @return Collection<int, \stdClass>
+     */
+    public function totalsByStatusForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecords): Collection
+    {
+        return $this->aggregateBalances($profile, $visibleRecords, true)->get();
+    }
+
+    /** @param EloquentBuilder<Record> $visibleRecords */
+    private function aggregateBalances(FinancialProfile $profile, EloquentBuilder $visibleRecords, bool $byStatus): Builder
+    {
+        $query = DB::query()
+            ->fromSub($this->balancesForRecords($profile, $visibleRecords, $byStatus), 'balances')
             ->where('balance', '!=', 0)
             ->selectRaw("currency, CASE WHEN (direction = 'payable' AND balance > 0) OR (direction = 'receivable' AND balance < 0) THEN 'to_pay' ELSE 'to_receive' END AS bucket, SUM(ABS(balance)) AS total")
-            ->groupBy('currency', 'bucket')
-            ->get();
+            ->groupBy('currency', 'bucket');
+
+        if ($byStatus) {
+            $query->addSelect('status')->groupBy('status');
+        }
+
+        return $query->orderBy('currency');
     }
 
     /** @param list<string>|null $recordIds */
@@ -97,7 +140,13 @@ final readonly class MoneyBalanceQuery
             $this->recordVisibilityQuery->withinIds($visibleRecordIds, $recordIds);
         }
 
-        return DB::table('money_movements')
+        return $this->balancesForRecords($profile, $visibleRecordIds);
+    }
+
+    /** @param EloquentBuilder<Record> $visibleRecordIds */
+    private function balancesForRecords(FinancialProfile $profile, EloquentBuilder $visibleRecordIds, bool $byStatus = false): Builder
+    {
+        $query = DB::table('money_movements')
             ->join('obligations', 'obligations.id', '=', 'money_movements.obligation_id')
             ->join('records', 'records.id', '=', 'obligations.record_id')
             ->where('records.profile_id', $profile->getKey())
@@ -108,5 +157,11 @@ final readonly class MoneyBalanceQuery
                 'obligations.id, obligations.direction, money_movements.currency, '.self::BALANCE_EXPRESSION.' AS balance',
             )
             ->groupBy('obligations.id', 'obligations.direction', 'money_movements.currency');
+
+        if ($byStatus) {
+            $query->addSelect('obligations.status')->groupBy('obligations.status');
+        }
+
+        return $query;
     }
 }

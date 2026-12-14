@@ -15,14 +15,16 @@ final class PartyPolicy
     {
         $party->loadMissing('profile');
 
-        return app(ProfileAccess::class)->can($user, $party->profile, [MemberRole::Owner, MemberRole::Editor, MemberRole::Viewer]);
+        return app(ProfileAccess::class)->can($user, $party->profile, [MemberRole::Owner, MemberRole::Editor, MemberRole::Viewer])
+            && Party::query()->visibleTo($user)->whereKey($party->getKey())->exists();
     }
 
     public function update(User $user, Party $party): bool
     {
         $party->loadMissing('profile');
 
-        return app(ProfileAccess::class)->can($user, $party->profile, [MemberRole::Owner, MemberRole::Editor]);
+        return $this->view($user, $party)
+            && app(ProfileAccess::class)->can($user, $party->profile, [MemberRole::Owner, MemberRole::Editor]);
     }
 
     public function manageContacts(User $user, Party $party): bool

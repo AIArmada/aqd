@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class SnoozeReminder
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, Reminder $reminder, SnoozeReminderData $data): Reminder
     {
@@ -27,7 +28,9 @@ final readonly class SnoozeReminder
         }
 
         return DB::transaction(function () use ($user, $reminder, $data): Reminder {
-            $locked = Reminder::query()->whereKey($reminder->getKey())->lockForUpdate()->firstOrFail();
+            $obligation = $this->writeLock->obligation($reminder->obligation);
+            $locked = Reminder::query()->whereKey($reminder->getKey())->where('obligation_id', $obligation->getKey())->lockForUpdate()->firstOrFail();
+            $locked->setRelation('obligation', $obligation);
             $locked->loadMissing('obligation.record.profile');
             Gate::forUser($user)->authorize('update', $locked->obligation->record);
             if (! in_array($locked->status, [ReminderStatus::Pending, ReminderStatus::Sent, ReminderStatus::Snoozed], true)) {

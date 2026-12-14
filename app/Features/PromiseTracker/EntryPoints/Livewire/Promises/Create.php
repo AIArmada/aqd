@@ -18,6 +18,11 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 final class Create extends Component
@@ -42,7 +47,7 @@ final class Create extends Component
 
     public string $note = '';
 
-    public RecordVisibility $visibility = RecordVisibility::Shared;
+    public RecordVisibility $visibility = RecordVisibility::Private;
 
     public string $quantityName = '';
 
@@ -54,27 +59,43 @@ final class Create extends Component
 
     public string $doneCriteria = '';
 
+    #[Locked]
+    public bool $draftLoaded = false;
+
+    #[Locked]
+    public ?string $draftRevision = null;
+
     public function mount(FinancialProfile $profile): void
     {
         $this->profile = $profile;
         Gate::authorize('createObligation', $profile);
 
-        $this->partyName = (string) request()->query('partyName', '');
-        $this->partyId = filled(request()->query('partyId')) ? (string) request()->query('partyId') : null;
-        $this->purpose = (string) request()->query('purpose', '');
-        $direction = Direction::tryFrom((string) request()->query('direction', $this->direction));
-        $this->direction = $direction === null ? $this->direction : $direction->value;
-        $this->subjectType = SubjectType::tryFrom((string) request()->query('subjectType', $this->subjectType->value)) ?? $this->subjectType;
-        $this->amount = (string) request()->query('amount', '');
-        $requestedCurrency = (string) request()->query('currency', $profile->base_currency);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+
+        $this->draftRevision = $this->storedDraftRevision($user);
+
+        /** @var array<string, string> $prefill */
+        $prefill = session()->pull('promise-prefill.'.$user->getKey().'.'.$profile->getKey(), []);
+        $this->partyName = $prefill['partyName'] ?? '';
+        $this->partyId = $prefill['partyId'] ?? null;
+        $this->purpose = $prefill['purpose'] ?? '';
+        $direction = $prefill['direction'] ?? request()->query('direction');
+        $this->direction = (is_string($direction) ? Direction::tryFrom($direction) : null)->value ?? $this->direction;
+        $subject = $prefill['subjectType'] ?? request()->query('subjectType');
+        $this->subjectType = (is_string($subject) ? SubjectType::tryFrom($subject) : null) ?? $this->subjectType;
+        $this->amount = $prefill['amount'] ?? '';
+        $requestedCurrency = $prefill['currency'] ?? (string) $profile->base_currency;
         $this->currency = Currency::isSupported($requestedCurrency) ? $requestedCurrency : (string) $profile->base_currency;
-        $this->dueOn = filled(request()->query('dueOn')) ? (string) request()->query('dueOn') : null;
-        $this->note = (string) request()->query('note', '');
-        $this->quantityName = (string) request()->query('quantityName', '');
-        $this->quantityTotal = (string) request()->query('quantityTotal', '');
-        $this->quantityUnit = (string) request()->query('quantityUnit', '');
-        $this->isFractionable = request()->boolean('isFractionable');
-        $this->doneCriteria = (string) request()->query('doneCriteria', '');
+        $this->dueOn = filled($prefill['dueOn'] ?? null) ? $prefill['dueOn'] : null;
+        $this->note = $prefill['note'] ?? '';
+        $visibility = $prefill['visibility'] ?? request()->query('visibility');
+        $this->visibility = (is_string($visibility) ? RecordVisibility::tryFrom($visibility) : null) ?? $this->visibility;
+        $this->quantityName = $prefill['quantityName'] ?? '';
+        $this->quantityTotal = $prefill['quantityTotal'] ?? '';
+        $this->quantityUnit = $prefill['quantityUnit'] ?? '';
+        $this->isFractionable = ($prefill['isFractionable'] ?? '') === '1';
+        $this->doneCriteria = $prefill['doneCriteria'] ?? '';
     }
 
     public function updatedPartyName(): void
@@ -82,9 +103,19 @@ final class Create extends Component
         $this->partyId = null;
     }
 
+    public function updatedVisibility(): void
+    {
+        $this->partyId = null;
+    }
+
     public function selectParty(string $partyId): void
     {
-        $party = $this->profile->parties()
+        Gate::authorize('createObligation', $this->profile);
+
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($partyId), 404);
+        $party = $this->profile->parties()->inNamespace($this->visibility->partyOwnerId($user->getKey()))
             ->whereKey($partyId)
             ->where('status', PartyStatus::Active->value)
             ->firstOrFail();
@@ -95,12 +126,16 @@ final class Create extends Component
 
     public function selectDirection(string $direction): void
     {
-        $this->direction = Direction::fromRequest($direction)->value;
+        $selected = Direction::tryFrom($direction);
+        abort_if($selected === null, 422);
+        $this->direction = $selected->value;
     }
 
     public function selectSubjectType(string $subjectType): void
     {
-        $this->subjectType = SubjectType::from($subjectType);
+        $selected = SubjectType::tryFrom($subjectType);
+        abort_if($selected === null, 422);
+        $this->subjectType = $selected;
     }
 
     public function save(CreatePromiseAction $createPromise): void
@@ -108,7 +143,140 @@ final class Create extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
 
-        $data = CreatePromiseData::fromInput([
+        if ($this->draftLoaded && $this->draftRevision !== $this->storedDraftRevision($user)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
+
+        $data = CreatePromiseData::fromInput($this->captureInput(), $this->currency);
+
+        $record = $createPromise->handle($user, $this->profile, $data);
+
+        if ($this->draftLoaded) {
+            session()->forget($this->draftKey($user));
+        }
+
+        session()->flash('promise-created', __('promises.promise_created'));
+        $this->redirectRoute('promises.show', ['profile' => $this->profile, 'record' => $record], navigate: true);
+    }
+
+    public function saveDraft(): void
+    {
+        Gate::authorize('createObligation', $this->profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+
+        $currentRevision = $this->storedDraftRevision($user);
+        if ($currentRevision !== $this->draftRevision || ($currentRevision !== null && ! $this->draftLoaded)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
+
+        $input = $this->captureInput();
+        Validator::make($input, [
+            'partyName' => ['nullable', 'string', 'max:255'],
+            'partyId' => ['nullable', 'uuid'],
+            'purpose' => ['nullable', 'string', 'max:255'],
+            'direction' => ['required', Rule::enum(Direction::class)],
+            'subjectType' => ['required', Rule::enum(SubjectType::class)],
+            'amount' => ['nullable', 'string', 'max:64'],
+            'currency' => ['required', Rule::in(Currency::codes())],
+            'dueOn' => ['nullable', 'date_format:Y-m-d'],
+            'note' => ['nullable', 'string', 'max:4000'],
+            'visibility' => ['required', Rule::enum(RecordVisibility::class)],
+            'quantityName' => ['nullable', 'string', 'max:255'],
+            'quantityTotal' => ['nullable', 'string', 'max:64'],
+            'quantityUnit' => ['nullable', 'string', 'max:60'],
+            'isFractionable' => ['required', 'boolean'],
+            'doneCriteria' => ['nullable', 'string', 'max:4000'],
+        ])->validate();
+
+        $this->draftRevision = (string) Str::uuid();
+        session()->put($this->draftKey($user), ['revision' => $this->draftRevision, 'input' => $input]);
+        $this->draftLoaded = true;
+        $this->resetValidation('draft');
+        $this->dispatch('promise-draft-saved');
+    }
+
+    public function resumeDraft(): void
+    {
+        Gate::authorize('createObligation', $this->profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+
+        /** @var array{partyName: string, partyId: ?string, purpose: string, direction: string, subjectType: string, amount: string, currency: string, dueOn: ?string, note: string, visibility: string, quantityName: string, quantityTotal: string, quantityUnit: string, isFractionable: bool, doneCriteria: string}|null $draft */
+        $draft = session()->get($this->draftKey($user).'.input');
+        $this->draftRevision = $this->storedDraftRevision($user);
+        if ($draft === null || $this->draftRevision === null) {
+            $this->draftLoaded = false;
+            $this->resetValidation('draft');
+
+            return;
+        }
+
+        $this->partyName = $draft['partyName'];
+        $this->purpose = $draft['purpose'];
+        $this->direction = $draft['direction'];
+        $this->subjectType = SubjectType::from($draft['subjectType']);
+        $this->amount = $draft['amount'];
+        $this->currency = $draft['currency'];
+        $this->dueOn = $draft['dueOn'];
+        $this->note = $draft['note'];
+        $this->visibility = RecordVisibility::from($draft['visibility']);
+        $this->quantityName = $draft['quantityName'];
+        $this->quantityTotal = $draft['quantityTotal'];
+        $this->quantityUnit = $draft['quantityUnit'];
+        $this->isFractionable = $draft['isFractionable'];
+        $this->doneCriteria = $draft['doneCriteria'];
+        $this->partyId = null;
+
+        if ($draft['partyId'] !== null) {
+            $party = $this->profile->parties()->inNamespace($this->visibility->partyOwnerId($user->getKey()))
+                ->whereKey($draft['partyId'])
+                ->where('status', PartyStatus::Active->value)
+                ->first();
+
+            if ($party !== null) {
+                $this->partyName = $party->display_name;
+                $this->partyId = $party->getKey();
+            }
+        }
+
+        $this->draftLoaded = true;
+        $this->resetValidation();
+        $this->dispatch('promise-draft-saved');
+    }
+
+    public function discardDraft(): void
+    {
+        Gate::authorize('createObligation', $this->profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+
+        if ($this->draftRevision !== $this->storedDraftRevision($user)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
+
+        session()->forget($this->draftKey($user));
+        $this->draftRevision = null;
+        $this->draftLoaded = false;
+        $this->resetValidation('draft');
+    }
+
+    private function draftKey(User $user): string
+    {
+        return 'promise-draft.'.$user->getKey().'.'.$this->profile->getKey();
+    }
+
+    private function storedDraftRevision(User $user): ?string
+    {
+        $revision = session()->get($this->draftKey($user).'.revision');
+
+        return is_string($revision) ? $revision : null;
+    }
+
+    /** @return array<string, string|bool|null> */
+    private function captureInput(): array
+    {
+        return [
             'partyName' => $this->partyName,
             'purpose' => $this->purpose,
             'partyId' => $this->partyId,
@@ -123,21 +291,23 @@ final class Create extends Component
             'quantityUnit' => $this->quantityUnit,
             'isFractionable' => $this->isFractionable,
             'doneCriteria' => $this->doneCriteria,
-        ], $this->currency);
-
-        $record = $createPromise->handle($user, $this->profile, $data);
-
-        session()->flash('promise-created', 'Promise added.');
-        $this->redirectRoute('promises.show', ['profile' => $this->profile, 'record' => $record], navigate: true);
+            'currency' => $this->currency,
+        ];
     }
 
     public function render(PartySearch $partySearch): View
     {
+        Gate::authorize('createObligation', $this->profile);
+
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
         $partyMatches = $this->partyId === null
-            ? $partySearch->forProfile($this->profile, $this->partyName)
+            ? $partySearch->forProfile($this->profile, $this->partyName, $this->visibility->partyOwnerId($user->getKey()))
             : new Collection;
 
-        return view('livewire.promises.create', compact('partyMatches'))
+        $hasDraft = $this->storedDraftRevision($user) !== null;
+
+        return view('livewire.promises.create', compact('partyMatches', 'hasDraft'))
             ->layout('layouts.app', ['title' => __('promises.create_title')]);
     }
 }

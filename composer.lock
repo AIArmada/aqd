@@ -4,8 +4,68 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5e0d223daa6bd700e3e13b33c6e8cecb",
+    "content-hash": "39963e5d9c939c8f8b336e1a1024f17d",
     "packages": [
+        {
+            "name": "aiarmada/addressing",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/AIArmada/addressing.git",
+                "reference": "5ebc0a1941d699499ffb2f851c851b93d576fe02"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/AIArmada/addressing/zipball/5ebc0a1941d699499ffb2f851c851b93d576fe02",
+                "reference": "5ebc0a1941d699499ffb2f851c851b93d576fe02",
+                "shasum": ""
+            },
+            "require": {
+                "aiarmada/commerce-support": "self.version",
+                "php": "^8.6",
+                "spatie/laravel-package-tools": "^1.93.3"
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "AIArmada\\Addressing\\AddressingServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "AIArmada\\Addressing\\": "src/",
+                    "AIArmada\\Addressing\\Database\\Factories\\": "database/factories",
+                    "AIArmada\\Addressing\\Database\\Seeders\\": "database/seeders"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "AIArmada",
+                    "email": "dev@aiarmada.com"
+                }
+            ],
+            "description": "Reusable Laravel address handling package with country reference data, area import contracts, polymorphic address attachment, address snapshots, formatting and normalization",
+            "keywords": [
+                "laravel",
+                "addressing",
+                "address",
+                "countries",
+                "areas",
+                "normalization"
+            ],
+            "support": {
+                "issues": "https://github.com/AIArmada/addressing/issues",
+                "source": "https://github.com/AIArmada/addressing/tree/main"
+            },
+            "time": "2026-12-12T21:12:59+00:00"
+        },
         {
             "name": "aiarmada/authz",
             "version": "dev-main",
@@ -12392,12 +12452,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/AIArmada/dune.git",
-                "reference": "81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763"
+                "reference": "54b63215eda7ac8408c66c794a14df216a50f9e4def5baf7cf045b814deb1fcc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AIArmada/dune/zipball/81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763",
-                "reference": "81f24f4529907ff717df01b5c1db46ec4c9a4a2955e7986ff2040b89f290d763",
+                "url": "https://api.github.com/repos/AIArmada/dune/zipball/54b63215eda7ac8408c66c794a14df216a50f9e4def5baf7cf045b814deb1fcc",
+                "reference": "54b63215eda7ac8408c66c794a14df216a50f9e4def5baf7cf045b814deb1fcc",
                 "shasum": ""
             },
             "require": {
@@ -12456,7 +12516,7 @@
                 "source": "https://github.com/AIArmada/dune/tree/main",
                 "issues": "https://github.com/AIArmada/dune/issues"
             },
-            "time": "2026-12-12T07:31:33+00:00"
+            "time": "2026-12-12T19:33:25Z"
         },
         {
             "name": "brianium/paratest",
@@ -16743,6 +16803,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
+        "aiarmada/addressing": 20,
         "aiarmada/authz": 20,
         "aiarmada/commerce-support": 20,
         "aiarmada/dune": 20,

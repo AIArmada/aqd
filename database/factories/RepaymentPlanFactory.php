@@ -18,6 +18,12 @@ class RepaymentPlanFactory extends Factory
 
     public function definition(): array
     {
-        return ['budget_period_id' => BudgetPeriod::factory(), 'status' => PlanStatus::Draft, 'strategy' => PlanStrategy::DueDate, 'generated_at' => null];
+        return [
+            'budget_period_id' => BudgetPeriod::factory(),
+            'generated_by' => static fn (array $attributes): string => (string) BudgetPeriod::query()->findOrFail((string) $attributes['budget_period_id'])->profile->owner_user_id,
+            'status' => PlanStatus::Draft,
+            'strategy' => PlanStrategy::DueDate,
+            'generated_at' => null,
+        ];
     }
 }

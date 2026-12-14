@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -22,6 +24,7 @@ return new class extends Migration
             $table->index(['user_id', 'revoked_at']);
             $table->index(['user_id', 'accepted_at', 'revoked_at', 'profile_id']);
         });
+        DB::statement("ALTER TABLE profile_members ADD CONSTRAINT profile_members_role_valid CHECK (role IN ('".implode("','", array_column(MemberRole::cases(), 'value'))."'))");
     }
 
     public function down(): void

@@ -37,7 +37,7 @@ final readonly class PromiseSubjectWriter
         $this->recordMoneyMovement->handle(
             $user,
             $obligation,
-            RecordMovementData::opening($data->amountMinor, $data->currency, today()->toDateString(), $note),
+            RecordMovementData::opening($data->amountMinor, $data->currency, today($obligation->record->profile->timezone)->toDateString(), $note),
         );
     }
 }

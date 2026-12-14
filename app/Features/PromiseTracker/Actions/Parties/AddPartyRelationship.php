@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyRelationship;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class AddPartyRelationship
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
     public function handle(User $user, Party $fromParty, PartyRelationshipData $data): PartyRelationship
     {
@@ -28,7 +29,7 @@ final readonly class AddPartyRelationship
             throw ValidationException::withMessages(['relationship' => 'A person cannot be linked to themselves.']);
         }
 
-        $toParty = $fromParty->profile->parties()
+        $toParty = $fromParty->profile->parties()->inNamespace($fromParty->private_owner_id)
             ->whereKey($data->toPartyId)
             ->where('status', PartyStatus::Active->value)
             ->first();
@@ -39,6 +40,16 @@ final readonly class AddPartyRelationship
 
         try {
             return DB::transaction(function () use ($user, $fromParty, $data): PartyRelationship {
+                $parties = $this->partyWriteLock->parties($fromParty, [(string) $fromParty->getKey(), $data->toPartyId]);
+                $fromParty = $parties->firstWhere('id', $fromParty->getKey());
+                $toParty = $parties->firstWhere('id', $data->toPartyId);
+                if (! $fromParty instanceof Party || ! $toParty instanceof Party
+                    || $fromParty->profile_id !== $toParty->profile_id
+                    || $fromParty->private_owner_id !== $toParty->private_owner_id
+                    || $toParty->status !== PartyStatus::Active) {
+                    throw ValidationException::withMessages(['relationship' => 'Choose a person from this profile.']);
+                }
+                Gate::forUser($user)->authorize('manageRelationships', $fromParty);
                 $relationship = PartyRelationship::query()->create([
                     'profile_id' => $fromParty->profile_id,
                     'from_party_id' => $fromParty->getKey(),

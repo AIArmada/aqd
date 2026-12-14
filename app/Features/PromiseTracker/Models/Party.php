@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\Models;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use Database\Factories\PartyFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,11 +29,31 @@ final class Party extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['profile_id', 'kind', 'display_name', 'status'];
+    protected $fillable = ['profile_id', 'private_owner_id', 'kind', 'display_name', 'status'];
 
     protected function casts(): array
     {
         return ['kind' => PartyKind::class, 'status' => PartyStatus::class];
+    }
+
+    /**
+     * @param  Builder<Party>  $query
+     * @return Builder<Party>
+     */
+    public function scopeInNamespace(Builder $query, ?string $privateOwnerId): Builder
+    {
+        return $privateOwnerId === null
+            ? $query->whereNull('private_owner_id')
+            : $query->where('private_owner_id', $privateOwnerId);
+    }
+
+    /**
+     * @param  Builder<Party>  $query
+     * @return Builder<Party>
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $query->where(fn (Builder $scope): Builder => $scope->whereNull('private_owner_id')->orWhere('private_owner_id', $user->getKey()));
     }
 
     /** @return BelongsTo<FinancialProfile, $this> */

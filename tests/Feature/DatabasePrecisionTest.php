@@ -1,5 +1,9 @@
 <?php
 
+use AIArmada\Authz\Features\Authorization\Api\RoleAdministrationApi;
+use AIArmada\CommerceSupport\Data\RecordReference;
+use App\Features\PromiseTracker\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -53,23 +57,42 @@ test('the schema contains only the from-scratch promise surface', function () {
     }
 });
 
-test('canonical Authz schema preserves cascading permission pivot foreign keys', function () {
-    foreach ([
-        'model_has_roles' => ['role_id' => 'roles'],
-        'model_has_permissions' => ['permission_id' => 'permissions'],
-        'role_has_permissions' => ['role_id' => 'roles', 'permission_id' => 'permissions'],
-    ] as $table => $references) {
-        $foreignKeys = collect(Schema::getForeignKeys($table))->keyBy(fn (array $key): string => $key['columns'][0]);
-
-        foreach ($references as $column => $foreignTable) {
-            expect($foreignKeys->get($column))->toMatchArray([
-                'columns' => [$column],
-                'foreign_table' => $foreignTable,
-                'foreign_columns' => ['id'],
-                'on_delete' => 'cascade',
-            ]);
-        }
+test('canonical Authz schema delegates pivot integrity to the owning package lifecycle', function () {
+    foreach (['model_has_roles', 'model_has_permissions', 'role_has_permissions'] as $table) {
+        expect(Schema::getForeignKeys($table))->toBeEmpty();
     }
+
+    $user = User::factory()->create();
+    $record = new RecordReference($user->getMorphClass(), (string) $user->getKey());
+    $roles = app(RoleAdministrationApi::class);
+    $permissionId = $roles->savePermissionDefinition(null, 'integrity.example', 'web');
+    $role = $roles->ensureRole('integrity-example', 'web', null, ['integrity.example']);
+    $roles->assignRole($record, $role->id);
+    $roles->syncUserPermissions($record, [$permissionId], 'web');
+
+    $this->assertDatabaseHas('model_has_roles', ['role_id' => $role->id, 'model_id' => $user->getKey()]);
+    $this->assertDatabaseHas('model_has_permissions', ['permission_id' => $permissionId, 'model_id' => $user->getKey()]);
+    $this->assertDatabaseHas('role_has_permissions', ['role_id' => $role->id, 'permission_id' => $permissionId]);
+    expect($user->fresh()->can('integrity.example'))->toBeTrue();
+
+    expect($roles->deletePermissionDefinition($permissionId))->toBeTrue();
+    $this->assertDatabaseMissing('model_has_permissions', ['permission_id' => $permissionId]);
+    $this->assertDatabaseMissing('role_has_permissions', ['permission_id' => $permissionId]);
+    expect($user->fresh()->can('integrity.example'))->toBeFalse();
+
+    $replacement = $roles->savePermissionDefinition(null, 'integrity.replacement', 'web');
+    $roles->ensureRole('integrity-example', 'web', null, ['integrity.replacement']);
+    $this->assertDatabaseHas('role_has_permissions', ['role_id' => $role->id, 'permission_id' => $replacement]);
+
+    expect($roles->deleteRoleDefinition($role->id))->toBeTrue();
+    $this->assertDatabaseMissing('model_has_roles', ['role_id' => $role->id]);
+    $this->assertDatabaseMissing('role_has_permissions', ['role_id' => $role->id]);
+    expect($user->fresh()->can('integrity.replacement'))->toBeFalse()
+        ->and(fn () => $roles->assignRole($record, $role->id))->toThrow(ModelNotFoundException::class);
+
+    $newRole = $roles->ensureRole('integrity-example', 'web', null, ['integrity.replacement']);
+    expect($newRole->id)->not->toBe($role->id)
+        ->and($user->fresh()->can('integrity.replacement'))->toBeFalse();
 });
 
 test('canonical schema contains the performance indexes', function () {
@@ -79,10 +102,10 @@ test('canonical schema contains the performance indexes', function () {
         'reminders_status_effective_date_index',
         'notifications_notifiable_type_notifiable_id_created_at_index',
         'notifications_notifiable_type_notifiable_id_read_at_index',
-        'repayment_plans_one_active_per_period',
+        'repayment_plans_one_active_per_period_and_user',
     ];
     $installed = DB::table('pg_indexes')->whereRaw('schemaname = current_schema()')->whereIn('indexname', $indexes)->pluck('indexdef', 'indexname');
     expect($installed)->toHaveCount(6)
         ->and($installed->get('reminders_status_effective_date_index'))->toContain('COALESCE(snoozed_until, remind_on)')
-        ->and($installed->get('repayment_plans_one_active_per_period'))->toContain('CREATE UNIQUE INDEX', 'budget_period_id', 'WHERE', 'active');
+        ->and($installed->get('repayment_plans_one_active_per_period_and_user'))->toContain('CREATE UNIQUE INDEX', 'budget_period_id', 'generated_by', 'WHERE', 'active');
 });

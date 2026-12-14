@@ -23,13 +23,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $penalty_value
  * @property string $allocation_order
  * @property bool $is_formal
- * @property bool $auto_apply_on_acceptance
  * @property Carbon|null $next_charge_on
  * @property Carbon|null $last_charge_on
  * @property string|null $terms_hash
- * @property string|null $accepted_terms_hash
- * @property Carbon|null $accepted_at
- * @property string|null $accepted_name
  * @property Carbon|null $fixed_total_agreed_upfront_at
  * @property string|null $fixed_total_agreed_upfront_by
  * @property Carbon|null $fixed_total_posted_at
@@ -55,8 +51,7 @@ final class ObligationChargeTerm extends Model
     protected $fillable = [
         'obligation_id', 'mode', 'kind', 'rate', 'basis', 'period', 'grace_days', 'cap_minor',
         'total_payable_minor', 'penalty_kind', 'penalty_value', 'allocation_order', 'is_formal',
-        'auto_apply_on_acceptance', 'next_charge_on', 'last_charge_on', 'terms_hash',
-        'accepted_terms_hash', 'accepted_at', 'accepted_name', 'fixed_total_agreed_upfront_at',
+        'next_charge_on', 'last_charge_on', 'terms_hash', 'fixed_total_agreed_upfront_at',
         'fixed_total_agreed_upfront_by', 'fixed_total_posted_at',
     ];
 
@@ -69,10 +64,8 @@ final class ObligationChargeTerm extends Model
             'total_payable_minor' => 'integer',
             'penalty_value' => 'integer',
             'is_formal' => 'boolean',
-            'auto_apply_on_acceptance' => 'boolean',
             'next_charge_on' => 'date',
             'last_charge_on' => 'date',
-            'accepted_at' => 'datetime',
             'fixed_total_agreed_upfront_at' => 'datetime',
             'fixed_total_posted_at' => 'datetime',
         ];

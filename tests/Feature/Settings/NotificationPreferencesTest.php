@@ -16,13 +16,13 @@ test('notification settings toggle native category and channel preferences witho
 
     $component = Livewire::test('pages::settings.profile')
         ->assertSet('reminderNotificationsEnabled', true)
-        ->assertSet('shareAcceptedNotificationsEnabled', true)
+        ->assertSet('shareAcknowledgedNotificationsEnabled', true)
         ->assertSet('shareDisputedNotificationsEnabled', true);
 
     expect($user->notificationPreferences()->count())->toBe(0);
 
     $component->set('reminderNotificationsEnabled', false)
-        ->set('shareAcceptedNotificationsEnabled', false)
+        ->set('shareAcknowledgedNotificationsEnabled', false)
         ->set('shareDisputedNotificationsEnabled', false);
 
     foreach (NotificationType::cases() as $type) {
@@ -40,7 +40,7 @@ test('notification settings toggle native category and channel preferences witho
     Livewire::test('pages::settings.profile')
         ->assertSet('reminderNotificationsEnabled', false)
         ->set('reminderNotificationsEnabled', true)
-        ->set('shareAcceptedNotificationsEnabled', true)
+        ->set('shareAcknowledgedNotificationsEnabled', true)
         ->set('shareDisputedNotificationsEnabled', true);
 
     expect($user->notificationPreferences()->count())->toBe(4)

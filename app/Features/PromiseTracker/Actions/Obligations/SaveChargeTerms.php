@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -16,6 +17,8 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +29,8 @@ final readonly class SaveChargeTerms
         private readonly ChargeTermsHash $chargeTermsHash,
         private readonly ChargeGuard $chargeGuard,
         private readonly ActivityLogger $activityLogger,
+        private readonly ChargeProposalInvalidator $proposalInvalidator,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, SaveChargeTermsData $data): ObligationChargeTerm
@@ -34,11 +39,8 @@ final readonly class SaveChargeTerms
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $data): ObligationChargeTerm {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->with(['record.profile', 'moneySubject'])
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($obligation);
+            $lockedObligation->loadMissing('record.profile', 'moneySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
             if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {
@@ -69,6 +71,7 @@ final readonly class SaveChargeTerms
                 'rate' => $term->rate,
                 'total_payable_minor' => $term->total_payable_minor,
                 'allocation_order' => $term->allocation_order,
+                'is_formal' => $term->is_formal,
             ];
             $previousTotal = $term->total_payable_minor === null ? null : (int) $term->total_payable_minor;
             $principalMinor = $this->principalTotal($lockedObligation, $currency);
@@ -89,7 +92,6 @@ final readonly class SaveChargeTerms
                 'penalty_value' => $data->penaltyValue,
                 'allocation_order' => $data->allocationOrder,
                 'is_formal' => $data->isFormal,
-                'auto_apply_on_acceptance' => $data->autoApplyOnAcceptance,
             ]);
 
             if ($data->basis !== 'fixed_total' || ! $data->fixedTotalAgreedUpfront) {
@@ -122,20 +124,11 @@ final readonly class SaveChargeTerms
             if ($data->mode === 'auto_apply' && $shouldDowngradeAutoApply) {
                 $term->forceFill(['mode' => 'auto_propose']);
                 $newHash = $this->chargeTermsHash->forObligation($lockedObligation);
-                $hashChanged = $oldHash === null || $oldHash !== $newHash;
-            }
-
-            if ($hashChanged || $storedHashIsStale) {
-                $term->forceFill([
-                    'accepted_terms_hash' => null,
-                    'accepted_at' => null,
-                    'accepted_name' => null,
-                ]);
             }
 
             if ($isExisting && $storedTermsHash !== $newHash) {
                 $term->forceFill(['last_charge_on' => null, 'next_charge_on' => null]);
-                $this->voidProposedChargeMovements($user, $lockedObligation);
+                $this->proposalInvalidator->invalidateAll($lockedObligation, $user, 'Charge terms changed');
             }
 
             $term->forceFill(['terms_hash' => $newHash])->save();
@@ -154,6 +147,7 @@ final readonly class SaveChargeTerms
                     'rate' => $term->rate,
                     'total_payable_minor' => $term->total_payable_minor,
                     'allocation_order' => $term->allocation_order,
+                    'is_formal' => $term->is_formal,
                     'terms_hash' => $newHash,
                 ],
             );
@@ -164,52 +158,12 @@ final readonly class SaveChargeTerms
 
     private function principalTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
-    }
-
-    private function voidProposedChargeMovements(User $user, Obligation $obligation): void
-    {
-        $chargeEntries = [
-            MoneyEntry::Charge->value,
-            MoneyEntry::InterestCharge->value,
-            MoneyEntry::ProfitCharge->value,
-            MoneyEntry::Fee->value,
-            MoneyEntry::Penalty->value,
-        ];
-
-        $proposals = MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', $chargeEntries)
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($proposals as $proposal) {
-            $periodKey = $proposal->period_key;
-            $proposal->forceFill([
-                'status' => MovementStatus::Voided,
-                'void_reason' => 'Charge terms changed',
-                'period_key' => null,
-            ])->save();
-
-            $this->activityLogger->record(
-                $obligation->record->profile,
-                $user,
-                $proposal,
-                'charge_proposal_invalidated',
-                before: ['status' => MovementStatus::Proposed->value, 'period_key' => $periodKey],
-                after: [
-                    'status' => MovementStatus::Voided->value,
-                    'period_key' => null,
-                    'reason' => 'Charge terms changed',
-                ],
-            );
-        }
+            ->sum('amount_minor'));
     }
 
     private function validateCompleteness(SaveChargeTermsData $data, int $principalMinor): void
@@ -229,6 +183,9 @@ final readonly class SaveChargeTerms
 
             if ($data->totalPayableMinor <= $principalMinor) {
                 throw ValidationException::withMessages(['totalPayable' => 'Total payable must be greater than the original principal.']);
+            }
+            if ($data->capMinor !== null && $data->totalPayableMinor - $principalMinor > $data->capMinor) {
+                throw ValidationException::withMessages(['cap' => __('charges.cap_exceeded')]);
             }
         } else {
             $rate = $data->rate;

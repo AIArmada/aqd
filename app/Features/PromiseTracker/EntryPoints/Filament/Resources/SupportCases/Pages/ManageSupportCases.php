@@ -10,9 +10,6 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
 use Filament\Actions\CreateAction;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ManageRecords;
 use Illuminate\Validation\ValidationException;
 
@@ -25,12 +22,7 @@ class ManageSupportCases extends ManageRecords
     {
         return [
             CreateAction::make()
-                ->label('Open support case')
-                ->form([
-                    Select::make('profile_id')->label('Financial profile')->relationship('profile', 'name')->searchable()->required(),
-                    TextInput::make('subject')->maxLength(160)->required(),
-                    Textarea::make('reason')->rows(4)->required(),
-                ])
+                ->label(__('staff.open_support_case'))
                 ->using(function (array $data): SupportCase {
                     $actor = auth()->user();
                     abort_unless($actor instanceof User, 403);
@@ -38,7 +30,7 @@ class ManageSupportCases extends ManageRecords
                     $profileId = $data['profile_id'] ?? null;
 
                     if (! is_string($profileId)) {
-                        throw ValidationException::withMessages(['profile_id' => 'Select a financial profile.']);
+                        throw ValidationException::withMessages(['profile_id' => __('staff.select_financial_profile')]);
                     }
 
                     return app(OpenSupportCase::class)->handle(

@@ -27,6 +27,10 @@
                 </div>
             @endcan
         </div>
+        @if (session('plan-generated'))
+            <div role="status" class="px-5 py-3 text-sm text-emerald-700 dark:text-emerald-300">{{ __('plans.generated') }}</div>
+        @endif
+        <flux:error name="strategy" />
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             @forelse ($plan?->allocations ?? [] as $allocation)
                 @php($line = $progress[$allocation->id] ?? ['planned_minor' => $allocation->planned_minor, 'paid_minor' => 0])
@@ -46,9 +50,9 @@
             <flux:text class="mt-1">{{ __('plans.projection_intro') }}</flux:text>
         </div>
         <div class="mt-5 grid gap-4 sm:grid-cols-3">
-            <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.estimated_time') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ $projection['months_to_free'] }} {{ __('plans.months') }}</div></div>
-            <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.estimated_charges') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($projection['total_estimated_charges_minor'], $period->currency) }}</div></div>
-            <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.with_extra') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ $projection['extra_months_to_free'] }} {{ __('plans.months') }}</div><div class="mt-1 text-xs text-zinc-500">{{ __('plans.months_earlier', ['months' => $projection['months_earlier'], 'amount' => \App\Features\PromiseTracker\Domain\Money\Money::display($projection['charges_saved_minor'], $period->currency)]) }}</div></div>
+            <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.estimated_time') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ $projection['months_to_free'] === null ? __('plans.beyond_horizon') : $projection['months_to_free'].' '.__('plans.months') }}</div></div>
+            <div class="app-metric rounded-xl p-4"><flux:text>{{ $projection['months_to_free'] === null ? __('plans.horizon_charges') : __('plans.estimated_charges') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($projection['total_estimated_charges_minor'], $period->currency) }}</div></div>
+            <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.with_extra') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ $projection['extra_months_to_free'] === null ? __('plans.beyond_horizon') : $projection['extra_months_to_free'].' '.__('plans.months') }}</div>@if ($projection['months_earlier'] !== null && $projection['charges_saved_minor'] !== null)<div class="mt-1 text-xs text-zinc-500">{{ __('plans.months_earlier', ['months' => $projection['months_earlier'], 'amount' => \App\Features\PromiseTracker\Domain\Money\Money::display($projection['charges_saved_minor'], $period->currency)]) }}</div>@endif</div>
         </div>
         @if ($projection['collect_first'] !== [])
             <div class="mt-5 rounded-xl bg-cyan-50 p-4 text-sm text-cyan-950 dark:bg-cyan-950/30 dark:text-cyan-100">

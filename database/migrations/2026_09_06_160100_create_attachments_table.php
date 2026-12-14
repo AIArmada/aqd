@@ -23,7 +23,7 @@ return new class extends Migration
             $table->string('mime', 120)->nullable();
             $table->unsignedBigInteger('size_bytes')->nullable();
             $table->string('category', 30);
-            $table->foreignUuid('recorded_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('recorded_by');
             $table->timestamp('created_at');
             $table->timestamp('deleted_at')->nullable();
             $table->index(['attachable_type', 'attachable_id']);

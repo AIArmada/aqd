@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 final class PromiseShowData
 {
@@ -24,20 +25,20 @@ final class PromiseShowData
     }
 
     /** @return array<string, string> */
-    public function restartQuery(Record $record): array
+    public function prefill(Record $record, string $obligationId): array
     {
         $obligation = $record->obligations()
             ->with(['quantitySubject', 'commitmentSubject', 'moneySubject'])
-            ->oldest('created_at')
-            ->oldest('id')
+            ->whereKey($obligationId)
             ->firstOrFail();
         $primaryParty = $record->partyLinks()
             ->where('role', PartyRole::Counterparty->value)
             ->where('is_primary', true)
             ->with('party')
             ->first()?->party;
-        $query = [
+        $prefill = [
             'partyName' => $primaryParty->display_name ?? '',
+            'visibility' => $record->visibility->value,
             'purpose' => $record->title,
             'direction' => $obligation->direction->value,
             'subjectType' => $obligation->subject_type->value,
@@ -45,16 +46,16 @@ final class PromiseShowData
             'note' => (string) ($record->note ?? ''),
         ];
         if ($primaryParty !== null) {
-            $query['partyId'] = $primaryParty->getKey();
+            $prefill['partyId'] = $primaryParty->getKey();
         }
 
         if ($obligation->moneySubject !== null) {
-            $query['amount'] = '';
-            $query['currency'] = $obligation->moneySubject->currency;
+            $prefill['amount'] = '';
+            $prefill['currency'] = $obligation->moneySubject->currency;
         }
 
         if ($obligation->quantitySubject !== null) {
-            $query += [
+            $prefill += [
                 'quantityName' => $obligation->quantitySubject->name,
                 'quantityTotal' => (string) $obligation->quantitySubject->total,
                 'quantityUnit' => $obligation->quantitySubject->unit,
@@ -63,25 +64,30 @@ final class PromiseShowData
         }
 
         if ($obligation->commitmentSubject !== null) {
-            $query['doneCriteria'] = $obligation->commitmentSubject->done_criteria;
+            $prefill['doneCriteria'] = $obligation->commitmentSubject->done_criteria;
         }
 
-        return $query;
+        return $prefill;
     }
 
-    public function evidenceParent(Record $record, ?string $movementId, ?string $returnId): Model
+    public function evidenceParent(Record $record, string $obligationId, ?string $movementId, ?string $returnId): Model
     {
+        abort_unless($movementId === null || $returnId === null, 404);
         if ($movementId !== null) {
+            abort_unless(Str::isUuid($movementId), 404);
+
             return MoneyMovement::query()
                 ->whereKey($movementId)
-                ->whereIn('obligation_id', $record->obligations()->select('obligations.id'))
+                ->whereIn('obligation_id', $record->obligations()->whereKey($obligationId)->select('obligations.id'))
                 ->firstOrFail();
         }
 
         if ($returnId !== null) {
+            abort_unless(Str::isUuid($returnId), 404);
+
             return QuantityReturn::query()
                 ->whereKey($returnId)
-                ->whereIn('obligation_id', $record->obligations()->select('obligations.id'))
+                ->whereIn('obligation_id', $record->obligations()->whereKey($obligationId)->select('obligations.id'))
                 ->firstOrFail();
         }
 

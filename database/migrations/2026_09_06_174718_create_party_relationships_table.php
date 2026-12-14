@@ -20,7 +20,7 @@ return new class extends Migration
             $table->foreignUuid('from_party_id')->constrained('parties')->cascadeOnDelete();
             $table->foreignUuid('to_party_id')->constrained('parties')->cascadeOnDelete();
             $table->string('kind', 50);
-            $table->foreignUuid('created_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('created_by');
             $table->timestamps();
             $table->unique(['from_party_id', 'to_party_id', 'kind']);
             $table->index(['profile_id', 'from_party_id']);

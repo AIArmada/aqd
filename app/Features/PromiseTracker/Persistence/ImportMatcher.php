@@ -26,6 +26,7 @@ final readonly class ImportMatcher
 
     public function suggestForBatch(ImportBatch $batch, User $user): void
     {
+        abort_unless($batch->created_by === $user->getKey(), 403);
         $batch->loadMissing('profile');
         $currencies = $batch->rows()->distinct()->pluck('currency');
         if ($currencies->isEmpty()) {

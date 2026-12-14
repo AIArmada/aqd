@@ -54,12 +54,12 @@ final class Instalment extends Model
         return $this->hasMany(InstalmentAllocation::class);
     }
 
-    public function status(): InstalmentStatus
+    public function status(string $timezone): InstalmentStatus
     {
         if ($this->paid_minor >= $this->amount_minor) {
             return InstalmentStatus::Settled;
         }
 
-        return $this->due_on->isBefore(today()) ? InstalmentStatus::Overdue : InstalmentStatus::Pending;
+        return $this->due_on->toDateString() < today($timezone)->toDateString() ? InstalmentStatus::Overdue : InstalmentStatus::Pending;
     }
 }

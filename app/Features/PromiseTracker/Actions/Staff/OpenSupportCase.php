@@ -29,6 +29,11 @@ final readonly class OpenSupportCase
         }
 
         return DB::transaction(function () use ($actor, $profile, $subject, $reason): SupportCase {
+            $actor = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('create', SupportCase::class);
+            Gate::forUser($actor)->authorize('viewSummary', $profile);
+
             $case = SupportCase::query()->create([
                 'profile_id' => $profile->getKey(),
                 'opened_by' => $actor->getKey(),
@@ -40,6 +45,6 @@ final readonly class OpenSupportCase
             $this->auditLogger->record($actor, 'support_case.opened', $case, $profile, $case);
 
             return $case;
-        });
+        }, attempts: 3);
     }
 }

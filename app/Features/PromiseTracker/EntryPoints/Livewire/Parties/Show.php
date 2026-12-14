@@ -18,22 +18,28 @@ use App\Features\PromiseTracker\Actions\Parties\RemovePartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\RemovePaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\RestoreParty;
 use App\Features\PromiseTracker\Actions\Parties\RevealPaymentDestination;
+use App\Features\PromiseTracker\Actions\Parties\SavePartyPrivateNote;
 use App\Features\PromiseTracker\Actions\Parties\SetPrimaryContact;
 use App\Features\PromiseTracker\Actions\Parties\VerifyPaymentDestination;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
+use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
+use App\Features\PromiseTracker\Domain\Enums\RecordArchiveFilter;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\PaymentDestinationPresenter;
 use App\Features\PromiseTracker\Domain\Queries\OffsetSuggestions;
 use App\Features\PromiseTracker\Domain\Queries\PartyExposure;
+use App\Features\PromiseTracker\Domain\Queries\PartyRecordHistory;
 use App\Features\PromiseTracker\Domain\Queries\PartySearch;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Party;
+use App\Features\PromiseTracker\Models\PartyPrivateNote;
 use App\Features\PromiseTracker\Models\PartyRelationship;
 use App\Features\PromiseTracker\Models\PaymentDestination;
-use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,13 +48,28 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 final class Show extends Component
 {
+    use WithPagination;
+
     public FinancialProfile $profile;
 
     public Party $party;
+
+    #[Locked]
+    public string $noteOwnerId;
+
+    public string $privateNote = '';
+
+    public bool $privateNoteSaved = false;
+
+    public string $recordSearch = '';
+
+    public string $recordFilter = RecordArchiveFilter::Active->value;
 
     public bool $showContactForm = false;
 
@@ -77,6 +98,9 @@ final class Show extends Component
     /** @var array<string, string> */
     public array $offsetAmounts = [];
 
+    /** @var array<string, bool> */
+    public array $offsetAgreementAttestations = [];
+
     private ?string $revealedDestinationId = null;
 
     private ?string $revealedDestinationValue = null;
@@ -85,7 +109,33 @@ final class Show extends Component
     {
         $this->profile = $profile;
         $this->party = $party;
-        Gate::authorize('view', $party);
+        $this->noteOwnerId = (string) $this->user()->getKey();
+        $this->authorizeRead();
+        $this->privateNote = PartyPrivateNote::query()->where('party_id', $party->getKey())->where('user_id', $this->noteOwnerId)->first()->note ?? '';
+    }
+
+    public function updatedPrivateNote(): void
+    {
+        $this->privateNoteSaved = false;
+    }
+
+    public function savePrivateNote(SavePartyPrivateNote $save): void
+    {
+        $this->authorizeRead();
+        $save->handle($this->user(), $this->party, $this->privateNote);
+        $this->privateNote = trim($this->privateNote);
+        $this->resetValidation('privateNote');
+        $this->privateNoteSaved = true;
+    }
+
+    public function updatedRecordSearch(): void
+    {
+        $this->resetPage('recordsPage');
+    }
+
+    public function updatedRecordFilter(): void
+    {
+        $this->resetPage('recordsPage');
     }
 
     public function archive(ArchiveParty $archiveParty): void
@@ -109,7 +159,8 @@ final class Show extends Component
 
     public function selectRelationshipParty(string $partyId): void
     {
-        $party = $this->profile->parties()
+        Gate::authorize('manageRelationships', $this->party);
+        $party = $this->profile->parties()->inNamespace($this->party->private_owner_id)
             ->whereKey($partyId)
             ->where('status', PartyStatus::Active->value)
             ->where('id', '<>', $this->party->getKey())
@@ -215,6 +266,7 @@ final class Show extends Component
 
     public function applyOffset(string $payableId, string $receivableId, OffsetObligations $offsetObligations, OffsetSuggestions $offsetSuggestions): void
     {
+        Gate::authorize('update', $this->party);
         $suggestions = $offsetSuggestions->forParty($this->party, $this->user());
         $key = $payableId.':'.$receivableId;
         $suggestion = collect($suggestions)->firstWhere('key', $key);
@@ -228,14 +280,16 @@ final class Show extends Component
             'receivableObligationId' => $receivableId,
             'amount' => $amount,
             'currency' => $suggestion['currency'],
-            'occurredOn' => today()->toDateString(),
+            'occurredOn' => today($this->profile->timezone)->toDateString(),
+            'agreementAttested' => $this->offsetAgreementAttestations[$key] ?? false,
         ]));
-        unset($this->offsetAmounts[$key]);
+        unset($this->offsetAmounts[$key], $this->offsetAgreementAttestations[$key]);
         $this->party->refresh();
     }
 
-    public function render(PartyExposure $partyExposure, PartySearch $partySearch, PaymentDestinationPresenter $paymentDestinationPresenter, RecordVisibilityQuery $recordVisibilityQuery, OffsetSuggestions $offsetSuggestions): View
+    public function render(PartyExposure $partyExposure, PartySearch $partySearch, PaymentDestinationPresenter $paymentDestinationPresenter, RecordVisibilityQuery $recordVisibilityQuery, OffsetSuggestions $offsetSuggestions, PartyRecordHistory $partyRecordHistory): View
     {
+        $this->authorizeRead();
         $this->party->load([
             'contacts' => function (HasMany $query): void {
                 $query->orderByDesc('is_primary')->orderBy('label')->orderBy('id');
@@ -247,13 +301,23 @@ final class Show extends Component
             'relationshipsTo.fromParty',
         ]);
 
-        $partyRecords = Record::query()
-            ->whereHas('partyLinks', fn (Builder $query): Builder => $query->where('party_id', $this->party->getKey()));
-        $records = $recordVisibilityQuery->forUser($partyRecords, $this->user())
-            ->where('is_archived', false)
-            ->with('obligations')
-            ->latest()
-            ->get();
+        $search = trim($this->recordSearch);
+        $records = $recordVisibilityQuery->forParty($this->party, $this->user())
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereRaw('strpos(lower(records.title), lower(?)) > 0', [$search]));
+        $records = match ($this->recordFilter) {
+            RecordArchiveFilter::Archived->value => $records->where('is_archived', true),
+            RecordArchiveFilter::All->value => $records,
+            default => $records->where('is_archived', false),
+        };
+        $records = $records->with([
+            'obligations' => fn (HasMany $query) => $query->where('subject_type', SubjectType::Money->value)
+                ->where('status', ObligationStatus::Open->value)->whereDoesntHave('shares')->with('moneySubject'),
+            'partyLinks' => fn (HasMany $query) => $query->where('party_id', $this->party->getKey())
+                ->where('role', PartyRole::Counterparty->value)->where('is_primary', true),
+        ])->withCount('obligations')
+            ->latest('records.created_at')
+            ->latest('records.id')
+            ->paginate(30, pageName: 'recordsPage');
 
         $destinations = $this->party->paymentDestinations->map(fn (PaymentDestination $destination): array => [
             'id' => $destination->getKey(),
@@ -285,26 +349,42 @@ final class Show extends Component
         $revealedDestinationValue = $this->revealedDestinationValue;
         $this->revealedDestinationId = null;
         $this->revealedDestinationValue = null;
-        $partyOffsetSuggestions = $offsetSuggestions->forParty($this->party, $this->user());
+        $partyOffsetSuggestions = Gate::allows('update', $this->party) ? $offsetSuggestions->forParty($this->party, $this->user()) : [];
         foreach ($partyOffsetSuggestions as $suggestion) {
             $this->offsetAmounts[$suggestion['key']] ??= $this->majorAmount($suggestion['amount_minor'], $suggestion['currency']);
         }
 
+        $exposure = $partyExposure->forParty($this->party, $this->user());
+        $net = [];
+        foreach (array_unique(array_merge(array_keys($exposure['to_pay']), array_keys($exposure['to_receive']))) as $currency) {
+            $net[$currency] = ($exposure['to_receive'][$currency] ?? 0) - ($exposure['to_pay'][$currency] ?? 0);
+        }
+        ksort($net);
+
         return view('livewire.parties.show', [
             'records' => $records,
-            'exposure' => $partyExposure->forParty($this->party, $this->user()),
+            'recordHistory' => $partyRecordHistory->forParty($this->party, $this->user()),
+            'exposure' => $exposure,
+            'net' => $net,
             'offsetSuggestions' => $partyOffsetSuggestions,
             'destinations' => $destinations,
             'assists' => $assists,
             'assistedBy' => $assistedBy,
             'relationshipMatches' => $this->relationshipPartyId === null
-                ? $partySearch->forProfile($this->profile, $this->relationshipSearch, $this->party->getKey())
+                ? $partySearch->forProfile($this->profile, $this->relationshipSearch, $this->party->private_owner_id, $this->party->getKey())
                 : new Collection,
             'destinationKinds' => PaymentDestinationKind::cases(),
             'relationshipKinds' => PartyRelationshipKind::cases(),
             'revealedDestinationId' => $revealedDestinationId,
             'revealedDestinationValue' => $revealedDestinationValue,
         ])->layout('layouts.app', ['title' => $this->party->display_name]);
+    }
+
+    private function authorizeRead(): void
+    {
+        abort_unless($this->noteOwnerId === (string) $this->user()->getKey(), 403);
+        abort_unless($this->party->profile_id === $this->profile->getKey(), 404);
+        Gate::authorize('view', $this->party);
     }
 
     private function user(): User

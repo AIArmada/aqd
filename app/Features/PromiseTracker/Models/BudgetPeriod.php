@@ -47,6 +47,6 @@ final class BudgetPeriod extends Model
 
     public function capacity(): int
     {
-        return max(0, $this->income_minor - $this->essential_minor - $this->reserve_minor);
+        return max(0, max(0, $this->income_minor - $this->essential_minor) - $this->reserve_minor);
     }
 }

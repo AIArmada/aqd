@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Charges;
 
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -63,6 +64,7 @@ final class ChargeCalculator
         $wholePeriods = 0;
         $remainderDays = 0;
         $periodFactor = '0';
+        $daysInPeriod = 1;
 
         if ($basis !== 'fixed_total' && $days > 0) {
             if (! in_array($period, ['daily', 'monthly', 'yearly'], true)) {
@@ -73,34 +75,33 @@ final class ChargeCalculator
                 $periodFactor = (string) $days;
                 $wholePeriods = $days;
             } else {
-                [$wholePeriods, $remainderDays, $periodFactor] = $this->periodFactor($start, $end, $period, $anchor);
+                [$wholePeriods, $remainderDays, $periodFactor, $daysInPeriod] = $this->periodFactor($start, $end, $period, $anchor);
             }
         }
 
         $rate = $terms->rate === null ? null : (string) $terms->rate;
-        $amountMinor = 0;
+        $roundedAmount = '0';
         if ($basis !== 'fixed_total'
             && $basisAmountMinor > 0
             && $rate !== null
             && is_numeric($rate)
             && bccomp($rate, '0', self::SCALE) > 0) {
-            $rawAmount = bcmul(
-                bcmul((string) $basisAmountMinor, $rate, self::SCALE),
-                $periodFactor,
-                self::SCALE,
+            $factorNumerator = bcadd(bcmul((string) $wholePeriods, (string) $daysInPeriod, 0), (string) $remainderDays, 0);
+            $numerator = bcmul(bcmul((string) $basisAmountMinor, $rate, self::SCALE), $factorNumerator, self::SCALE);
+            $roundedAmount = bcdiv(
+                bcadd(bcmul($numerator, '2', self::SCALE), (string) $daysInPeriod, self::SCALE),
+                (string) (2 * $daysInPeriod),
+                0,
             );
-            $amountMinor = (int) bcadd($rawAmount, '0.5', 0);
         }
 
         $capMinor = $terms->cap_minor === null ? null : (int) $terms->cap_minor;
         $alreadyCharged = max(0, $alreadyChargedConfirmedTotalMinor);
         $reservedProposed = max(0, $reservedProposedTotalMinor);
-        $capUsed = $alreadyCharged + $reservedProposed;
+        $capUsed = Money::addMinor($alreadyCharged, $reservedProposed);
         $capRemaining = $capMinor === null ? null : max(0, $capMinor - $capUsed);
-        $capApplied = $capRemaining !== null && $amountMinor > $capRemaining;
-        if ($capApplied) {
-            $amountMinor = $capRemaining;
-        }
+        $capApplied = $capRemaining !== null && bccomp($roundedAmount, (string) $capRemaining, 0) > 0;
+        $amountMinor = $capApplied ? $capRemaining : Money::checkedMinor($roundedAmount);
 
         return [
             'amount_minor' => max(0, $amountMinor),
@@ -127,12 +128,12 @@ final class ChargeCalculator
     }
 
     /**
-     * @return array{int, int, numeric-string}
+     * @return array{int, int, numeric-string, int}
      */
     private function periodFactor(CarbonImmutable $start, CarbonImmutable $end, string $period, CarbonImmutable $anchor): array
     {
         if (! $end->greaterThan($start)) {
-            return [0, 0, '0'];
+            return [0, 0, '0', 1];
         }
 
         $cursor = $start;
@@ -150,6 +151,7 @@ final class ChargeCalculator
 
         $remainderDays = $end->greaterThan($cursor) ? (int) $cursor->diff($end)->days : 0;
         $factor = (string) $wholePeriods;
+        $daysInPeriod = 1;
 
         if ($remainderDays > 0) {
             $next = ChargeAnniversary::nextAfter($anchor, $cursor, $period);
@@ -158,6 +160,6 @@ final class ChargeCalculator
             $factor = bcadd($factor, $remainder, self::SCALE);
         }
 
-        return [$wholePeriods, $remainderDays, $factor];
+        return [$wholePeriods, $remainderDays, $factor, $daysInPeriod];
     }
 }

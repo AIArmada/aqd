@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Persistence;
 
+use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
+use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -23,6 +26,9 @@ final readonly class MovementConfirmation
         private ActivityLogger $activityLogger,
         private InstalmentAllocator $instalmentAllocator,
         private ChargeTermsHash $chargeTermsHash,
+        private ChargeBudget $chargeBudget,
+        private ChargeGuard $chargeGuard,
+        private ChargeEligibility $eligibility,
     ) {}
 
     public function confirm(
@@ -32,9 +38,9 @@ final readonly class MovementConfirmation
     ): MoneyMovement {
         $movement->loadMissing('obligation.record.profile');
         $obligation = $movement->obligation;
-        $this->assertChargeTermsAreCurrent($movement);
         $this->outstandingBalance->forget($obligation);
         $beforeBalances = $this->outstandingBalance->forObligation($obligation);
+        $this->assertChargeTermsAreCurrent($movement, $beforeBalances[$movement->currency] ?? 0);
 
         $movement->forceFill(['status' => MovementStatus::Confirmed])->save();
         $this->instalmentAllocator->allocateConfirmedReduction(
@@ -48,7 +54,7 @@ final readonly class MovementConfirmation
         $previousStatus = $obligation->status;
         $nextStatus = $this->statusMachine->afterConfirmedMovement($previousStatus, $afterBalances);
         $closureReason = $nextStatus === ObligationStatus::Settled
-            ? $obligation->closure_reason
+            ? $this->statusMachine->closureReasonForMovement($movement->entry) ?? $obligation->closure_reason
             : null;
         $obligation->forceFill([
             'status' => $nextStatus,
@@ -76,16 +82,27 @@ final readonly class MovementConfirmation
         return $movement->refresh();
     }
 
-    private function assertChargeTermsAreCurrent(MoneyMovement $movement): void
+    private function assertChargeTermsAreCurrent(MoneyMovement $movement, int $balance): void
     {
         if (! $movement->entry->isCharge() && $movement->entry !== MoneyEntry::Charge) {
             return;
+        }
+
+        if (! $this->eligibility->allows($movement->obligation, $balance)) {
+            throw ValidationException::withMessages(['movement' => 'Charges require an active open promise with an outstanding balance in the original direction.']);
         }
 
         $terms = ObligationChargeTerm::query()
             ->whereKey($movement->obligation_id)
             ->lockForUpdate()
             ->first();
+        $profile = $movement->obligation->record->profile;
+        $this->chargeGuard->assertManualEntryAllowed($profile, $movement->entry, $terms);
+        if ($profile->interest_free_mode && $movement->entry === MoneyEntry::Penalty
+            && ($movement->calculation['penalty_kind'] ?? null) === 'percent_of_overdue') {
+            throw ValidationException::withMessages(['movement' => __('charges.guard.percentage_penalty_blocked')]);
+        }
+
         $isFixedTotal = (bool) ($movement->calculation['fixed_total'] ?? false);
         $movementTermsHash = $movement->calculation['terms_hash'] ?? null;
 
@@ -100,16 +117,29 @@ final readonly class MovementConfirmation
         $obligation = $movement->obligation;
         $obligation->setRelation('chargeTerms', $terms);
         $currentTermsHash = $this->chargeTermsHash->forObligation($obligation);
+        $this->chargeBudget->assertAvailable($obligation, $terms, $movement->currency, $movement->amount_minor, (string) $movement->getKey());
+
+        if (is_string($movementTermsHash)) {
+            $this->chargeGuard->assertTermsAllowed(
+                $profile,
+                $terms->kind,
+                $terms->basis,
+                $terms->penalty_kind,
+                $terms->fixed_total_agreed_upfront_at !== null,
+            );
+        }
 
         if (is_string($movementTermsHash) && ! hash_equals($currentTermsHash, $movementTermsHash)) {
             throw ValidationException::withMessages(['movement' => 'The charge proposal uses outdated terms.']);
         }
 
-        if ($isFixedTotal
-            && ! $terms->is_formal
-            && (! is_string($terms->accepted_terms_hash)
-                || ! hash_equals($currentTermsHash, $terms->accepted_terms_hash))) {
-            throw ValidationException::withMessages(['movement' => 'The fixed total terms must be accepted before confirmation.']);
+        if ($movement->entry === MoneyEntry::Penalty && is_string($movementTermsHash)
+            && ! $this->eligibility->penaltyIsCurrent($obligation, $terms, $movement, $balance, $currentTermsHash)) {
+            throw ValidationException::withMessages(['movement' => 'The overdue penalty calculation is outdated.']);
+        }
+
+        if ($isFixedTotal && ! $this->chargeTermsHash->isAttested($terms, $currentTermsHash)) {
+            throw ValidationException::withMessages(['movement' => 'Attest to the current documented fixed total terms before confirmation.']);
         }
     }
 

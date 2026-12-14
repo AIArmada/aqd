@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('email');
             $table->string('role', 40);
             $table->string('token_hash', 64)->unique();
-            $table->foreignUuid('invited_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('invited_by');
             $table->timestamp('expires_at');
             $table->timestamp('accepted_at')->nullable();
             $table->timestamp('revoked_at')->nullable();

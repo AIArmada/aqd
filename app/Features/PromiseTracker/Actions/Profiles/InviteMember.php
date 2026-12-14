@@ -28,6 +28,8 @@ final readonly class InviteMember
         }
 
         return DB::transaction(function () use ($user, $profile, $data): ProfileInvite {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('manageMembers', $profile);
             $token = Str::random(64);
             $invite = ProfileInvite::query()->create([
                 'profile_id' => $profile->getKey(),

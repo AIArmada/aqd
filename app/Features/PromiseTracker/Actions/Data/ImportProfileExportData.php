@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Data;
 
+use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 
@@ -14,7 +15,7 @@ final readonly class ImportProfileExportData
     /** @return array<string, array<int, string>> */
     public static function rules(): array
     {
-        return ['file' => ['required', 'file', 'max:102400', 'mimes:zip']];
+        return ['file' => ['required', 'file', 'max:'.ProfileArchiveLimits::MAX_ARCHIVE_KIB, 'mimes:zip']];
     }
 
     /** @param array<string, mixed> $input */

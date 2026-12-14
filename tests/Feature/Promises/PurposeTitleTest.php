@@ -27,29 +27,31 @@ test('purpose becomes the record and obligation title while the party remains av
         ->and($record->obligations->firstOrFail()->title)->toBe('Laptop repair')
         ->and($record->counterparties()->firstOrFail()->display_name)->toBe('Ali');
 
-    $query = app(PromiseShowData::class)->restartQuery($record);
-    expect($query['partyName'])->toBe('Ali')
-        ->and($query['partyId'])->toBe($record->counterparties()->firstOrFail()->getKey())
-        ->and($query['purpose'])->toBe('Laptop repair')
-        ->and($query['currency'])->toBe('MYR');
+    $prefill = app(PromiseShowData::class)->prefill($record, $record->obligations->firstOrFail()->getKey());
+    expect($prefill['partyName'])->toBe('Ali')
+        ->and($prefill['partyId'])->toBe($record->counterparties()->firstOrFail()->getKey())
+        ->and($prefill['purpose'])->toBe('Laptop repair')
+        ->and($prefill['currency'])->toBe('MYR');
 
     Livewire::actingAs($user)
         ->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
         ->call('addAnotherLikeThis')
-        ->assertRedirect(route('promises.create', ['profile' => $profile] + $query));
+        ->assertRedirect(route('promises.create', ['profile' => $profile]));
+    expect(session()->get('promise-prefill.'.$user->getKey().'.'.$profile->getKey()))->toBe($prefill);
 
     Livewire::actingAs($user)
         ->test(PromisesIndex::class, ['profile' => $profile])
         ->assertSee('Laptop repair')
         ->assertSee('Ali');
 
-    Livewire::withQueryParams($query)
-        ->actingAs($user)
+    session()->put('promise-prefill.'.$user->getKey().'.'.$profile->getKey(), $prefill);
+    Livewire::actingAs($user)
         ->test(CreatePromiseComponent::class, ['profile' => $profile])
         ->assertSet('partyName', 'Ali')
-        ->assertSet('partyId', $query['partyId'])
+        ->assertSet('partyId', $prefill['partyId'])
         ->assertSet('purpose', 'Laptop repair')
         ->assertSet('currency', 'MYR');
+    expect(session()->has('promise-prefill.'.$user->getKey().'.'.$profile->getKey()))->toBeFalse();
 });
 
 test('purpose defaults to the counterparty name when omitted', function () {

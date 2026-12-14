@@ -23,7 +23,7 @@ final readonly class CorrectQuantityReturnData
     {
         return [
             'quantity' => ['required', 'string', 'regex:/^\d+(?:\.\d{1,4})?$/'],
-            'returnedOn' => ['required', 'date'],
+            'returnedOn' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:4000'],
             'reason' => ['required', 'string', 'max:255'],
         ];
@@ -36,15 +36,11 @@ final readonly class CorrectQuantityReturnData
     {
         /** @var array{quantity:string, returnedOn:string, note:string|null, reason:string} $validated */
         $validated = Validator::make($input, self::rules())->validate();
-        $quantity = $validated['quantity'];
+        $quantity = QuantityValidator::positive($validated['quantity'], 'quantity');
         $reason = StringNormalizer::trimmed($validated['reason']);
 
-        if (QuantityValidator::isZero($quantity)) {
-            throw ValidationException::withMessages(['quantity' => 'Enter a positive quantity.']);
-        }
-
         if ($reason === '') {
-            throw ValidationException::withMessages(['reason' => 'Enter a reason for correcting this return.']);
+            throw ValidationException::withMessages(['reason' => __('Enter a reason for correcting this return.')]);
         }
 
         return new self(

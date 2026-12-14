@@ -20,9 +20,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->preventRequestForgery(except: ['webhooks/payments/*']);
         $middleware->append(SecurityHeaders::class);
         $middleware->prepend(DisableAuthzImpersonationRoutes::class);
+        $middleware->authenticateSessions();
         $middleware->web(append: [SetLocale::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['code', 'recovery_code']);
+
         $exceptions->render(function (InvalidSignatureException $exception, Request $request): ?Response {
             if ($request->routeIs('attachments.download', 'profile.exports.download')) {
                 return response()->make('Not Found', 404);

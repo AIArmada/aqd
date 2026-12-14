@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Profiles;
 
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\User;
@@ -19,17 +21,30 @@ final readonly class AcceptInvitation
     public function handle(User $user, string $token): ProfileMember
     {
         return DB::transaction(function () use ($user, $token): ProfileMember {
+            $user = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $tokenHash = hash('sha256', $token);
+            $profileId = ProfileInvite::query()->where('token_hash', $tokenHash)->value('profile_id');
+            if (! is_string($profileId)) {
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
+            }
+
+            $profile = FinancialProfile::query()->whereKey($profileId)->lockForUpdate()->firstOrFail();
             $invite = ProfileInvite::query()
-                ->where('token_hash', hash('sha256', $token))
+                ->where('profile_id', $profileId)
+                ->where('token_hash', $tokenHash)
                 ->lockForUpdate()
                 ->first();
 
-            if ($invite === null || ! $invite->isUsable()) {
-                throw ValidationException::withMessages(['invitation' => 'This invitation is no longer available.']);
+            if ($invite === null || ! $invite->isUsable() || $profile->is_archived || ! $user->hasVerifiedEmail()) {
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
+            }
+
+            if ($profile->owner_user_id === $user->getKey() || $invite->role === MemberRole::Owner) {
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             if (StringNormalizer::lowercase($user->email) !== StringNormalizer::lowercase($invite->email)) {
-                throw ValidationException::withMessages(['invitation' => 'Sign in with the invited email address.']);
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_unavailable')]);
             }
 
             $member = ProfileMember::query()
@@ -37,6 +52,10 @@ final readonly class AcceptInvitation
                 ->where('user_id', $user->getKey())
                 ->lockForUpdate()
                 ->first();
+            if ($member !== null && $member->accepted_at !== null && $member->revoked_at === null) {
+                throw ValidationException::withMessages(['invitation' => __('app.invitation_already_member')]);
+            }
+
             if ($member === null) {
                 $member = new ProfileMember;
                 $member->profile()->associate($invite->profile);
@@ -49,6 +68,6 @@ final readonly class AcceptInvitation
             ]);
 
             return $member->refresh();
-        });
+        }, attempts: 3);
     }
 }

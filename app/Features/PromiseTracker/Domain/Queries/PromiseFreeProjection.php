@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\BudgetPeriod;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -30,12 +31,12 @@ final readonly class PromiseFreeProjection
 
     /**
      * @return array{
-     *     months_to_free: int,
+     *     months_to_free: int|null,
      *     total_estimated_charges_minor: int,
      *     extra_capacity_minor: int,
-     *     extra_months_to_free: int,
-     *     months_earlier: int,
-     *     charges_saved_minor: int,
+     *     extra_months_to_free: int|null,
+     *     months_earlier: int|null,
+     *     charges_saved_minor: int|null,
      *     collect_first: list<array{title: string, party: string, amount_minor: int, currency: string}>
      * }
      */
@@ -44,7 +45,7 @@ final readonly class PromiseFreeProjection
         $records = $this->recordVisibilityQuery
             ->forProfile($period->profile, $user)
             ->where('is_archived', false)
-            ->with(['partyLinks.party', 'obligations.chargeTerms'])
+            ->with(['partyLinks.party', 'obligations.chargeTerms', 'obligations.moneySubject'])
             ->get();
         $obligations = $records->flatMap(static fn (Record $record): EloquentCollection => $record->obligations);
         $breakdowns = $this->balanceBreakdown->forObligations($obligations);
@@ -53,6 +54,7 @@ final readonly class PromiseFreeProjection
         )->values();
         $balances = $this->outstandingBalance->forObligations($openMoneyObligations);
         $recordsById = $records->keyBy('id');
+        $today = CarbonImmutable::parse(today($period->profile->timezone)->toDateString());
         $graceObligationIds = $obligations->filter(
             static fn (Obligation $obligation): bool => $obligation->chargeTerms instanceof ObligationChargeTerm
                 && $obligation->chargeTerms->grace_days > 0,
@@ -77,8 +79,12 @@ final readonly class PromiseFreeProjection
         $receivables = [];
 
         foreach ($openMoneyObligations as $obligation) {
-            $balance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
-            if ($obligation->direction === Direction::Receivable && $balance > 0) {
+            $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
+            if ($signedBalance === 0) {
+                continue;
+            }
+            $balance = abs($signedBalance);
+            if ($obligation->direction->forBalance($signedBalance) === Direction::Receivable) {
                 $record = $recordsById->get($obligation->record_id);
                 if ($record === null) {
                     continue;
@@ -91,43 +97,44 @@ final readonly class PromiseFreeProjection
                     'amount_minor' => $balance,
                     'currency' => $period->currency,
                 ];
-            }
-            if ($obligation->direction !== Direction::Payable || $balance <= 0) {
+
                 continue;
             }
 
-            $breakdown = $breakdowns[(string) $obligation->getKey()][$period->currency] ?? [
+            $originalDirection = $signedBalance > 0;
+            $breakdown = $originalDirection ? ($breakdowns[(string) $obligation->getKey()][$period->currency] ?? [
                 'principal_in' => 0,
                 'charges_in' => 0,
                 'unpaid_charges' => 0,
-            ];
+            ]) : ['principal_in' => 0, 'charges_in' => 0, 'unpaid_charges' => 0];
             $chargeBalance = min($balance, $breakdown['unpaid_charges']);
-            $terms = $obligation->chargeTerms;
+            $terms = $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $obligation->chargeTerms : null;
             $capRemaining = $terms instanceof ObligationChargeTerm && $terms->cap_minor !== null
                 ? max(0, (int) $terms->cap_minor - (int) $breakdown['charges_in'])
                 : null;
             $payables[] = [
                 'id' => (string) $obligation->getKey(),
                 'title' => $obligation->title,
-                'due_on' => $obligation->due_on?->getTimestamp() ?? PHP_INT_MAX,
+                'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
                 'balance' => $balance,
                 'principal_remaining' => max(0, $balance - $chargeBalance),
                 'charges_remaining' => $chargeBalance,
                 'original_principal' => max(0, $breakdown['principal_in']),
-                'annual_rate' => $this->annualRate($obligation),
-                'basis' => $obligation->chargeTerms->basis ?? null,
-                'allocation_order' => $obligation->chargeTerms->allocation_order ?? 'charges_first',
+                'annual_rate' => $terms === null ? '0' : $this->annualRate($obligation),
+                'basis' => $terms->basis ?? null,
+                'allocation_order' => $terms->allocation_order ?? 'charges_first',
                 'cap_remaining' => $capRemaining,
                 'grace_months_remaining' => $this->graceMonthsRemaining(
                     $openingDates[(string) $obligation->getKey()] ?? null,
                     $terms instanceof ObligationChargeTerm ? (int) $terms->grace_days : 0,
+                    $today,
                 ),
             ];
         }
 
         usort($receivables, static fn (array $left, array $right): int => $right['amount_minor'] <=> $left['amount_minor']);
         $base = $this->simulate($payables, $period->capacity(), $strategy);
-        $extraCapacity = (int) bcdiv(bcadd(bcmul((string) $period->capacity(), '110', 0), '99', 0), '100', 0);
+        $extraCapacity = Money::checkedMinor(bcdiv(bcadd(bcmul((string) $period->capacity(), '110', 0), '99', 0), '100', 0));
         $extra = $this->simulate($payables, $extraCapacity, $strategy);
 
         return [
@@ -135,14 +142,14 @@ final readonly class PromiseFreeProjection
             'total_estimated_charges_minor' => $base['charges'],
             'extra_capacity_minor' => $extraCapacity,
             'extra_months_to_free' => $extra['months'],
-            'months_earlier' => max(0, $base['months'] - $extra['months']),
-            'charges_saved_minor' => max(0, $base['charges'] - $extra['charges']),
+            'months_earlier' => $base['months'] !== null && $extra['months'] !== null ? max(0, $base['months'] - $extra['months']) : null,
+            'charges_saved_minor' => $base['months'] !== null && $extra['months'] !== null ? max(0, $base['charges'] - $extra['charges']) : null,
             'collect_first' => array_slice($receivables, 0, 3),
         ];
     }
 
     /** @param list<array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int}> $initialPromises
-     * @return array{months: int, charges: int}
+     * @return array{months: int|null, charges: int}
      */
     private function simulate(array $initialPromises, int $capacity, PlanStrategy $strategy): array
     {
@@ -158,12 +165,11 @@ final readonly class PromiseFreeProjection
                     ? 0
                     : $this->monthlyCharge($promise);
                 if ($promise['cap_remaining'] !== null) {
-                    $charge = min($charge, $promise['cap_remaining']);
                     $promise['cap_remaining'] = max(0, $promise['cap_remaining'] - $charge);
                 }
-                $promise['charges_remaining'] = (int) $promise['charges_remaining'] + $charge;
-                $promise['balance'] = (int) $promise['principal_remaining'] + (int) $promise['charges_remaining'];
-                $estimatedCharges += $charge;
+                $promise['charges_remaining'] = Money::addMinor($promise['charges_remaining'], $charge);
+                $promise['balance'] = Money::addMinor($promise['principal_remaining'], $promise['charges_remaining']);
+                $estimatedCharges = Money::addMinor($estimatedCharges, $charge);
             }
             unset($promise);
 
@@ -184,7 +190,7 @@ final readonly class PromiseFreeProjection
             }
         }
 
-        return ['months' => 600, 'charges' => $estimatedCharges];
+        return ['months' => null, 'charges' => $estimatedCharges];
     }
 
     /** @param array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int} $promise */
@@ -206,10 +212,11 @@ final readonly class PromiseFreeProjection
         }
 
         $raw = bcdiv(bcmul((string) $amount, $annualRate, 12), '12', 12);
-        $whole = (int) bcadd($raw, '0', 0);
-        $fraction = bcsub($raw, (string) $whole, 12);
 
-        return bccomp($fraction, '0.5', 12) >= 0 ? $whole + 1 : $whole;
+        $rounded = bcadd($raw, '0.5', 0);
+        $cap = $promise['cap_remaining'];
+
+        return $cap !== null && bccomp($rounded, (string) $cap, 0) > 0 ? $cap : Money::checkedMinor($rounded);
     }
 
     /** @param array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int} $promise */
@@ -224,7 +231,7 @@ final readonly class PromiseFreeProjection
             $promise['charges_remaining'] = (int) $promise['charges_remaining'] - $chargesPaid;
             $promise['principal_remaining'] = max(0, (int) $promise['principal_remaining'] - ($amount - $chargesPaid));
         }
-        $promise['balance'] = (int) $promise['principal_remaining'] + (int) $promise['charges_remaining'];
+        $promise['balance'] = Money::addMinor($promise['principal_remaining'], $promise['charges_remaining']);
     }
 
     /** @param list<array{id: string, title: string, due_on: int, balance: int, principal_remaining: int, charges_remaining: int, original_principal: int, annual_rate: numeric-string, basis: string|null, allocation_order: string, cap_remaining: int|null, grace_months_remaining: int}> $promises
@@ -273,14 +280,13 @@ final readonly class PromiseFreeProjection
         return bcmul($rate, $multiplier, 12);
     }
 
-    private function graceMonthsRemaining(?CarbonImmutable $openingDate, int $graceDays): int
+    private function graceMonthsRemaining(?CarbonImmutable $openingDate, int $graceDays, CarbonImmutable $today): int
     {
         if ($graceDays <= 0 || $openingDate === null) {
             return 0;
         }
 
         $graceEndsOn = $openingDate->addDays($graceDays);
-        $today = CarbonImmutable::today();
         if (! $graceEndsOn->greaterThan($today)) {
             return 0;
         }

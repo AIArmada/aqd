@@ -34,14 +34,14 @@ class OffsetSuggestions
                 ->where('role', PartyRole::Counterparty->value)
                 ->where('is_primary', true));
         $records = $this->recordVisibilityQuery->forUser($recordQuery, $viewer)
-            ->with(['obligations.moneySubject'])
+            ->with(['obligations.moneySubject', 'obligations.shares'])
             ->oldest('created_at')
             ->get();
         $payable = [];
         $receivable = [];
 
         $obligations = $records->flatMap(static fn (Record $record) => $record->obligations)
-            ->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status !== ObligationStatus::Settled)
+            ->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status === ObligationStatus::Open && $obligation->shares->isEmpty())
             ->values();
         $balances = $this->outstandingBalance->forObligations($obligations);
 
@@ -55,7 +55,7 @@ class OffsetSuggestions
                 continue;
             }
             $item = ['obligation' => $obligation, 'balance' => abs($balance), 'currency' => $currency];
-            if ($obligation->direction === Direction::Payable) {
+            if ($obligation->direction->forBalance($balance) === Direction::Payable) {
                 $payable[] = $item;
             } else {
                 $receivable[$currency][] = $item;

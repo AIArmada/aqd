@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Records;
 
 use App\Features\PromiseTracker\Actions\Data\UpdatePromiseDetailsData;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class UpdatePromiseDetails
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock, private readonly ChargeProposalInvalidator $proposalInvalidator) {}
 
     public function handle(User $user, Record $record, UpdatePromiseDetailsData $data): Record
     {
@@ -27,10 +31,7 @@ final readonly class UpdatePromiseDetails
         }
 
         return DB::transaction(function () use ($user, $record, $data): Record {
-            $lockedRecord = Record::query()
-                ->whereKey($record->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedRecord = $this->writeLock->record((string) $record->getKey());
             $lockedRecord->loadMissing('profile');
             Gate::forUser($user)->authorize('update', $lockedRecord);
 
@@ -47,6 +48,10 @@ final readonly class UpdatePromiseDetails
                 ->where('record_id', $lockedRecord->getKey())
                 ->update(['title' => $data->title]);
             $obligation->forceFill(['due_on' => $data->dueOn])->save();
+            if ($before['due_on'] !== $obligation->due_on?->toDateString()) {
+                $obligation->setRelation('record', $lockedRecord);
+                $this->invalidatePenaltyProposals($user, $obligation);
+            }
 
             $this->activityLogger->record(
                 $lockedRecord->profile,
@@ -62,5 +67,14 @@ final readonly class UpdatePromiseDetails
 
             return $lockedRecord->refresh();
         });
+    }
+
+    private function invalidatePenaltyProposals(User $user, Obligation $obligation): void
+    {
+        $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
+            ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
+        foreach ($proposals as $proposal) {
+            $this->proposalInvalidator->invalidate($obligation, $proposal, $user, 'Due date changed');
+        }
     }
 }

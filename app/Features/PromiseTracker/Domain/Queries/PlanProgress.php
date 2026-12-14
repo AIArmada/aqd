@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
-use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\PlanAllocation;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
 use Illuminate\Support\Facades\DB;
@@ -29,23 +29,21 @@ final class PlanProgress
             $rows = DB::table('money_movements')
                 ->whereIn('obligation_id', $ids)
                 ->where('currency', $period->currency)
-                ->whereIn('entry', [MoneyEntry::Payment->value, MoneyEntry::Collection->value])
+                ->where('entry', MoneyEntry::Payment->value)
                 ->where('status', MovementStatus::Confirmed->value)
                 ->whereBetween('occurred_on', [$period->starts_on->toDateString(), $period->ends_on->toDateString()])
-                ->selectRaw('obligation_id, entry, SUM(amount_minor) AS paid_minor')
-                ->groupBy('obligation_id', 'entry')
+                ->selectRaw('obligation_id, SUM(amount_minor) AS paid_minor')
+                ->groupBy('obligation_id')
                 ->get();
 
             foreach ($rows as $row) {
-                $paidByObligation[(string) $row->obligation_id][(string) $row->entry] = (int) $row->paid_minor;
+                $paidByObligation[(string) $row->obligation_id] = Money::checkedMinor((string) $row->paid_minor);
             }
         }
 
         $progress = [];
         foreach ($plan->allocations as $allocation) {
-            $obligation = $allocation->obligation;
-            $entry = $obligation->direction === Direction::Payable ? MoneyEntry::Payment : MoneyEntry::Collection;
-            $paid = $paidByObligation[(string) $obligation->getKey()][$entry->value] ?? 0;
+            $paid = $paidByObligation[(string) $allocation->obligation_id] ?? 0;
             $progress[$allocation->getKey()] = ['planned_minor' => $allocation->planned_minor, 'paid_minor' => (int) $paid];
         }
 

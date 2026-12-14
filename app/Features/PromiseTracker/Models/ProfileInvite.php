@@ -30,6 +30,9 @@ final class ProfileInvite extends Model
     #[\Override]
     protected $fillable = ['profile_id', 'email', 'role', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at'];
 
+    #[\Override]
+    protected $hidden = ['token_hash', 'token'];
+
     protected function casts(): array
     {
         return ['role' => MemberRole::class, 'expires_at' => 'datetime', 'accepted_at' => 'datetime', 'revoked_at' => 'datetime'];

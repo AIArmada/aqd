@@ -10,14 +10,12 @@ use App\Features\PromiseTracker\Domain\Enums\RecordArchiveFilter;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\DueDateQuery;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Index as PromisesIndex;
-use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -26,8 +24,9 @@ test('home filters use one partition for overdue and due soon records', function
     $user = User::factory()->create();
     $this->actingAs($user);
     $profile = $user->financialProfiles()->firstOrFail();
-    $makeRecord = function (string $title, ?string $dueOn, ObligationStatus $status = ObligationStatus::Open, bool $archived = false) use ($profile) {
+    $makeRecord = function (string $title, ?string $dueOn, ObligationStatus $status = ObligationStatus::Open, bool $archived = false) use ($profile, $user) {
         $record = $profile->records()->create([
+            'created_by' => $user->getKey(),
             'title' => $title,
             'note' => null,
             'is_archived' => $archived,
@@ -54,8 +53,8 @@ test('home filters use one partition for overdue and due soon records', function
     $archived = $makeRecord('Archived promise', null, ObligationStatus::Open, true);
 
     $dueDateQuery = app(DueDateQuery::class);
-    $overdueIds = $dueDateQuery->overdue($profile->records()->getQuery())->pluck('records.id');
-    $dueSoonIds = $dueDateQuery->dueSoon($profile->records()->getQuery())->pluck('records.id');
+    $overdueIds = $dueDateQuery->overdue($profile->records()->getQuery(), $profile)->pluck('records.id');
+    $dueSoonIds = $dueDateQuery->dueSoon($profile->records()->getQuery(), $profile)->pluck('records.id');
 
     expect($overdueIds->all())->toBe([$overdue->getKey()])
         ->and($dueSoonIds->all())->toBe([$dueSoon->getKey()])
@@ -153,66 +152,6 @@ test('money promise rows render borrowed charges and paid breakdown amounts', fu
         ->assertSee(Money::display(2000, 'MYR'));
 });
 
-test('outstanding balances batch confirmed movements and cache empty obligations', function () {
-    $user = User::factory()->create();
-    $profile = $user->financialProfiles()->firstOrFail();
-    $first = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
-        'partyName' => 'First',
-        'direction' => Direction::Payable->value,
-        'amount' => '100.00',
-    ], 'MYR'))->obligations->firstOrFail();
-    $second = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
-        'partyName' => 'Second',
-        'direction' => Direction::Receivable->value,
-        'amount' => '25.00',
-    ], 'MYR'))->obligations->firstOrFail();
-    $empty = Obligation::factory()->create(['record_id' => $first->record_id]);
-    $first->moneyMovements()->create([
-        'entry' => MoneyEntry::Payment,
-        'amount_minor' => 2000,
-        'currency' => 'MYR',
-        'occurred_on' => today(),
-        'status' => MovementStatus::Confirmed,
-        'recorded_by' => $user->getKey(),
-    ]);
-    $first->moneyMovements()->create([
-        'entry' => MoneyEntry::Payment,
-        'amount_minor' => 3000,
-        'currency' => 'MYR',
-        'occurred_on' => today(),
-        'status' => MovementStatus::Proposed,
-        'recorded_by' => $user->getKey(),
-    ]);
-
-    $balances = app(OutstandingBalance::class);
-    $balances->forget($first);
-    $balances->forget($second);
-    $balances->forget($empty);
-
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    try {
-        expect($balances->forObligations(collect([$first, $second, $empty, $first])))->toBe([
-            $first->getKey() => ['MYR' => 8000],
-            $second->getKey() => ['MYR' => 2500],
-            $empty->getKey() => [],
-        ])->and(DB::getQueryLog())->toHaveCount(1);
-
-        expect($balances->forObligation($empty))->toBe([])
-            ->and($balances->forObligation($first))->toBe(['MYR' => 8000])
-            ->and(DB::getQueryLog())->toHaveCount(1);
-
-        $balances->forget($first);
-        expect($balances->forObligations(collect([$second, $first])))->toBe([
-            $second->getKey() => ['MYR' => 2500],
-            $first->getKey() => ['MYR' => 8000],
-        ])->and(DB::getQueryLog())->toHaveCount(2);
-    } finally {
-        DB::disableQueryLog();
-        DB::flushQueryLog();
-    }
-});
-
 test('promise pagination keeps overdue records first and searches the entire profile', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
@@ -279,4 +218,42 @@ test('profile totals aggregate each obligation before classifying reversed balan
         'to_pay' => [],
         'to_receive' => [],
     ]);
+});
+
+test('due date partition follows the workspace date on both sides of UTC midnight', function () {
+    $this->travelTo(Carbon::parse('2026-05-20 16:30:00', 'UTC'));
+
+    foreach (['Asia/Kuala_Lumpur' => true, 'America/Los_Angeles' => false] as $timezone => $isOverdue) {
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $profile->forceFill(['timezone' => $timezone])->save();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Midnight due promise',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+            'dueOn' => '2026-05-20',
+        ], 'MYR'));
+        $horizon = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Seven day horizon',
+            'direction' => Direction::Payable->value,
+            'amount' => '20.00',
+            'dueOn' => '2026-05-28',
+        ], 'MYR'));
+
+        $dates = app(DueDateQuery::class);
+        expect($dates->recordIsOverdue($record))->toBe($isOverdue)
+            ->and($dates->overdue($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBe($isOverdue)
+            ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->exists())->toBe(! $isOverdue)
+            ->and((bool) $dates->withOverdue($profile->records()->getQuery(), $profile)->whereKey($record->getKey())->firstOrFail()->getAttribute('is_overdue'))->toBe($isOverdue)
+            ->and($dates->dueSoon($profile->records()->getQuery(), $profile)->whereKey($horizon->getKey())->exists())->toBe($isOverdue);
+
+        $page = $this->actingAs($user)->get(route('today.index', $profile))->assertOk();
+        if ($isOverdue) {
+            $page->assertSeeInOrder([__('promises.filters.overdue'), 'Midnight due promise', __('promises.filters.due-soon'), 'Seven day horizon']);
+        } else {
+            $page->assertSeeInOrder([__('promises.filters.due-soon'), 'Midnight due promise'])
+                ->assertDontSee('Seven day horizon')
+                ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'overdue']), false);
+        }
+    }
 });

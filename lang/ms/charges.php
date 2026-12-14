@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'cap_exceeded' => 'Caj ini melebihi baki had caj sepanjang tempoh janji.',
     'guard' => [
         'label' => 'Elakkan faedah (riba) dan penalti peratusan',
         'disclaimer' => 'Label di sini bukan pensijilan Syariah.',

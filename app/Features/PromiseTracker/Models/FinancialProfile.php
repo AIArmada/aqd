@@ -43,7 +43,7 @@ final class FinancialProfile extends Model
     }
 
     #[\Override]
-    protected $fillable = ['name', 'base_currency', 'timezone', 'is_archived', 'interest_free_mode', 'show_hijri'];
+    protected $fillable = ['name', 'base_currency', 'timezone', 'country_code', 'is_archived', 'interest_free_mode', 'show_hijri'];
 
     protected function casts(): array
     {

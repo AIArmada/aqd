@@ -6,16 +6,17 @@ namespace App\Features\PromiseTracker\Actions\Money;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 final readonly class DismissProposedMovement
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, MoneyMovement $movement): MoneyMovement
     {
@@ -23,11 +24,8 @@ final readonly class DismissProposedMovement
         Gate::forUser($user)->authorize('recordMovement', $movement->obligation);
 
         return DB::transaction(function () use ($user, $movement): MoneyMovement {
-            $lockedObligation = Obligation::query()
-                ->whereKey($movement->obligation_id)
-                ->with('record.profile')
-                ->lockForUpdate()
-                ->firstOrFail();
+            $lockedObligation = $this->writeLock->obligation($movement->obligation);
+            $lockedObligation->loadMissing('record.profile');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
             $lockedMovement = MoneyMovement::query()
@@ -42,7 +40,7 @@ final readonly class DismissProposedMovement
             $beforeStatus = $lockedObligation->status;
             $lockedMovement->forceFill([
                 'status' => MovementStatus::Voided,
-                'void_reason' => 'Dismissed proposal',
+                'void_reason' => ChargeProposalInvalidator::DISMISSED_REASON,
             ])->save();
             $this->activityLogger->record(
                 $lockedObligation->record->profile,
@@ -52,7 +50,7 @@ final readonly class DismissProposedMovement
                 before: ['status' => MovementStatus::Proposed->value, 'obligation_status' => $beforeStatus->value],
                 after: [
                     'status' => MovementStatus::Voided->value,
-                    'reason' => 'Dismissed proposal',
+                    'reason' => ChargeProposalInvalidator::DISMISSED_REASON,
                     'obligation_status' => $beforeStatus->value,
                 ],
             );

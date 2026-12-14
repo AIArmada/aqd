@@ -27,6 +27,7 @@ class FinancialProfileFactory extends Factory
             'owner_user_id' => User::factory(),
             'name' => fake()->company().' financial profile',
             'base_currency' => 'MYR',
+            'country_code' => 'MY',
             'timezone' => 'Asia/Kuala_Lumpur',
             'is_archived' => false,
             'interest_free_mode' => true,

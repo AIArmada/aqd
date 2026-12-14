@@ -6,24 +6,31 @@ namespace App\Features\PromiseTracker\Actions\Money;
 
 use App\Features\PromiseTracker\Domain\Charges\ChargeAnniversary;
 use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
+use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
+use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
 use App\Features\PromiseTracker\Persistence\MovementConfirmation;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -32,11 +39,15 @@ final readonly class GenerateCharges
     public function __construct(
         private ChargeCalculator $calculator,
         private ChargeGuard $chargeGuard,
+        private ChargeEligibility $eligibility,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeBudget $chargeBudget,
         private ChargeTermsHash $chargeTermsHash,
         private MovementConfirmation $movementConfirmation,
         private OutstandingBalance $outstandingBalance,
         private ActivityLogger $activityLogger,
+        private ChargeProposalInvalidator $proposalInvalidator,
+        private RecordWriteLock $writeLock,
     ) {}
 
     /**
@@ -48,7 +59,7 @@ final readonly class GenerateCharges
         $skipped = 0;
         $obligations = Obligation::query()
             ->where('subject_type', SubjectType::Money->value)
-            ->whereHas('record', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey()))
+            ->whereHas('record', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey())->where('is_archived', false))
             ->whereHas('chargeTerms')
             ->with(['record.profile', 'moneySubject', 'chargeTerms'])
             ->orderBy('id')
@@ -57,6 +68,12 @@ final readonly class GenerateCharges
         foreach ($obligations as $obligation) {
             try {
                 $generated += $this->forObligation($obligation, $today);
+            } catch (MoneyRangeException $exception) {
+                $skipped++;
+                Log::notice('Automatic charges exceeded the supported monetary range.', [
+                    'obligation_id' => $obligation->getKey(),
+                    'reason' => $exception->getMessage(),
+                ]);
             } catch (ValidationException $exception) {
                 $skipped++;
                 Log::notice('Automatic charges were skipped by the profile guard.', [
@@ -69,16 +86,21 @@ final readonly class GenerateCharges
         return ['generated' => $generated, 'skipped' => $skipped];
     }
 
-    public function forObligation(Obligation $obligation, CarbonInterface $today): int
+    public function forObligation(Obligation $obligation, CarbonInterface $today, ?User $actor = null): int
     {
-        return DB::transaction(function () use ($obligation, $today): int {
-            $lockedObligation = Obligation::query()
-                ->whereKey($obligation->getKey())
-                ->with(['record.profile', 'moneySubject'])
-                ->lockForUpdate()
-                ->firstOrFail();
-            if ($lockedObligation->subject_type !== SubjectType::Money
-                || in_array($lockedObligation->status, [ObligationStatus::Paused, ObligationStatus::Disputed, ObligationStatus::Settled], true)) {
+        return DB::transaction(function () use ($obligation, $today, $actor): int {
+            $lockedObligation = $this->writeLock->obligation($obligation);
+            $lockedObligation->loadMissing('record.profile', 'moneySubject');
+            if ($actor !== null) {
+                Gate::forUser($actor)->authorize('recordMovement', $lockedObligation);
+            }
+
+            if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {
+                return 0;
+            }
+
+            $currency = (string) $lockedObligation->moneySubject->currency;
+            if (! $this->eligibility->allows($lockedObligation, $this->outstandingBalance->forObligation($lockedObligation)[$currency] ?? 0)) {
                 return 0;
             }
 
@@ -100,14 +122,13 @@ final readonly class GenerateCharges
                 $terms->fixed_total_agreed_upfront_at !== null,
             );
 
-            $currency = (string) $lockedObligation->requireMoneySubject()->currency;
             $termsHash = $this->chargeTermsHash->forObligation($lockedObligation);
-            $termsAccepted = $terms->accepted_terms_hash !== null
-                && hash_equals((string) $terms->accepted_terms_hash, $termsHash);
-            $autoApplyAllowed = $termsAccepted || $terms->is_formal;
+            $autoApplyAllowed = $this->chargeTermsHash->isAttested($terms, $termsHash);
             if ($terms->mode === 'auto_apply' && ! $autoApplyAllowed) {
                 return 0;
             }
+
+            $this->invalidateStalePenalties($lockedObligation, $terms, $currency, $termsHash);
 
             if ($terms->basis === 'fixed_total') {
                 $generated = $this->generateFixedTotal(
@@ -174,6 +195,11 @@ final readonly class GenerateCharges
 
         $entry = MoneyEntry::ProfitCharge;
         $periodKey = $this->periodKey($obligation, $entry, $openingDate->toDateString());
+        $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency, exceptPeriodKey: $periodKey);
+        if ($remaining !== null && $profitMinor > $remaining) {
+            return 0;
+        }
+
         $movement = $this->movementOnce($obligation, $entry, $currency, $profitMinor, $today, $periodKey, [
             'basis' => 'fixed_total',
             'basis_amount_minor' => $principalMinor,
@@ -226,7 +252,7 @@ final readonly class GenerateCharges
         $principal = $this->balanceBreakdown->forCurrency($obligation, $currency);
         $originalPrincipal = $this->principalTotal($obligation, $currency);
         $alreadyCharged = $principal['charges_in'];
-        $reservedProposed = $this->proposedChargesTotal($obligation, $currency);
+        $reservedProposed = $this->chargeBudget->proposed($obligation, $currency);
         $generated = 0;
         $entry = $terms->kind === 'interest' ? MoneyEntry::InterestCharge : MoneyEntry::ProfitCharge;
 
@@ -270,10 +296,10 @@ final readonly class GenerateCharges
                 if (! $created) {
                     $reservedProposed = max(0, $reservedProposed - (int) $movement->amount_minor);
                 }
-                $alreadyCharged += (int) $movement->amount_minor;
+                $alreadyCharged = Money::addMinor($alreadyCharged, $movement->amount_minor);
                 $this->outstandingBalance->forget($obligation);
             } elseif ($created && $movement->status === MovementStatus::Proposed) {
-                $reservedProposed += (int) $movement->amount_minor;
+                $reservedProposed = Money::addMinor($reservedProposed, $movement->amount_minor);
             }
 
             $generated += $created ? 1 : 0;
@@ -299,8 +325,11 @@ final readonly class GenerateCharges
             return 0;
         }
 
-        $penaltyStart = CarbonImmutable::parse($obligation->due_on->toDateString())
-            ->addDays((int) $terms->grace_days + 1);
+        $start = $this->eligibility->penaltyStart($obligation, $terms);
+        if ($start === null) {
+            return 0;
+        }
+        $penaltyStart = CarbonImmutable::parse($start);
         $endOfToday = CarbonImmutable::parse($today->toDateString());
         if ($penaltyStart->greaterThan($endOfToday)) {
             return 0;
@@ -311,6 +340,7 @@ final readonly class GenerateCharges
             'penalty_kind' => $terms->penalty_kind,
             'penalty_value' => (int) $terms->penalty_value,
             'terms_hash' => $termsHash,
+            'due_on' => $obligation->due_on->toDateString(),
             'window_start' => $penaltyStart->toDateString(),
             'window_end' => $endOfToday->toDateString(),
         ];
@@ -323,19 +353,26 @@ final readonly class GenerateCharges
                 $terms->fixed_total_agreed_upfront_at !== null,
             );
             $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
-            $overdueMinor = abs($balance);
+            $overdueMinor = max(0, $balance);
             $rawPenalty = bcdiv(bcmul((string) $overdueMinor, (string) $terms->penalty_value, 12), '10000', 12);
-            $amountMinor = (int) bcadd($rawPenalty, '0.5', 0);
+            $amountMinor = Money::checkedMinor(bcadd($rawPenalty, '0.5', 0));
             $calculation['overdue_balance_minor'] = $overdueMinor;
             $calculation['basis_points'] = (int) $terms->penalty_value;
         }
 
+        $this->invalidateStalePenalties($obligation, $terms, $currency, $termsHash);
+        $entry = MoneyEntry::Penalty;
+        $periodKey = $this->periodKey($obligation, $entry, $penaltyStart->toDateString());
+        $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency, exceptPeriodKey: $periodKey);
+        if ($remaining !== null) {
+            $calculation['cap_remaining_before_minor'] = $remaining;
+            $calculation['cap_applied'] = $amountMinor > $remaining;
+            $amountMinor = min($amountMinor, $remaining);
+        }
         if ($amountMinor <= 0) {
             return 0;
         }
 
-        $entry = MoneyEntry::Penalty;
-        $periodKey = $this->periodKey($obligation, $entry, $penaltyStart->toDateString());
         $movement = $this->movementOnce(
             $obligation,
             $entry,
@@ -354,6 +391,18 @@ final readonly class GenerateCharges
         return 0;
     }
 
+    private function invalidateStalePenalties(Obligation $obligation, ObligationChargeTerm $terms, string $currency, string $termsHash): void
+    {
+        $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
+        $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
+            ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
+        foreach ($proposals as $proposal) {
+            if (! $this->eligibility->penaltyIsCurrent($obligation, $terms, $proposal, $balance, $termsHash)) {
+                $this->proposalInvalidator->invalidate($obligation, $proposal, null, 'Overdue penalty calculation changed');
+            }
+        }
+    }
+
     /** @param array<string, mixed> $calculation */
     private function movementOnce(
         Obligation $obligation,
@@ -364,19 +413,27 @@ final readonly class GenerateCharges
         string $periodKey,
         array $calculation,
     ): MoneyMovement {
-        return $obligation->moneyMovements()->firstOrCreate(
-            ['period_key' => $periodKey],
-            [
-                'entry' => $entry,
-                'amount_minor' => $amountMinor,
-                'currency' => $currency,
-                'occurred_on' => $occurredOn->toDateString(),
-                'status' => MovementStatus::Proposed,
-                'note' => 'Automatically generated charge',
-                'calculation' => $calculation,
-                'recorded_by' => $obligation->record->profile->owner_user_id,
-            ],
-        );
+        $attributes = [
+            'entry' => $entry,
+            'amount_minor' => $amountMinor,
+            'currency' => $currency,
+            'occurred_on' => $occurredOn->toDateString(),
+            'status' => MovementStatus::Proposed,
+            'note' => 'Automatically generated charge',
+            'calculation' => $calculation,
+            'recorded_by' => $obligation->record->profile->owner_user_id,
+        ];
+        $movement = $obligation->moneyMovements()->firstOrCreate(['period_key' => $periodKey], $attributes);
+        if ($movement->status === MovementStatus::Voided && $movement->void_reason === ChargeProposalInvalidator::DISMISSED_REASON
+            && (($movement->calculation['terms_hash'] ?? null) !== ($calculation['terms_hash'] ?? null)
+                || ($entry === MoneyEntry::Penalty && (($movement->calculation['due_on'] ?? null) !== ($calculation['due_on'] ?? null)
+                    || ($movement->calculation['overdue_balance_minor'] ?? null) !== ($calculation['overdue_balance_minor'] ?? null))))) {
+            $this->proposalInvalidator->releaseChangedDismissal($obligation, $movement);
+
+            return $obligation->moneyMovements()->create(['period_key' => $periodKey] + $attributes);
+        }
+
+        return $movement;
     }
 
     private function recordProposal(Obligation $obligation, MoneyMovement $movement, string $termsHash): void
@@ -399,28 +456,12 @@ final readonly class GenerateCharges
 
     private function principalTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
-    }
-
-    private function proposedChargesTotal(Obligation $obligation, string $currency): int
-    {
-        return (int) MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('currency', $currency)
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', [
-                MoneyEntry::Charge->value,
-                MoneyEntry::InterestCharge->value,
-                MoneyEntry::ProfitCharge->value,
-                MoneyEntry::Fee->value,
-                MoneyEntry::Penalty->value,
-            ])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function openingDate(Obligation $obligation, string $currency): ?CarbonImmutable

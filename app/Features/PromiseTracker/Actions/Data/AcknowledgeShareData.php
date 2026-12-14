@@ -10,23 +10,21 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class AcknowledgeShareData
 {
-    /** @param array<string, string> $termsHashes */
-    private function __construct(public string $name, public array $termsHashes) {}
+    private function __construct(public string $name, public string $agreementHash) {}
 
     /** @return array<string, array<int, string>> */
     public static function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'termsHashes' => ['sometimes', 'array'],
-            'termsHashes.*' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
+            'agreementHash' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
         ];
     }
 
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input): self
     {
-        /** @var array{name: string, termsHashes?: array<string, string>} $validated */
+        /** @var array{name: string, agreementHash: string} $validated */
         $validated = Validator::make($input, self::rules())->validate();
         $name = StringNormalizer::trimmed($validated['name']);
 
@@ -34,6 +32,6 @@ final readonly class AcknowledgeShareData
             throw ValidationException::withMessages(['name' => 'Enter your name to acknowledge these terms.']);
         }
 
-        return new self($name, $validated['termsHashes'] ?? []);
+        return new self($name, $validated['agreementHash']);
     }
 }

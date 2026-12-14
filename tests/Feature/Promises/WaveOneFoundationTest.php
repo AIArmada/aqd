@@ -2,6 +2,7 @@
 
 use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Data\ReduceObligationData;
 use App\Features\PromiseTracker\Actions\Data\ScheduleReminderData;
@@ -9,6 +10,7 @@ use App\Features\PromiseTracker\Actions\Data\SetExchangeRateData;
 use App\Features\PromiseTracker\Actions\Data\SettleObligationData;
 use App\Features\PromiseTracker\Actions\Data\SnoozeReminderData;
 use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
+use App\Features\PromiseTracker\Actions\Money\OffsetObligations;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\DisputeObligation;
@@ -92,7 +94,7 @@ test('currency expansion and party contains search are applied', function () {
         'status' => PartyStatus::Active,
     ]);
 
-    expect(app(PartySearch::class)->forProfile($profile, 'market')->modelKeys())->toBe([$party->getKey()]);
+    expect(app(PartySearch::class)->forProfile($profile, 'market', null)->modelKeys())->toBe([$party->getKey()]);
 });
 
 test('pause and dispute affect due dates, reminder delivery, and status transitions', function () {
@@ -219,7 +221,7 @@ test('forgiveness, write-off, and offset bounds are checked under lock and settl
     expect(fn () => app(RecordMoneyMovement::class)->handle(
         $user,
         $obligation,
-        RecordMovementData::confirmed(1001, 'MYR', MoneyEntry::Offset, today()->toDateString()),
+        RecordMovementData::confirmed(100, 'MYR', MoneyEntry::Offset, today()->toDateString(), calculation: ['counterparty_agreement_attested' => true]),
     ))->toThrow(ValidationException::class);
     expect($obligation->moneyMovements()->count())->toBe(1);
 
@@ -247,28 +249,30 @@ test('voiding a linked offset reverses both movements and reopens both obligatio
     $profile = $user->financialProfiles()->firstOrFail();
     $createPromise = app(CreatePromise::class);
     $payable = $createPromise->handle($user, $profile, CreatePromiseData::fromInput([
-        'partyName' => 'Offset payable',
+        'partyName' => 'Offset counterparty',
+        'purpose' => 'Offset payable',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'));
     $receivable = $createPromise->handle($user, $profile, CreatePromiseData::fromInput([
-        'partyName' => 'Offset receivable',
+        'partyName' => 'Offset counterparty',
+        'partyId' => $payable->partyLinks()->where('is_primary', true)->firstOrFail()->party_id,
+        'purpose' => 'Offset receivable',
         'direction' => Direction::Receivable->value,
         'amount' => '10.00',
     ], 'MYR'));
     $payableObligation = $payable->obligations->firstOrFail();
     $receivableObligation = $receivable->obligations->firstOrFail();
-    $firstMovement = app(RecordMoneyMovement::class)->handle(
-        $user,
-        $payableObligation,
-        RecordMovementData::confirmed(1000, 'MYR', MoneyEntry::Offset, today()->toDateString()),
-    );
-    $secondMovement = app(RecordMoneyMovement::class)->handle(
-        $user,
-        $receivableObligation,
-        RecordMovementData::confirmed(1000, 'MYR', MoneyEntry::Offset, today()->toDateString()),
-    );
-    $firstMovement->forceFill(['linked_movement_id' => $secondMovement->getKey()])->save();
+    $pair = app(OffsetObligations::class)->handle($user, OffsetObligationsData::fromInput([
+        'payableObligationId' => $payableObligation->getKey(),
+        'receivableObligationId' => $receivableObligation->getKey(),
+        'amount' => '10.00',
+        'currency' => 'MYR',
+        'occurredOn' => today()->toDateString(),
+        'agreementAttested' => true,
+    ]));
+    $firstMovement = $pair['payable'];
+    $secondMovement = $pair['receivable'];
 
     app(VoidMovement::class)->handle($user, $firstMovement, VoidMovementData::fromInput(['reason' => 'Offset reversed']));
 
@@ -386,6 +390,7 @@ test('private promises are created with visibility and are scoped in screens, ex
     ], 'MYR'));
     $shared = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
         'partyName' => 'Shared promise',
+        'visibility' => RecordVisibility::Shared->value,
         'direction' => Direction::Payable->value,
         'amount' => '20.00',
     ], 'MYR'));
@@ -401,7 +406,9 @@ test('private promises are created with visibility and are scoped in screens, ex
         ->and($private->visibility)->toBe(RecordVisibility::Private);
 
     $this->actingAs($editor)->get(route('promises.show', [$profile, $private]))->assertOk();
-    $this->actingAs($owner)->get(route('promises.show', [$profile, $private]))->assertOk();
+    $this->actingAs($owner)->get(route('promises.show', [$profile, $private]))->assertNotFound();
+    $this->get(route('today.index', $profile))->assertOk()->assertDontSee('Editor private promise');
+    expect(collect($this->get(route('profile.exports.json', $profile))->assertOk()->json('records'))->pluck('title')->all())->toBe(['Shared promise']);
     $this->actingAs($viewer)->get(route('promises.show', [$profile, $private]))->assertNotFound();
     $this->get(route('promises.index', $profile))
         ->assertOk()
@@ -440,7 +447,7 @@ test('private promises are created with visibility and are scoped in screens, ex
     $plan = app(GeneratePlan::class)->handle($otherEditor, $budgetPeriod);
     expect($plan->allocations()->pluck('obligation_id')->all())
         ->toBe([$shared->obligations->firstOrFail()->getKey()]);
-    app(GeneratePlan::class)->handle($owner, $budgetPeriod);
+    expect(app(GeneratePlan::class)->handle($owner, $budgetPeriod)->allocations()->pluck('obligation_id')->all())->toBe([$shared->obligations->firstOrFail()->getKey()]);
     Livewire::actingAs($otherEditor)
         ->test(Show::class, ['profile' => $profile, 'budgetPeriod' => $budgetPeriod])
         ->assertSee('Shared promise')
@@ -454,7 +461,8 @@ test('private promises are created with visibility and are scoped in screens, ex
     Livewire::actingAs($otherEditor)
         ->test(ImportsIndex::class, ['profile' => $profile])
         ->assertDontSee('Editor private promise')
-        ->assertDontSee('Confirm');
+        ->assertDontSee($batch->filename)
+        ->assertDontSee('wire:click="confirm(', false);
 
     $privateAttachmentUrl = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), [
         'profile' => $profile,
@@ -463,6 +471,9 @@ test('private promises are created with visibility and are scoped in screens, ex
     $this->get($privateAttachmentUrl)->assertNotFound();
 
     $privateParty = $private->partyLinks()->with('party')->firstOrFail()->party;
+    expect($privateParty->private_owner_id)->toBe($editor->getKey());
+    $this->actingAs($owner)->get(route('people.index', $profile))->assertOk()->assertDontSee('Editor private promise');
+    $this->get(route('people.show', [$profile, $privateParty]))->assertForbidden();
     expect(app(PartyExposure::class)->forParty($privateParty, $viewer))
         ->toMatchArray(['to_pay' => [], 'open_count' => 0, 'paused_count' => 0, 'disputed_count' => 0, 'settled_count' => 0]);
 });
@@ -555,11 +566,11 @@ test('exchange rates are isolated per profile and the interest-free preference i
         'to_currency' => 'CAD',
     ]);
 
-    expect(app(ConvertedView::class)->forProfile($firstProfile, 'USD', $user)['to_pay']['USD']['amount_minor'])->toBe(2000)
+    expect(app(ConvertedView::class)->forProfile($firstProfile, 'USD', $user)['to_pay']['amount_minor'])->toBe(2000)
         ->and($factoryRate->profile_id)->toBe($secondProfile->getKey())
         ->and($secondProfile->exchangeRates()->count())->toBe(1)
         ->and($firstProfile->interest_free_mode)->toBeTrue();
-    expect(fn () => app(ConvertedView::class)->forProfile($secondProfile, 'USD', $user))->toThrow(ValidationException::class);
+    expect(app(ConvertedView::class)->forProfile($secondProfile, 'USD', $user)['to_pay']['amount_minor'])->toBeNull();
     Livewire::actingAs($user)
         ->test(ExchangeRatesIndex::class, ['profile' => $firstProfile])
         ->assertSee('Saved exchange rates')

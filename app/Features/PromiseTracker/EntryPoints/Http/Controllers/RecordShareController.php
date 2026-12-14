@@ -6,12 +6,12 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
 use App\Features\PromiseTracker\Actions\Data\AcknowledgeShareData;
 use App\Features\PromiseTracker\Actions\Data\DisputeShareData;
+use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
 use App\Features\PromiseTracker\Actions\Shares\DisputeShare;
 use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
 use App\Features\PromiseTracker\Models\RecordShare;
 use Illuminate\Contracts\View\View as ViewResponse;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -19,12 +19,18 @@ use Illuminate\Support\Facades\View;
 
 final class RecordShareController extends Controller
 {
-    public function show(string $token, RecordShareView $shareView): ViewResponse
+    public function show(string $token, RecordShareView $shareView, ReadSnapshot $snapshot): ViewResponse
     {
-        $share = $this->shareForToken($token);
-        $this->setShareLocale($share, request()->query('lang'));
+        [$shareId, $data] = $snapshot->run(function () use ($token, $shareView): array {
+            $share = $this->shareForToken($token);
+            $this->setShareLocale($share, request()->query('lang'));
 
-        return View::make('shares.show', $shareView->forShare($share));
+            return [$share->getKey(), $shareView->forShare($share)];
+        });
+
+        abort_unless(RecordShare::query()->whereKey($shareId)->active()->exists(), 404);
+
+        return View::make('shares.show', $data);
     }
 
     public function acknowledge(string $token, Request $request, AcknowledgeShare $acknowledgeShare): RedirectResponse
@@ -49,13 +55,11 @@ final class RecordShareController extends Controller
     {
         $share = RecordShare::query()
             ->where('token_hash', hash('sha256', $token))
-            ->whereNull('revoked_at')
-            ->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->active()
             ->firstOrFail();
 
         return $share->load([
             'record.profile.owner',
-            'record.attachments',
             'record.partyLinks.party',
             'record.obligations.moneySubject',
             'record.obligations.chargeTerms',
