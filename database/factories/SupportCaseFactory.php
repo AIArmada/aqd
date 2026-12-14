@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportCaseStatus;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class SupportCaseFactory extends Factory
 {
+    #[\Override]
     protected $model = SupportCase::class;
 
     /**

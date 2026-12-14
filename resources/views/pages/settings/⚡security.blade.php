@@ -35,7 +35,7 @@ new #[Title('Security settings')] class extends Component {
     public bool $showDeleteModal = false;
 
     #[Locked]
-    public ?int $deletingPasskeyId = null;
+    public ?string $deletingPasskeyId = null;
 
     #[Locked]
     public string $deletingPasskeyName = '';
@@ -98,7 +98,7 @@ new #[Title('Security settings')] class extends Component {
             ->latest()
             ->get()
             ->map(fn ($passkey) => [
-                'id' => $passkey->id,
+                'id' => (string) $passkey->getKey(),
                 'name' => $passkey->name,
                 'authenticator' => $passkey->authenticator,
                 'created_at_diff' => $passkey->created_at->diffForHumans(),
@@ -110,11 +110,11 @@ new #[Title('Security settings')] class extends Component {
     /**
      * Show the delete confirmation modal.
      */
-    public function confirmDelete(int $passkeyId): void
+    public function confirmDelete(string $passkeyId): void
     {
         $passkey = auth()->user()->passkeys()->findOrFail($passkeyId);
 
-        $this->deletingPasskeyId = $passkey->id;
+        $this->deletingPasskeyId = (string) $passkey->getKey();
         $this->deletingPasskeyName = $passkey->name;
         $this->showDeleteModal = true;
     }
@@ -289,7 +289,8 @@ new #[Title('Security settings')] class extends Component {
                                     size="sm"
                                     icon="trash"
                                     icon:variant="outline"
-                                    wire:click="confirmDelete({{ $passkey['id'] }})"
+                                    wire:click="confirmDelete('{{ $passkey['id'] }}')"
+                                    aria-label="{{ __('Remove passkey :name', ['name' => $passkey['name']]) }}"
                                     wire:loading.attr="disabled"
                                     class="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50"
                                 />

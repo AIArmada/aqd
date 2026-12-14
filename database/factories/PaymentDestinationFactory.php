@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<PaymentDestination> */
 class PaymentDestinationFactory extends Factory
 {
+    #[\Override]
     protected $model = PaymentDestination::class;
 
     /** @return array<string, mixed> */

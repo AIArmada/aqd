@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\ActivityEntry;
@@ -12,6 +14,7 @@ use Illuminate\Support\Str;
 /** @extends Factory<ActivityEntry> */
 class ActivityEntryFactory extends Factory
 {
+    #[\Override]
     protected $model = ActivityEntry::class;
 
     /** @return array<string, mixed> */

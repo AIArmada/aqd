@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
@@ -17,14 +19,17 @@ use Illuminate\Support\Carbon;
  * @property int $amount_minor
  * @property int $paid_minor
  * @property string $currency
+ * @property-read Obligation $obligation
  */
-class Instalment extends Model
+final class Instalment extends Model
 {
+    #[\Override]
     protected $table = 'instalments';
 
     /** @use HasFactory<InstalmentFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['obligation_id', 'sequence', 'due_on', 'amount_minor', 'currency', 'paid_minor'];
 
     protected function casts(): array
@@ -49,12 +54,12 @@ class Instalment extends Model
         return $this->hasMany(InstalmentAllocation::class);
     }
 
-    public function status(): InstalmentStatus
+    public function status(string $timezone): InstalmentStatus
     {
         if ($this->paid_minor >= $this->amount_minor) {
             return InstalmentStatus::Settled;
         }
 
-        return $this->due_on->isBefore(today()) ? InstalmentStatus::Overdue : InstalmentStatus::Pending;
+        return $this->due_on->toDateString() < today($timezone)->toDateString() ? InstalmentStatus::Overdue : InstalmentStatus::Pending;
     }
 }

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use Illuminate\Database\Migrations\Migration;
@@ -27,14 +29,15 @@ return new class extends Migration
         Schema::create('repayment_plans', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('budget_period_id')->constrained()->cascadeOnDelete();
+            $table->foreignUuid('generated_by')->constrained('users')->cascadeOnDelete();
             $table->string('status', 30)->default(PlanStatus::Draft->value);
             $table->string('strategy', 30)->default(PlanStrategy::DueDate->value);
             $table->timestamp('generated_at')->nullable();
             $table->timestamps();
-            $table->index(['budget_period_id', 'status']);
+            $table->index(['budget_period_id', 'generated_by', 'status']);
         });
         DB::statement("ALTER TABLE repayment_plans ADD CONSTRAINT repayment_plans_status_valid CHECK (status IN ('".implode("','", array_column(PlanStatus::cases(), 'value'))."'))");
-        DB::statement("CREATE UNIQUE INDEX repayment_plans_one_active_per_period ON repayment_plans (budget_period_id) WHERE status = '".PlanStatus::Active->value."'");
+        DB::statement("CREATE UNIQUE INDEX repayment_plans_one_active_per_period_and_user ON repayment_plans (budget_period_id, generated_by) WHERE status = '".PlanStatus::Active->value."'");
         DB::statement("ALTER TABLE repayment_plans ADD CONSTRAINT repayment_plans_strategy_valid CHECK (strategy IN ('".implode("','", array_column(PlanStrategy::cases(), 'value'))."'))");
 
         Schema::create('plan_allocations', function (Blueprint $table): void {

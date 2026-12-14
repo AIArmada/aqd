@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
@@ -11,26 +14,28 @@ use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\ImportBatch;
 use App\Features\PromiseTracker\Models\ImportRow;
+use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
-final class ImportMatcher
+final readonly class ImportMatcher
 {
     public function __construct(
-        private readonly MoneyBalanceQuery $moneyBalanceQuery,
-        private readonly RecordVisibilityQuery $recordVisibilityQuery,
+        private MoneyBalanceQuery $moneyBalanceQuery,
+        private RecordVisibilityQuery $recordVisibilityQuery,
     ) {}
 
     public function suggestForBatch(ImportBatch $batch, User $user): void
     {
+        abort_unless($batch->created_by === $user->getKey(), 403);
         $batch->loadMissing('profile');
         $currencies = $batch->rows()->distinct()->pluck('currency');
         if ($currencies->isEmpty()) {
             return;
         }
 
-        $visibleRecords = $this->recordVisibilityQuery->forUser($batch->profile->records()->getQuery(), $user)
+        $visibleRecords = $this->recordVisibilityQuery->forProfile($batch->profile, $user)
             ->where('is_archived', false)
             ->select('records.id');
         $obligations = Obligation::query()
@@ -58,31 +63,72 @@ final class ImportMatcher
         }
 
         $batch->rows()->eachById(function (ImportRow $row) use ($candidates): void {
-            $description = StringNormalizer::lowercase((string) $row->description);
-            $best = null;
-            $bestRank = null;
+            if ($row->amount_minor === null || $row->currency === null || $row->occurred_on === null) {
+                return;
+            }
+            $description = StringNormalizer::lowercase((string) ($row->description ?? $row->party_name ?? ''));
+            $ranked = [];
 
             foreach ($candidates[$row->currency] ?? [] as $candidate) {
                 if ($candidate['balance'] < $row->amount_minor) {
                     continue;
                 }
                 $obligation = $candidate['obligation'];
-                $nameMatch = $description !== '' && str_contains($candidate['title'], $description) ? 0 : 1;
+                $nameMatch = $description !== '' && (str_contains($candidate['title'], $description) || str_contains($description, $candidate['title'])) ? 0 : 1;
                 $dateDistance = abs($obligation->due_on?->diffInDays($row->occurred_on) ?? 3650);
-                $rank = [$nameMatch, $dateDistance, (string) $obligation->getKey()];
-                if ($bestRank === null || $rank < $bestRank) {
-                    $best = $obligation;
-                    $bestRank = $rank;
-                }
+                $ranked[] = [
+                    'obligation' => $obligation,
+                    'balance' => $candidate['balance'],
+                    'nameMatch' => $nameMatch,
+                    'dateDistance' => $dateDistance,
+                    'rank' => [$nameMatch, $dateDistance, (string) $obligation->getKey()],
+                ];
             }
 
-            if ($best === null) {
+            usort($ranked, static fn (array $left, array $right): int => $left['rank'] <=> $right['rank']);
+
+            $unknowns = array_values(array_diff($row->unknown_fields ?? [], ['obligation', 'ambiguous_match', 'possible_duplicate']));
+            if ($ranked === []) {
+                $unknowns[] = 'obligation';
+                $row->forceFill(['unknown_fields' => $unknowns, 'confidence_bps' => null])->save();
+
                 return;
             }
 
+            $best = $ranked[0];
+            $confidence = 5000
+                + ($best['nameMatch'] === 0 ? 3000 : 0)
+                + ($best['dateDistance'] <= 7 ? 2000 : ($best['dateDistance'] <= 30 ? 1000 : 0))
+                + ($best['balance'] === $row->amount_minor ? 1000 : 0);
+            $confidence = min($confidence, 9500);
+
+            if (isset($ranked[1]) && $ranked[1]['nameMatch'] === $best['nameMatch'] && abs($ranked[1]['dateDistance'] - $best['dateDistance']) <= 7) {
+                $unknowns[] = 'ambiguous_match';
+            }
+
+            $duplicate = MoneyMovement::query()
+                ->where('obligation_id', $best['obligation']->getKey())
+                ->where('currency', $row->currency)
+                ->where('amount_minor', $row->amount_minor)
+                ->where('occurred_on', $row->occurred_on->toDateString())
+                ->where('status', '!=', MovementStatus::Voided->value)
+                ->exists()
+                || ($row->external_reference !== null && MoneyMovement::query()
+                    ->where('obligation_id', $best['obligation']->getKey())
+                    ->where('source_reference', $row->external_reference)
+                    ->where('status', '!=', MovementStatus::Voided->value)
+                    ->exists());
+            if ($duplicate) {
+                $unknowns[] = 'possible_duplicate';
+                $confidence = min($confidence, 4000);
+            }
+
+            $obligation = $best['obligation'];
             $row->forceFill([
-                'suggested_obligation_id' => $best->getKey(),
-                'suggested_entry' => ($best->direction === Direction::Payable ? MoneyEntry::Payment : MoneyEntry::Collection)->value,
+                'suggested_obligation_id' => $obligation->getKey(),
+                'suggested_entry' => ($obligation->direction === Direction::Payable ? MoneyEntry::Payment : MoneyEntry::Collection)->value,
+                'confidence_bps' => $confidence,
+                'unknown_fields' => $unknowns,
             ])->save();
         }, 200);
     }

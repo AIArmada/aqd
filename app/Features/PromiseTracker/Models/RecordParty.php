@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -12,14 +14,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property PartyRole $role
  * @property-read Party|null $party
+ * @property-read Record $record
  */
-class RecordParty extends Model
+final class RecordParty extends Model
 {
+    #[\Override]
     protected $table = 'record_parties';
 
     /** @use HasFactory<RecordPartyFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['record_id', 'party_id', 'role', 'is_primary'];
 
     protected function casts(): array

@@ -18,6 +18,7 @@ class HelpPageTest extends TestCase
         $this->actingAs($user)
             ->get(route('help.promise-support'))
             ->assertOk()
+            ->assertSee('iPromise help and support')
             ->assertSee('Agensi Kaunseling dan Pengurusan Kredit')
             ->assertSee('Talian Kasih')
             ->assertSee('15999')
@@ -29,7 +30,7 @@ class HelpPageTest extends TestCase
         $this->actingAs($malayUser)
             ->get(route('help.promise-support'))
             ->assertOk()
-            ->assertSee('Bantuan dan sokongan janji')
+            ->assertSee('Bantuan dan sokongan iPromise')
             ->assertSee('cari bantuan setempat di kawasan anda');
     }
 }

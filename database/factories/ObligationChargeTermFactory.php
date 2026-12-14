@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\Obligation;
@@ -9,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<ObligationChargeTerm> */
 class ObligationChargeTermFactory extends Factory
 {
+    #[\Override]
     protected $model = ObligationChargeTerm::class;
 
     /** @return array<string, mixed> */
@@ -28,13 +31,9 @@ class ObligationChargeTermFactory extends Factory
             'penalty_value' => null,
             'allocation_order' => 'charges_first',
             'is_formal' => false,
-            'auto_apply_on_acceptance' => false,
             'next_charge_on' => null,
             'last_charge_on' => null,
             'terms_hash' => null,
-            'accepted_terms_hash' => null,
-            'accepted_at' => null,
-            'accepted_name' => null,
             'fixed_total_agreed_upfront_at' => null,
             'fixed_total_agreed_upfront_by' => null,
             'fixed_total_posted_at' => null,

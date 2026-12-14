@@ -1,19 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Staff;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\SupportAccessGrant;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\PendingInvitationRevocation;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
-class RevokeProfileInvite
+final readonly class RevokeProfileInvite
 {
+    public function __construct(private SupportAuditLogger $auditLogger, private PendingInvitationRevocation $revocation) {}
+
     public function handle(User $actor, ProfileInvite $invite, SupportCase $case): ProfileInvite
     {
         if ($invite->profile_id !== $case->profile_id) {
@@ -21,6 +26,8 @@ class RevokeProfileInvite
         }
 
         return DB::transaction(function () use ($actor, $invite, $case): ProfileInvite {
+            $actor = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
+            FinancialProfile::query()->whereKey($case->profile_id)->lockForUpdate()->firstOrFail();
             $activeGrant = SupportAccessGrant::query()
                 ->where('case_id', $case->getKey())
                 ->where('status', SupportAccessGrantStatus::Approved->value)
@@ -43,14 +50,10 @@ class RevokeProfileInvite
 
             Gate::forUser($actor)->authorize('revokeInvite', [$lockedInvite->profile, $lockedCase]);
 
-            if (! $lockedInvite->isUsable()) {
-                throw ValidationException::withMessages(['invite' => 'Only a pending, unexpired invitation can be revoked.']);
-            }
-
-            $lockedInvite->forceFill(['revoked_at' => now()])->save();
-            app(SupportAuditLogger::class)->record($actor, 'profile_invite.revoked', $lockedCase, $lockedInvite->profile, $lockedInvite, ['invite_id' => (string) $lockedInvite->getKey(), 'result' => 'revoked']);
+            $this->revocation->handle($lockedInvite);
+            $this->auditLogger->record($actor, 'profile_invite.revoked', $lockedCase, $lockedInvite->profile, $lockedInvite, ['invite_id' => (string) $lockedInvite->getKey(), 'result' => 'revoked']);
 
             return $lockedInvite->refresh();
-        });
+        }, attempts: 3);
     }
 }

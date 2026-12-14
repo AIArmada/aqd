@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<Reminder> */
 class ReminderFactory extends Factory
 {
+    #[\Override]
     protected $model = Reminder::class;
 
     public function definition(): array

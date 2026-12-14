@@ -194,3 +194,44 @@ test('yearly charge factors return to the original leap day anniversary', functi
         ->and($result['breakdown']['whole_periods'])->toBe(4)
         ->and($result['breakdown']['remainder_days'])->toBe(0);
 });
+
+test('charge calculations apply the cap before narrowing an oversized exact estimate', function () {
+    $terms = new ObligationChargeTerm([
+        'basis' => 'flat',
+        'rate' => '0.50000000',
+        'period' => 'daily',
+        'cap_minor' => 100,
+    ]);
+    $calculator = app(ChargeCalculator::class);
+    $start = CarbonImmutable::parse('2026-01-01');
+    $end = CarbonImmutable::parse('2026-01-05');
+
+    $capped = $calculator->calculate($terms, 'MYR', $start, $end, PHP_INT_MAX, PHP_INT_MAX, 0);
+    expect($capped['amount_minor'])->toBe(100)
+        ->and($capped['breakdown']['cap_applied'])->toBeTrue();
+
+    $terms->cap_minor = null;
+    expect(fn () => $calculator->calculate($terms, 'MYR', $start, $end, PHP_INT_MAX, PHP_INT_MAX, 0))
+        ->toThrow(OverflowException::class);
+});
+
+test('partial calendar periods round exact half minor units upward without truncating the factor first', function () {
+    $terms = new ObligationChargeTerm([
+        'basis' => 'flat',
+        'rate' => '0.01000000',
+        'period' => 'monthly',
+    ]);
+
+    $result = app(ChargeCalculator::class)->calculate(
+        $terms,
+        'MYR',
+        CarbonImmutable::parse('2026-01-01'),
+        CarbonImmutable::parse('2026-01-02'),
+        1550,
+        1550,
+        0,
+    );
+
+    expect($result['amount_minor'])->toBe(1)
+        ->and($result['breakdown']['remainder_days'])->toBe(1);
+});

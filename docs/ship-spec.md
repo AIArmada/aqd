@@ -64,7 +64,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   rate (`decimal 12,8`, meaning per-period rate e.g. 0.015 = 1.5%), basis (`flat|reducing_simple|fixed_total`),
   period (`daily|monthly|yearly`), grace_days, cap_minor (nullable), total_payable_minor (nullable, for fixed_total/murabahah),
   penalty_kind (`none|fixed|percent_of_overdue`), penalty_value, allocation_order (`charges_first|principal_first`),
-  next_charge_on, last_charge_on, acknowledged_at, acknowledged_name.
+  next_charge_on, last_charge_on, terms_hash, is_formal.
 - `fixed_total` (murabahah-style): profit = total_payable − principal is posted once as `profit_charge`
   when terms are saved in auto_apply, or proposed in auto_propose. It never accrues further.
 - `ChargeCalculator` (bcmath, unit-tested): flat uses original principal (sum opening/advance in currency);
@@ -75,8 +75,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   period_key = `{obligation_id}:{entry}:{period_start}`-style deterministic key → idempotent generation.
 - Command `charges:generate-due` mirrors SendDueReminders: per profile timezone, lock per obligation,
   skip paused/disputed/settled, generate proposed or confirmed per mode; penalties are ALWAYS proposed.
-  Auto-apply requires `acknowledged_at` not null OR single-sided formal debt flag `is_formal` on terms
-  (bank/card where counterparty acknowledgement is impossible) — UI must force explicit choice.
+  Auto-apply requires an authenticated account holder's explicit attestation of existing external terms (`is_formal`) bound to the current `terms_hash`. Guest acknowledgements never authorize financial writes.
 - Actions: SaveChargeTerms (validates completeness per mode; auto modes reject incomplete terms),
   ConfirmProposedMovement, DismissProposedMovement, GenerateCharges (service used by command + "generate now" UI),
   ChargeSchedulePreview query (next 6 periods assuming no payments).
@@ -106,13 +105,9 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
 - Create and repeat: after save, "Add another like this" reuses party/direction/subject.
 
 ### 5. Counterparty share / acknowledge / dispute (no account)
-- New table `record_shares`: record_id, token_hash (unique), created_by, expires_at nullable, revoked_at nullable,
-  acknowledged_at/name, disputed_at/name/note, witness_name nullable (wires the Witness concept honestly or drop field).
+- `record_shares`: hashed token, creator, mandatory expiry, revocation, immutable acknowledgement snapshot/hash/name/time, scoped dispute evidence.
 - Actions: CreateRecordShare (returns plain token once), RevokeRecordShare, AcknowledgeShare, DisputeShare.
-- Public routes (throttled, no auth): `GET /s/{token}` read-only promise view (confirmed movements, terms summary,
-  instalments, balance breakdown, evidence file NAMES only), `POST /s/{token}/acknowledge`, `POST /s/{token}/dispute`.
-  Dispute via share sets obligation(s) `disputed` + notifies profile members (database notification, new type `share_disputed`;
-  acknowledgement type `share_acknowledged`). Acknowledge stamps charge terms acknowledged_* when terms exist.
+- Public routes (throttled, no auth): `GET /s/{token}` read-only promise view, `POST /s/{token}/acknowledge`, `POST /s/{token}/dispute`. No private evidence filenames or downloads. Guest acknowledgement requires current material hash, records evidence only; identity is unverified. Disputes affect selected eligible obligations and notify authorized recipients. Recipient-bound verification remains W03.
 - Hash tokens like API tokens/invites already do. Expired/revoked → 404. Tests for leakage: no other records, no downloads.
 
 ### 6. Communication kit
@@ -158,8 +153,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   when intl extension present; silently omit when unavailable. Verify `php -m | grep intl` and test both paths with a fakeable presenter.
 
 ### 10. Privacy, safety, portability
-- `records.visibility` (`shared|private`) + `records.created_by`. Private = only creator + profile owner can view;
-  editors/viewers cannot. Policies + all list/total/export queries must respect it for non-owners (totals exclude others' private).
+- `records.visibility` (`shared|private`) defaults to private. Private records are visible only to their creator within an accessible profile, not other members, owners or staff. Private counterparties and contact information occupy creator-owned namespaces; explicit publishing remaps participants without disclosing private contacts.
 - Help page `GET /help/promise-support` (auth): AKPK + generic guidance (talk early, get agreement in writing, pause before penalty),
   threats/coercion safety note, crisis signposting MY (Talian Kasih 15999, Befrienders KL) + "find local help" wording, no advice claims.
   Link from sidebar + overdue empty/alert areas. Content from lang files.
@@ -201,13 +195,7 @@ share-leakage tests, restore round-trip. Ship only when Luna self-audit + orches
 Source: Luna first-pass NOT-READY (F1, G1–G7, R1–R7, O1–O3), all code claims re-verified by orchestrator.
 Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-due`, daily 08:00), not `routes/console.php`.
 
-- **F1/R2/O1 Terms acceptance, versioned.** Charge terms carry `terms_hash` (sha256 of canonical terms fields +
-  currency + principal snapshot) and `accepted_terms_hash`, `accepted_at`, `accepted_name`. Share CTA wording is
-  "I accept these terms" (acceptance, not mere acknowledgement) and stamps the hash it displayed.
-  Any SaveChargeTerms change recomputes hash, clears acceptance, and downgrades `auto_apply` → `auto_propose`.
-  Flow: save terms (auto_propose) + `auto_apply_on_acceptance` flag → on matching-hash acceptance, promote to
-  `auto_apply` and, for `fixed_total`, post the single profit_charge at that moment. Formal debts (`is_formal=true`,
-  explicit UI choice) may auto-apply without acceptance. No other auto-apply path exists.
+- **Financial authorization and acknowledgement evidence.** Charge terms carry `terms_hash`. Automatic posting and fixed-total confirmation require current authenticated external-terms attestation; changes to material charge terms invalidate stale authority. Guest acknowledgement uses the complete material snapshot hash, is immutable evidence, and cannot authorize or post charges. Current-format restore does not transfer authenticated authority.
 - **Rate normalisation (G1).** Annual simple rate = daily×365, monthly×12, yearly×1. Avalanche compares annual rate;
   monthly projection charge = outstanding × annual ÷ 12. `penalty_value`: fixed = minor units int; percent = bps int of overdue amount.
 - **Period maths.** Charge window is `[period_start, period_end)`; days = date diff. Monthly periods are calendar
@@ -222,7 +210,7 @@ Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-du
   PartyExposure returns open/paused/disputed/settled counts (open excludes paused/disputed).
 - **Reminders (G4).** SendDueReminders skips settled/paused/disputed obligations and dismisses their pending/snoozed reminders.
   Scheduler: register `charges:generate-due` daily in `bootstrap/app.php` BEFORE `reminders:send-due` at the same tick.
-- **Notifications (G5).** NotificationType gains `share_accepted`, `share_disputed`; Notifications inbox lists all types
+- **Notifications (G5).** NotificationType gains `share_acknowledged`, `share_disputed`; Notifications inbox lists all types
   with per-type rendering and links; preferences apply per type. Share dispute does NOT auto-set disputed status silently —
   it sets status disputed AND notifies (visible, reversible via ResolveDispute).
 - **Due-date precedence (G6).** With instalments, overdue/due-soon use next unpaid instalment `due_on` INSTEAD of
@@ -231,7 +219,7 @@ Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-du
   ext-zip verified present. Add ZIP export download; restore accepts ZIP (full) — JSON/CSV stay data-only exports, not restore inputs.
 - **Privacy everywhere (R3/O3).** Visibility scoping applies to lists, totals, PartyExposure, GeneratePlan, projections,
   netting, exports AND notification recipients/payloads (recipient must pass record view policy). A private record MAY be
-  token-shared only by its creator or profile owner; that share is the explicit exception and is activity-logged.
+  token-shared only by its creator; that share is the explicit exception and is activity-logged.
 - **Splits (R4).** Shares must sum to exactly 10000 bps, validated under obligation lock. Money split uses
   largest-remainder rounding in party-id order so parts sum to the whole exactly.
 - **Offsets (R5).** VoidMovement is pair-aware: voiding an offset voids its linked movement in the same transaction.
@@ -242,7 +230,7 @@ Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-du
 - **Labelling (R1, pending convergence Q1).** Remove "murabahah-style" wording everywhere → "fixed total, agreed upfront".
   UI label for the guard: "Avoid interest (riba) and percentage penalties", with copy "Labels here are not Shariah certification."
 - **Batch order (adopted from Luna).** 1 Foundation (+visibility, per-profile rates, status/query scoping) →
-  2 Share & consent (versioned acceptance, notifications) → 3 Charges engine → 4 Instalments & plans v2 →
+  2 Share & consent (versioned acknowledgement evidence, notifications) → 3 Charges engine → 4 Instalments & plans v2 →
   5 Purpose & communication → 6 Groups/netting/guarantor → 7 i18n/Hijri/help/ZIP-restore/CSV + full verification.
   Sections above keep their numbers; only execution order changes.
 
@@ -253,7 +241,7 @@ Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-du
   saved before the guard was turned on).
 - Guarded fixed-total requires per-promise confirmation persisted as `fixed_total_agreed_upfront_at` +
   `fixed_total_agreed_upfront_by` on `obligation_charge_terms`; changing principal/currency/total clears it.
-  Required even when `is_formal=true` (that flag only governs the auto-apply acceptance exception).
+  Required even when `is_formal=true` (attestation must also match the current terms hash).
 - Copy keys (en + ms): `charges.guard.label`, `charges.guard.disclaimer`, `charges.fixed_total.label`,
   `charges.fixed_total.total_payable`, `charges.fixed_total.agreed_upfront`,
   `charges.fixed_total.agreed_upfront_required`, `charges.guard.interest_blocked`,

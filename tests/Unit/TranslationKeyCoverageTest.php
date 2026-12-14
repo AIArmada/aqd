@@ -2,7 +2,6 @@
 
 namespace Tests\Unit;
 
-use App\Features\PromiseTracker\Domain\Communication\MessageTemplates;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -95,8 +94,8 @@ class TranslationKeyCoverageTest extends TestCase
             'app.destination_kinds' => array_map(static fn (PaymentDestinationKind $kind): string => $kind->value, PaymentDestinationKind::cases()),
             'app.relationship_kinds' => array_map(static fn (PartyRelationshipKind $kind): string => $kind->value, PartyRelationshipKind::cases()),
             'plans.strategies' => array_map(static fn (PlanStrategy $strategy): string => $strategy->value, PlanStrategy::cases()),
-            'templates' => MessageTemplates::KEYS,
-            'templates.labels' => MessageTemplates::KEYS,
+            'templates' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
+            'templates.labels' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
             'promises.allocation_values' => ['charges_first', 'principal_first'],
             'promises.charge_mode_values' => ['none', 'manual', 'auto_propose', 'auto_apply'],
             'promises.charge_kind_values' => ['none', 'interest', 'profit'],

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use Database\Factories\ObligationShareFactory;
@@ -8,13 +10,19 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ObligationShare extends Model
+/**
+ * @property-read Obligation $obligation
+ * @property-read Party $party
+ */
+final class ObligationShare extends Model
 {
+    #[\Override]
     protected $table = 'obligation_shares';
 
     /** @use HasFactory<ObligationShareFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['obligation_id', 'party_id', 'share_bps'];
 
     protected function casts(): array

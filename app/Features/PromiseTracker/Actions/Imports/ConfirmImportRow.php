@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Imports;
 
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
@@ -7,6 +9,9 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
+use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\User;
@@ -15,7 +20,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-final class ConfirmImportRow
+final readonly class ConfirmImportRow
 {
     public function __construct(private readonly ProfileAccess $profileAccess, private readonly RecordMoneyMovement $recordMoneyMovement) {}
 
@@ -23,23 +28,50 @@ final class ConfirmImportRow
     {
         $row->loadMissing('batch.profile', 'suggestedObligation');
         $profile = $row->batch->profile;
-        if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
+        if ($row->batch->created_by !== $user->getKey() || ! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
             throw new AuthorizationException;
         }
 
-        return DB::transaction(function () use ($user, $row): MoneyMovement {
+        return DB::transaction(function () use ($user, $row, $profile): MoneyMovement {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
+                throw new AuthorizationException;
+            }
             $lockedRow = ImportRow::query()->whereKey($row->getKey())->lockForUpdate()->firstOrFail();
             $lockedRow->loadMissing('batch.profile', 'suggestedObligation');
+            if ($lockedRow->batch->created_by !== $user->getKey() || $lockedRow->batch->profile_id !== $profile->getKey()) {
+                throw new AuthorizationException;
+            }
             if ($lockedRow->status !== ImportRowStatus::Pending || $lockedRow->suggestedObligation === null || $lockedRow->suggested_entry === null) {
                 throw ValidationException::withMessages(['row' => 'Match a pending import row before confirming it.']);
             }
 
+            $blockingUnknowns = array_values(array_intersect($lockedRow->unknown_fields ?? [], ['party', 'amount', 'date', 'direction', 'subject', 'currency', 'obligation']));
+            if ($blockingUnknowns !== [] || $lockedRow->amount_minor === null || $lockedRow->currency === null || $lockedRow->occurred_on === null) {
+                throw ValidationException::withMessages(['row' => 'This capture is incomplete. Fill in: '.implode(', ', $blockingUnknowns === [] ? ['amount', 'date', 'currency'] : $blockingUnknowns).'.']);
+            }
+
+            if ($lockedRow->external_reference !== null) {
+                $duplicate = MoneyMovement::query()
+                    ->where('obligation_id', $lockedRow->suggestedObligation->getKey())
+                    ->where('source_reference', $lockedRow->external_reference)
+                    ->where('status', '!=', MovementStatus::Voided->value)
+                    ->exists();
+                if ($duplicate) {
+                    throw ValidationException::withMessages(['row' => 'A movement with this reference already exists for the chosen promise.']);
+                }
+            }
+
+            abort_unless($lockedRow->suggestedObligation->record->profile_id === $profile->getKey(), 404);
             $movement = $this->recordMoneyMovement->handle($user, $lockedRow->suggestedObligation, RecordMovementData::confirmed(
                 $lockedRow->amount_minor,
                 $lockedRow->currency,
                 MoneyEntry::from($lockedRow->suggested_entry),
                 $lockedRow->occurred_on->toDateString(),
                 $lockedRow->description,
+                ['verification_level' => VerificationLevel::Reported->value, 'import_row_id' => $lockedRow->getKey(), 'capture_source' => $lockedRow->source],
+                'money_movement_recorded',
+                $lockedRow->external_reference,
             ));
             $lockedRow->forceFill(['status' => ImportRowStatus::Matched, 'matched_movement_id' => $movement->getKey()])->save();
 

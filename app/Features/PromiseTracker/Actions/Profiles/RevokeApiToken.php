@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Profiles;
 
 use App\Features\PromiseTracker\Models\ApiToken;
@@ -10,7 +12,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final class RevokeApiToken
+final readonly class RevokeApiToken
 {
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -23,6 +25,8 @@ final class RevokeApiToken
         }
 
         DB::transaction(function () use ($user, $profile, $token): void {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('update', $profile);
             $lockedToken = ApiToken::query()->whereKey($token->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedToken->profile_id !== $profile->getKey()) {
                 throw new AuthorizationException;

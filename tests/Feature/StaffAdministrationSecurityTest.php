@@ -1,8 +1,13 @@
 <?php
 
 use AIArmada\Authz\Features\Authorization\Models\Role;
+use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Staff\AssignStaffRole;
 use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
+use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
+use App\Features\PromiseTracker\EntryPoints\Filament\Resources\StaffUsers\Pages\ManageStaffUsers;
+use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\RecentSupportAuditEntries;
+use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\SupportOverview;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
@@ -13,6 +18,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
 
@@ -59,6 +65,7 @@ test('the staff seeder creates only the settled permission map for web guard rol
             'supportCase.create', 'supportCase.update', 'supportAccess.request',
             'profileRecord.view', 'profileMember.view', 'profileInvite.revoke',
             'supportAccess.approve', 'supportAccess.revoke', 'supportAudit.viewAny',
+            'accountDeletionReview.viewAny', 'accountDeletionReview.review',
         ],
         'support_auditor' => ['supportAudit.viewAny'],
         'security_admin' => ['staffAccess.viewAny', 'staffAccess.assign'],
@@ -151,6 +158,7 @@ test('audit entries cannot be updated or deleted and have no write routes', func
 
     $this->actingAs($lead, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $lead->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $lead->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-audit-entries/{$entry->getKey()}/edit")->assertNotFound();
 
@@ -185,6 +193,7 @@ test('staff pages render no password, two factor, token, payment, or terms secre
 
     $this->actingAs($admin, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $admin->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $admin->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get('/admin/staff-users')->assertOk()
         ->assertDontSee('password-marker')
@@ -195,4 +204,93 @@ test('staff pages render no password, two factor, token, payment, or terms secre
         ->assertDontSee('token_hash')
         ->assertDontSee('details_encrypted')
         ->assertDontSee('terms_hash');
+});
+
+test('active staff cannot delete an account instead of completing authorized offboarding', function () {
+    $staff = adminSecurityUser('support_agent');
+    $security = adminSecurityUser('security_admin');
+
+    expect(app(AccountDeletionReadiness::class)->blockers($staff))->toContain('app.account_deletion_staff_review');
+    expect(fn () => app(DeleteUserAccount::class)->handle($staff))->toThrow(ValidationException::class);
+    expect($staff->fresh()->hasRole('support_agent', 'web'))->toBeTrue();
+
+    app(RevokeStaffRole::class)->handle($security, $staff, 'support_agent');
+
+    expect(app(AccountDeletionReadiness::class)->blockers($staff))->not->toContain('app.account_deletion_staff_review');
+    app(DeleteUserAccount::class)->handle($staff);
+    expect($staff->fresh())->toBeNull()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.revoked')->where('subject_id', $staff->getKey())->exists())->toBeTrue();
+});
+
+test('security administrators cannot remove their own security administration role', function () {
+    $admin = adminSecurityUser('security_admin');
+    $replacement = adminSecurityUser('security_admin');
+
+    expect(fn () => app(RevokeStaffRole::class)->handle($admin, $admin, 'security_admin'))->toThrow(ValidationException::class);
+    expect($admin->fresh()->hasRole('security_admin', 'web'))->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.revoked')->exists())->toBeFalse();
+
+    app(RevokeStaffRole::class)->handle($replacement, $admin, 'security_admin');
+
+    expect($admin->fresh()->hasRole('security_admin', 'web'))->toBeFalse()
+        ->and($replacement->fresh()->hasRole('security_admin', 'web'))->toBeTrue();
+});
+
+test('staff dashboard widgets respect each underlying resource permission', function (string $role, bool $support, bool $audit) {
+    $staff = adminSecurityUser($role);
+
+    $this->actingAs($staff, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ]);
+
+    expect(SupportOverview::canView())->toBe($support)
+        ->and(RecentSupportAuditEntries::canView())->toBe($audit);
+
+    $response = $this->get('/admin')->assertOk();
+
+    if ($support) {
+        Livewire::withoutLazyLoading()->test(SupportOverview::class)->assertSee('Open cases');
+    } else {
+        $response->assertDontSee('Open cases')->assertDontSee('Pending access requests');
+        Livewire::withoutLazyLoading()->test(SupportOverview::class)->assertForbidden();
+    }
+})->with([
+    ['support_agent', true, false],
+    ['support_lead', true, true],
+    ['support_auditor', false, true],
+    ['security_admin', false, false],
+]);
+
+test('staff provisioning requires a verified account and rejects stale email identity', function () {
+    $admin = adminSecurityUser('security_admin');
+    $unverified = User::factory()->unverified()->create();
+    expect(fn () => app(AssignStaffRole::class)->handle($admin, $unverified, 'support_agent'))->toThrow(ValidationException::class);
+
+    $target = User::factory()->create();
+    $stale = $target->fresh();
+    $target->update(['email' => 'changed-staff-address@example.test']);
+    expect(fn () => app(AssignStaffRole::class)->handle($admin, $stale, 'support_agent'))->toThrow(ValidationException::class);
+
+    expect($unverified->fresh()->hasAnyRole(User::STAFF_ROLES, 'web'))->toBeFalse()
+        ->and($target->fresh()->hasAnyRole(User::STAFF_ROLES, 'web'))->toBeFalse();
+});
+
+test('security administrator can provision a verified nonstaff account from the native staff page', function () {
+    $admin = adminSecurityUser('security_admin');
+    $target = User::factory()->create();
+
+    $this->actingAs($admin, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $admin->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $admin->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get('/admin/staff-users')->assertOk()->assertSee('Provision staff access');
+
+    Livewire::test(ManageStaffUsers::class)
+        ->callAction('provisionStaff', data: ['email' => $target->email, 'role_name' => 'support_agent'])
+        ->assertHasNoActionErrors();
+
+    expect($target->fresh()->hasRole('support_agent', 'web'))->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.assigned')->where('subject_id', $target->getKey())->exists())->toBeTrue();
 });

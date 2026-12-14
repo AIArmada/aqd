@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Money\Money;
@@ -26,6 +28,7 @@ final readonly class OffsetObligationsData
             'amount' => ['required', 'string', 'regex:/^\d+(?:\.\d+)?$/'],
             'currency' => ['required', 'string', 'size:3'],
             'occurredOn' => ['required', 'date_format:Y-m-d'],
+            'agreementAttested' => ['required', 'accepted'],
         ];
     }
 

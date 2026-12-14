@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Concerns\ProfileValidationRules;
+use App\Features\PromiseTracker\Actions\Profiles\UpdateUserProfile;
 use App\Features\PromiseTracker\Actions\Data\UpdateUserLocaleData;
 use App\Features\PromiseTracker\Actions\Profiles\UpdateUserLocale;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
@@ -15,14 +15,14 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Profile settings')] class extends Component {
-    use ProfileValidationRules;
-
     public string $name = '';
     public string $email = '';
     public string $locale = 'en';
     public bool $reminderNotificationsEnabled = true;
-    public bool $shareAcceptedNotificationsEnabled = true;
+    public bool $shareAcknowledgedNotificationsEnabled = true;
     public bool $shareDisputedNotificationsEnabled = true;
+    public bool $proposalNotificationsEnabled = true;
+    public bool $sharePaymentReportedNotificationsEnabled = true;
 
     /**
      * Mount the component.
@@ -36,26 +36,23 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         $preferences = app(SetNotificationPreference::class);
         $this->reminderNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ReminderDue);
-        $this->shareAcceptedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareAccepted);
+        $this->shareAcknowledgedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareAcknowledged);
         $this->shareDisputedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareDisputed);
+        $this->proposalNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ProposalSent);
+        $this->sharePaymentReportedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::SharePaymentReported);
     }
 
     /**
      * Update the profile information for the currently authenticated user.
      */
-    public function updateProfileInformation(): void
+    public function updateProfileInformation(UpdateUserProfile $updateUserProfile): void
     {
         $user = Auth::user();
+        abort_unless($user instanceof User, 401);
 
-        $validated = $this->validate($this->profileRules($user->id));
-
-        $user->fill($validated);
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
-
-        $user->save();
+        $updated = $updateUserProfile->handle($user, ['name' => $this->name, 'email' => $this->email]);
+        $this->name = $updated->name;
+        $this->email = $updated->email;
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }
@@ -76,26 +73,41 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, NotificationType::ReminderDue, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? __('Reminder notifications enabled.') : __('Reminder notifications disabled.'));
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
     }
 
-    public function updatedShareAcceptedNotificationsEnabled(bool $enabled): void
+    public function updatedShareAcknowledgedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareAccepted, $enabled, 'Share acceptance notifications');
+        $this->updateNotificationPreference(NotificationType::ShareAcknowledged, $enabled);
     }
 
     public function updatedShareDisputedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled, 'Share dispute notifications');
+        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled);
     }
 
-    private function updateNotificationPreference(NotificationType $type, bool $enabled, string $label): void
+    public function updatedProposalNotificationsEnabled(bool $enabled): void
+    {
+        foreach ([NotificationType::ProposalSent, NotificationType::ProposalAccepted, NotificationType::ProposalDeclined, NotificationType::ProposalCountered, NotificationType::ProposalExpired] as $type) {
+            $this->updateNotificationPreference($type, $enabled, false);
+        }
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+    }
+
+    public function updatedSharePaymentReportedNotificationsEnabled(bool $enabled): void
+    {
+        $this->updateNotificationPreference(NotificationType::SharePaymentReported, $enabled);
+    }
+
+    private function updateNotificationPreference(NotificationType $type, bool $enabled, bool $toast = true): void
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, $type, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? $label.' enabled.' : $label.' disabled.');
+        if ($toast) {
+            Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+        }
     }
 
     /**
@@ -181,21 +193,43 @@ new #[Title('Profile settings')] class extends Component {
         </form>
 
         <div class="border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
-            <flux:heading size="sm">Notifications</flux:heading>
-            <flux:text class="mt-1 text-sm">Choose whether due reminder notifications appear in your inbox and bell.</flux:text>
+            <flux:heading size="sm">{{ __('app.notifications_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('app.notification_settings_intro') }}</flux:text>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="reminderNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Due reminders</span><span class="block text-zinc-500">Notify me when a reminder reaches its due date.</span></span>
+                <span><span class="font-medium">{{ __('app.reminder_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.reminder_notifications_help') }}</span></span>
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
-                <input wire:model.live="shareAcceptedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Share accepted</span><span class="block text-zinc-500">Notify me when someone accepts shared terms.</span></span>
+                <input wire:model.live="shareAcknowledgedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.share_acknowledged_label') }}</span><span class="block text-zinc-500">{{ __('app.share_acknowledged_help') }}</span></span>
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="shareDisputedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Share disputed</span><span class="block text-zinc-500">Notify me when someone disputes a shared promise.</span></span>
+                <span><span class="font-medium">{{ __('app.share_disputed_label') }}</span><span class="block text-zinc-500">{{ __('app.share_disputed_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="proposalNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.proposal_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.proposal_notifications_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="sharePaymentReportedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.share_payment_reported_label') }}</span><span class="block text-zinc-500">{{ __('app.share_payment_reported_help') }}</span></span>
             </label>
         </div>
+
+        @if ($this->showDeleteUser)
+            <div class="my-6 space-y-2 border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
+                <flux:heading size="sm">{{ __('app.private_recovery_title') }}</flux:heading>
+                <flux:button :href="route('workspaces.index')">{{ __('app.workspace_memberships') }}</flux:button>
+                <flux:text>{{ __('app.private_recovery_intro') }}</flux:text>
+                <flux:button :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:button>
+                <flux:button :href="route('private-notes.index')">{{ __('app.manage_private_notes') }}</flux:button>
+                <flux:button :href="route('private-notes.export')">{{ __('app.export_private_notes') }}</flux:button>
+                <flux:text>{{ __('app.export_private_notes_intro') }}</flux:text>
+                <flux:button :href="route('private-statements.export')">{{ __('app.export_private_statements') }}</flux:button>
+                <flux:text>{{ __('app.export_private_statements_intro') }}</flux:text>
+            </div>
+        @endif
 
         @if ($this->showDeleteUser)
             <livewire:pages::settings.delete-user-form />

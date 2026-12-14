@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use Illuminate\Support\Facades\Validator;
@@ -26,13 +28,13 @@ final readonly class SetObligationSharesData
         /** @var array{shares: list<array{partyId: string, shareBps: int|string}>} $validated */
         $validated = Validator::make($input, self::rules())->validate();
         $shares = array_map(static fn (array $share): array => [
-            'partyId' => $share['partyId'],
+            'partyId' => strtolower($share['partyId']),
             'shareBps' => (int) $share['shareBps'],
         ], $validated['shares']);
 
         $partyIds = array_column($shares, 'partyId');
         if (count($partyIds) !== count(array_unique($partyIds))) {
-            throw ValidationException::withMessages(['shares' => 'Each party can only appear once.']);
+            throw ValidationException::withMessages(['shares' => __('promises.share_party_duplicate')]);
         }
 
         return new self($shares);

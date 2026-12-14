@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\StringNormalizer;
@@ -9,7 +11,7 @@ final readonly class CompleteCommitmentData
 {
     private function __construct(
         public ?string $note,
-        public string $completedOn,
+        public ?string $completedOn,
     ) {}
 
     /** @return array<string, array<int, string>> */
@@ -17,7 +19,7 @@ final readonly class CompleteCommitmentData
     {
         return [
             'note' => ['nullable', 'string', 'max:4000'],
-            'completedOn' => ['required', 'date'],
+            'completedOn' => ['sometimes', 'required', 'date_format:Y-m-d'],
         ];
     }
 
@@ -26,9 +28,9 @@ final readonly class CompleteCommitmentData
      */
     public static function fromInput(array $input): self
     {
-        $validated = Validator::make($input + ['completedOn' => today()->toDateString()], self::rules())->validate();
+        $validated = Validator::make($input, self::rules())->validate();
         $note = StringNormalizer::optionalTrimmed($validated['note'] ?? null);
 
-        return new self($note, (string) $validated['completedOn']);
+        return new self($note, $validated['completedOn'] ?? null);
     }
 }

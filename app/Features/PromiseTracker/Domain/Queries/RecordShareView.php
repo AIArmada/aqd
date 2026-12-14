@@ -1,20 +1,27 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Queries;
 
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Models\Attachment;
+use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\QuantityReturn;
+use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
-use Illuminate\Database\Eloquent\Relations\Relation;
 
-final class RecordShareView
+final readonly class RecordShareView
 {
     public function __construct(
         private readonly MoneyBalanceQuery $moneyBalanceQuery,
         private readonly BalanceBreakdown $balanceBreakdown,
-        private readonly ChargeTermsHash $chargeTermsHash,
+        private readonly AgreementSnapshot $agreementSnapshot,
     ) {}
 
     /** @return array<string, mixed> */
@@ -22,33 +29,23 @@ final class RecordShareView
     {
         $share->loadMissing('record');
         $record = $share->record;
-        $record->load([
-            'attachments',
-            'partyLinks.party',
-            'obligations.moneySubject',
-            'obligations.chargeTerms',
-            'obligations.instalments',
-            'obligations.attachments',
-            'obligations.moneyMovements' => function (Relation $query): void {
-                $query->where('status', MovementStatus::Confirmed->value)->with('attachments');
-            },
-            'obligations.quantityReturns' => function (Relation $query): void {
-                $query->where('status', MovementStatus::Confirmed->value)->with('attachments');
-            },
-        ]);
+        $snapshot = $this->agreementSnapshot->forRecord($record);
+        $hash = $this->agreementSnapshot->hash($snapshot);
+        $primaryCounterpartyId = $record->partyLinks->where('role', PartyRole::Counterparty)->where('is_primary', true)->first()?->party_id;
+        $recipientIsCounterparty = $share->recipient_party_id !== null && $share->recipient_party_id === $primaryCounterpartyId;
+        $profileName = (string) $record->profile->name;
+        $disputedBalances = [];
 
         $terms = [];
-        $termsHashes = [];
         $balances = [];
         $breakdowns = [];
         $instalments = [];
         $movements = [];
         $returns = [];
-        $evidenceNames = $record->attachments->pluck('original_name')->all();
         $breakdownsByObligation = $this->balanceBreakdown->forObligations($record->obligations);
+        $balancesByObligation = $this->moneyBalanceQuery->forObligations(array_values($record->obligations->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money)->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()));
 
         foreach ($record->obligations as $obligation) {
-            $evidenceNames = array_merge($evidenceNames, $obligation->attachments->pluck('original_name')->all());
             if ($obligation->subject_type === SubjectType::Money) {
                 foreach ($breakdownsByObligation[(string) $obligation->getKey()] ?? [] as $currency => $breakdown) {
                     $breakdowns[] = [
@@ -56,7 +53,7 @@ final class RecordShareView
                         'currency' => (string) $currency,
                         'borrowed_minor' => (int) $breakdown['principal_in'],
                         'charges_minor' => (int) $breakdown['charges_in'],
-                        'paid_minor' => (int) $breakdown['settled_total'],
+                        'net_settled_minor' => (int) $breakdown['settled_total'],
                         'unpaid_principal_minor' => (int) $breakdown['unpaid_principal'],
                         'unpaid_charges_minor' => (int) $breakdown['unpaid_charges'],
                     ];
@@ -69,14 +66,12 @@ final class RecordShareView
                         'amount_minor' => (int) $instalment->amount_minor,
                         'paid_minor' => (int) $instalment->paid_minor,
                         'currency' => $instalment->currency,
-                        'status' => $instalment->status()->value,
+                        'status' => $instalment->status($record->profile->timezone)->value,
                     ];
                 }
             }
 
             if ($obligation->chargeTerms !== null && $obligation->moneySubject !== null) {
-                $hash = $this->chargeTermsHash->forObligation($obligation);
-                $termsHashes[$obligation->getKey()] = $hash;
                 $terms[] = [
                     'obligation_title' => $obligation->title,
                     'mode' => $obligation->chargeTerms->mode,
@@ -91,29 +86,22 @@ final class RecordShareView
                     'penalty_value' => $obligation->chargeTerms->penalty_value,
                     'allocation_order' => $obligation->chargeTerms->allocation_order,
                     'is_formal' => $obligation->chargeTerms->is_formal,
-                    'auto_apply_on_acceptance' => $obligation->chargeTerms->auto_apply_on_acceptance,
                     'fixed_total_agreed_upfront_at' => $obligation->chargeTerms->fixed_total_agreed_upfront_at,
                     'currency' => $obligation->moneySubject->currency,
                 ];
-                foreach ($this->moneyBalanceQuery->forObligation($obligation) as $currency => $amount) {
-                    if ($amount !== 0) {
-                        $balances[] = [
-                            'obligation_title' => $obligation->title,
-                            'currency' => $currency,
-                            'amount_minor' => abs($amount),
-                            'direction' => $obligation->direction->bucketForBalance($amount) === 'to_pay' ? __('promises.directions.payable') : __('promises.directions.receivable'),
-                        ];
-                    }
-                }
-            } elseif ($obligation->subject_type === SubjectType::Money) {
-                foreach ($this->moneyBalanceQuery->forObligation($obligation) as $currency => $amount) {
-                    if ($amount !== 0) {
-                        $balances[] = [
-                            'obligation_title' => $obligation->title,
-                            'currency' => $currency,
-                            'amount_minor' => abs($amount),
-                            'direction' => $obligation->direction->bucketForBalance($amount) === 'to_pay' ? __('promises.directions.payable') : __('promises.directions.receivable'),
-                        ];
+            }
+
+            foreach ($balancesByObligation[(string) $obligation->getKey()] ?? [] as $currency => $amount) {
+                if ($amount !== 0) {
+                    $row = [
+                        'obligation_title' => $obligation->title,
+                        'currency' => $currency,
+                        'amount_minor' => abs($amount),
+                        'direction' => $this->directionLabel($obligation->direction->forBalance($amount), $recipientIsCounterparty, $profileName),
+                    ];
+                    $balances[] = $row;
+                    if ($obligation->status === ObligationStatus::Disputed) {
+                        $disputedBalances[] = $row;
                     }
                 }
             }
@@ -126,7 +114,6 @@ final class RecordShareView
                     'currency' => $movement->currency,
                     'occurred_on' => $movement->occurred_on->format('d M Y'),
                 ];
-                $evidenceNames = array_merge($evidenceNames, $movement->attachments->pluck('original_name')->all());
             }
 
             foreach ($obligation->quantityReturns as $return) {
@@ -135,15 +122,6 @@ final class RecordShareView
                     'quantity' => $return->quantity,
                     'occurred_on' => $return->occurred_on->format('d M Y'),
                 ];
-                $evidenceNames = array_merge($evidenceNames, $return->attachments->pluck('original_name')->all());
-            }
-        }
-
-        $allTermsAccepted = $termsHashes !== [];
-        foreach ($record->obligations as $obligation) {
-            if (isset($termsHashes[$obligation->getKey()])
-                && $obligation->chargeTerms?->accepted_terms_hash !== $termsHashes[$obligation->getKey()]) {
-                $allTermsAccepted = false;
             }
         }
 
@@ -151,14 +129,25 @@ final class RecordShareView
             'share' => [
                 'disputed_at' => $share->disputed_at,
                 'disputed_name' => $share->disputed_name,
+                'disputed_aspect' => $share->disputed_aspect,
+                'disputed_resolved_at' => $share->disputed_resolved_at,
                 'acknowledged_at' => $share->acknowledged_at,
                 'acknowledged_name' => $share->acknowledged_name,
+                'verification_level' => $share->verification_level,
+            ],
+            'recipient' => [
+                'name' => $share->recipient_name ?? $share->recipientParty?->display_name,
+                'verification_level' => $share->verification_level,
+                'verified_at' => $share->verified_at,
+                'is_counterparty' => $recipientIsCounterparty,
             ],
             'record' => [
                 'title' => $record->title,
-                'obligations' => $record->obligations->map(static fn (Obligation $obligation): array => [
-                    'direction' => __('promises.directions.'.$obligation->direction->value),
+                'obligations' => $record->obligations->map(fn (Obligation $obligation): array => [
+                    'direction' => $this->directionLabel($obligation->direction, $recipientIsCounterparty, $profileName),
                     'status' => __('promises.statuses.'.$obligation->status->value),
+                    'last_confirmed_on' => $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->status->value === 'confirmed')->max('occurred_on')?->format('d M Y'),
+                    'balance_stale' => $obligation->moneyMovements->isEmpty() || (bool) $obligation->moneyMovements->max('occurred_on')?->lt(now()->subDays(90)),
                 ])->values()->all(),
             ],
             'guarantors' => $record->partyLinks
@@ -168,17 +157,89 @@ final class RecordShareView
                 ->values()
                 ->all(),
             'terms' => $terms,
-            'terms_hashes' => $termsHashes,
-            'has_terms' => $terms !== [],
-            'all_terms_accepted' => $allTermsAccepted,
+            'agreement_hash' => $hash,
+            'agreement' => $snapshot,
+            'acknowledgement_current' => $share->acknowledged_hash !== null && $share->acknowledged_hash === $hash,
             'balances' => $balances,
+            'disputed_balances' => $disputedBalances,
             'breakdowns' => $breakdowns,
             'instalments' => $instalments,
             'movements' => $movements,
             'returns' => $returns,
-            'evidence_names' => array_values(array_unique($evidenceNames)),
-            'show_acknowledge_form' => $share->disputed_at === null && ($terms === [] ? $share->acknowledged_at === null : ! $allTermsAccepted),
-            'show_dispute_form' => $share->disputed_at === null,
+            'proposals' => RecordProposal::query()
+                ->where('record_id', $record->getKey())
+                ->latest('created_at')
+                ->limit(10)
+                ->get()
+                ->map(fn (RecordProposal $proposal): array => [
+                    'id' => $proposal->getKey(),
+                    'kind' => $proposal->kind,
+                    'status' => $proposal->effectiveStatus(),
+                    'terms' => $proposal->terms,
+                    'originator_name' => $proposal->originator_name,
+                    'origin' => $proposal->origin,
+                    'rationale' => $proposal->rationale,
+                    'expires_at' => $proposal->expires_at->format('d M Y'),
+                    'version' => $proposal->version,
+                    'obligation_title' => $record->obligations->firstWhere('id', $proposal->obligation_id)?->title,
+                    'actionable' => $proposal->effectiveStatus()->value === 'sent'
+                        && ! ($proposal->origin->value === 'guest' && $proposal->originator_share_id !== null && $share->recipient_party_id !== null && $proposal->originatorShare?->recipient_party_id === $share->recipient_party_id),
+                ])->values()->all(),
+            'payment_options' => $record->obligations
+                ->filter(static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->moneySubject !== null && in_array($obligation->status, [ObligationStatus::Open, ObligationStatus::Paused], true))
+                ->map(fn (Obligation $obligation): array => [
+                    'id' => $obligation->getKey(),
+                    'title' => $obligation->title,
+                    'currency' => $obligation->moneySubject?->currency,
+                    'financial_hash' => $this->agreementSnapshot->obligationDisputeHash($record, (string) $obligation->getKey(), $snapshot),
+                ])->values()->all(),
+            'shared_evidence' => Attachment::query()
+                ->where('profile_id', $record->profile_id)
+                ->where('is_shared', true)
+                ->latest('created_at')
+                ->limit(50)
+                ->get()
+                ->filter(function (Attachment $file) use ($record): bool {
+                    $parent = $file->attachable;
+
+                    return ($parent instanceof Record && $parent->getKey() === $record->getKey())
+                        || ($parent instanceof Obligation && $parent->record_id === $record->getKey())
+                        || ($parent instanceof MoneyMovement && $parent->obligation->record_id === $record->getKey())
+                        || ($parent instanceof QuantityReturn && $parent->obligation->record_id === $record->getKey());
+                })
+                ->map(static fn (Attachment $file): array => [
+                    'id' => $file->getKey(),
+                    'category' => $file->category,
+                    'provenance' => $file->provenance,
+                    'created_at' => $file->created_at->format('d M Y'),
+                ])->values()->all(),
+            'show_acknowledge_form' => ($share->disputed_at === null || $share->disputed_resolved_at !== null) && $share->acknowledged_hash !== $hash,
+            'dispute_options' => ($share->disputed_at === null || $share->disputed_resolved_at !== null) ? $record->obligations
+                ->filter(static fn (Obligation $obligation): bool => in_array($obligation->status, [ObligationStatus::Open, ObligationStatus::Paused], true))
+                ->map(fn (Obligation $obligation): array => [
+                    'id' => $obligation->getKey(),
+                    'title' => $obligation->title,
+                    'direction' => $this->directionLabel($obligation->direction, $recipientIsCounterparty, $profileName),
+                    'subject' => __('promises.subjects.'.$obligation->subject_type->value),
+                    'due_on' => $obligation->due_on?->format('d M Y'),
+                    'dispute_hash' => $this->agreementSnapshot->obligationDisputeHash($record, (string) $obligation->getKey(), $snapshot),
+                    'currency' => $obligation->moneySubject?->currency,
+                ])->values()->all() : [],
         ];
+    }
+
+    private function directionLabel(Direction $direction, bool $recipientIsCounterparty = false, string $profileName = ''): string
+    {
+        if ($recipientIsCounterparty && $profileName !== '') {
+            return match ($direction) {
+                Direction::Payable => __('share.you_are_owed_by', ['name' => $profileName]),
+                Direction::Receivable => __('share.you_owe', ['name' => $profileName]),
+            };
+        }
+
+        return match ($direction) {
+            Direction::Payable => __('share.recorded_payable'),
+            Direction::Receivable => __('share.recorded_receivable'),
+        };
     }
 }

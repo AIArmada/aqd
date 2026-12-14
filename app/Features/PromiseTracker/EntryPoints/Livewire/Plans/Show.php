@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Plans;
 
 use App\Features\PromiseTracker\Actions\Plans\GeneratePlan;
@@ -35,7 +37,10 @@ final class Show extends Component
         $this->profile = $profile;
         $this->period = $budgetPeriod;
         Gate::authorize('view', $profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
         $savedStrategy = $budgetPeriod->repaymentPlans()
+            ->generatedBy($user)
             ->where('status', PlanStatus::Active->value)
             ->latest('created_at')
             ->value('strategy');
@@ -51,14 +56,18 @@ final class Show extends Component
         abort_unless($user instanceof User, 401);
         $strategy = PlanStrategy::tryFrom($this->strategy);
         if ($strategy === null) {
-            throw ValidationException::withMessages(['strategy' => 'Choose a valid plan strategy.']);
+            throw ValidationException::withMessages(['strategy' => __('plans.invalid_strategy')]);
         }
         $generatePlan->handle($user, $this->period, $strategy);
         $this->period->refresh();
+        session()->flash('plan-generated', true);
     }
 
     public function render(PlanProgress $planProgress, RecordVisibilityQuery $recordVisibilityQuery, PromiseFreeProjection $promiseFreeProjection): View
     {
+        abort_unless($this->period->profile_id === $this->profile->getKey(), 404);
+        Gate::authorize('view', $this->profile);
+
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $visibleRecordIds = $recordVisibilityQuery
@@ -68,6 +77,7 @@ final class Show extends Component
             ->whereIn('record_id', $visibleRecordIds)
             ->select('obligations.id');
         $plan = $this->period->repaymentPlans()
+            ->generatedBy($user)
             ->where('status', PlanStatus::Active->value)
             ->with([
                 'allocations' => function (Relation $allocations) use ($visibleObligationIds): void {

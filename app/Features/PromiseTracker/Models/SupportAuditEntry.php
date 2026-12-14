@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
@@ -11,15 +13,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use LogicException;
 
-class SupportAuditEntry extends Model
+final class SupportAuditEntry extends Model
 {
+    #[\Override]
     protected $table = 'support_audit_entries';
 
     /** @use HasFactory<SupportAuditEntryFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     public $timestamps = false;
 
+    #[\Override]
     protected $fillable = ['actor_id', 'case_id', 'profile_id', 'action', 'subject_type', 'subject_id', 'metadata', 'created_at'];
 
     protected function casts(): array
@@ -29,17 +34,17 @@ class SupportAuditEntry extends Model
 
     protected static function booted(): void
     {
-        static::creating(static function (SupportAuditEntry $entry): void {
+        self::creating(static function (SupportAuditEntry $entry): void {
             if (! app(SupportAuditLogger::class)->isCreatingEntry($entry)) {
                 throw new LogicException('Support audit entries can only be created through SupportAuditLogger.');
             }
         });
 
-        static::updating(static function (): never {
+        self::updating(static function (): never {
             throw new LogicException('Support audit entries are immutable.');
         });
 
-        static::deleting(static function (): never {
+        self::deleting(static function (): never {
             throw new LogicException('Support audit entries are immutable.');
         });
     }

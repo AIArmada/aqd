@@ -1,24 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Imports;
 
 use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
+use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportBatch;
+use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ImportMatcher;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
-final class ImportCsv
+final readonly class ImportCsv
 {
     public function __construct(private readonly ProfileAccess $profileAccess, private readonly ImportMatcher $importMatcher) {}
 
@@ -35,10 +40,6 @@ final class ImportCsv
         $hash = hash_file('sha256', $path);
         if ($hash === false) {
             throw ValidationException::withMessages(['file' => 'The CSV could not be read.']);
-        }
-        $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('source_hash', $hash)->first();
-        if ($existing !== null) {
-            return $existing->load('rows');
         }
         $handle = fopen($path, 'rb');
         if ($handle === false) {
@@ -68,10 +69,14 @@ final class ImportCsv
                 }
                 $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('source_hash', $hash)->first();
                 if ($existing !== null) {
+                    if ($existing->created_by !== $user->getKey()) {
+                        throw ValidationException::withMessages(['file' => __('app.import_unavailable')]);
+                    }
+
                     return $existing->load('rows');
                 }
 
-                $batch = ImportBatch::query()->create(['profile_id' => $profile->getKey(), 'source_hash' => $hash, 'filename' => $data->file->getClientOriginalName(), 'row_count' => 0]);
+                $batch = ImportBatch::query()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey(), 'source_hash' => $hash, 'source' => 'csv', 'filename' => $data->file->getClientOriginalName(), 'row_count' => 0]);
                 $count = 0;
                 $rowNumber = 1;
                 while (($row = fgetcsv($handle, escape: '')) !== false) {
@@ -91,7 +96,7 @@ final class ImportCsv
                     } else {
                         try {
                             $money = Money::parseMajor(trim((string) ($row[$positions['amount']] ?? '')), $currency);
-                        } catch (\InvalidArgumentException $exception) {
+                        } catch (\InvalidArgumentException) {
                             throw ValidationException::withMessages(['file' => __('promises.csv_row_amount_invalid', ['row' => $rowNumber])]);
                         }
                         $amount = $money->amountMinor;
@@ -99,11 +104,37 @@ final class ImportCsv
                             throw ValidationException::withMessages(['file' => __('promises.csv_row_amount_invalid', ['row' => $rowNumber])]);
                         }
                     }
+                    $occurredOn = $this->parseDate((string) ($row[$positions['occurred_on']] ?? ''), $rowNumber);
+                    $description = StringNormalizer::optionalTrimmed($row[$positions['description']] ?? null);
+                    $reference = isset($positions['reference']) ? StringNormalizer::optionalTrimmed($row[$positions['reference']] ?? null) : null;
+                    $partyName = isset($positions['party_name']) ? StringNormalizer::optionalTrimmed($row[$positions['party_name']] ?? null) : null;
+                    $rowHash = hash('sha256', implode('|', [$occurredOn, (string) $amount, $currency, (string) $description, (string) $reference, (string) $partyName]));
+                    $duplicate = ImportRow::query()
+                        ->whereHas('batch', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey()))
+                        ->where('row_hash', $rowHash)
+                        ->where('status', '!=', ImportRowStatus::Dismissed->value)
+                        ->exists();
+                    if ($duplicate) {
+                        continue;
+                    }
+                    $unknowns = [];
+                    if ($description === null) {
+                        $unknowns[] = 'subject';
+                    }
+                    if ($partyName === null && $description === null) {
+                        $unknowns[] = 'party';
+                    }
                     $batch->rows()->create([
-                        'occurred_on' => $this->parseDate((string) ($row[$positions['occurred_on']] ?? ''), $rowNumber),
+                        'occurred_on' => $occurredOn,
                         'amount_minor' => $amount,
                         'currency' => $currency,
-                        'description' => StringNormalizer::optionalTrimmed($row[$positions['description']] ?? null),
+                        'description' => $description,
+                        'source' => 'csv',
+                        'external_reference' => $reference,
+                        'row_hash' => $rowHash,
+                        'unknown_fields' => $unknowns,
+                        'party_name' => $partyName,
+                        'locale' => $user->locale,
                     ]);
                     $count++;
                 }

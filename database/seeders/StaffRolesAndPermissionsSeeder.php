@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
 use AIArmada\Authz\Features\Authorization\Api\RoleAdministrationApi;
@@ -25,6 +27,7 @@ class StaffRolesAndPermissionsSeeder extends Seeder
                 'supportCase.create', 'supportCase.update', 'supportAccess.request',
                 'profileRecord.view', 'profileMember.view', 'profileInvite.revoke',
                 'supportAccess.approve', 'supportAccess.revoke', 'supportAudit.viewAny',
+                'accountDeletionReview.viewAny', 'accountDeletionReview.review',
             ],
             'support_auditor' => ['supportAudit.viewAny'],
             'security_admin' => ['staffAccess.viewAny', 'staffAccess.assign'],

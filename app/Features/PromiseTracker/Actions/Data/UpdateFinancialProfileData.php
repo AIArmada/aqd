@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
+use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 final readonly class UpdateFinancialProfileData
 {
@@ -14,6 +18,8 @@ final readonly class UpdateFinancialProfileData
         public bool $showHijri,
         public bool $interestFreeModeProvided,
         public bool $showHijriProvided,
+        public ?string $countryCode,
+        public bool $countryCodeProvided,
     ) {}
 
     /** @return array<string, array<int, mixed>> */
@@ -22,6 +28,7 @@ final readonly class UpdateFinancialProfileData
         return [
             'name' => ['required', 'string', 'max:255'],
             'timezone' => ['required', 'timezone'],
+            'countryCode' => ['sometimes', 'nullable', Rule::in(app(AreaReferenceReader::class)->countryCodes())],
             'interestFreeMode' => ['sometimes', 'boolean'],
             'showHijri' => ['sometimes', 'boolean'],
         ];
@@ -39,6 +46,8 @@ final readonly class UpdateFinancialProfileData
             (bool) ($validated['showHijri'] ?? false),
             array_key_exists('interestFreeMode', $validated),
             array_key_exists('showHijri', $validated),
+            isset($validated['countryCode']) && $validated['countryCode'] !== '' ? (string) $validated['countryCode'] : null,
+            array_key_exists('countryCode', $validated),
         );
     }
 }

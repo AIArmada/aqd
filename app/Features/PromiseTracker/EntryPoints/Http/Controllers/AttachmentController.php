@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
 use App\Features\PromiseTracker\Models\Attachment;
@@ -17,7 +19,9 @@ final class AttachmentController extends Controller
         abort_unless(Gate::allows('view', $attachment), 404);
 
         if ($attachment->link_url !== null) {
-            return redirect()->away($attachment->link_url);
+            return redirect()->away($attachment->link_url)
+                ->header('Cache-Control', 'private, no-store')
+                ->header('Referrer-Policy', 'no-referrer');
         }
 
         abort_unless($attachment->disk_path !== null && Storage::disk('private')->exists($attachment->disk_path), 404);
@@ -25,7 +29,11 @@ final class AttachmentController extends Controller
         return Storage::disk('private')->download(
             $attachment->disk_path,
             $attachment->original_name,
-            ['Content-Type' => $attachment->mime ?? 'application/octet-stream'],
+            [
+                'Content-Type' => $attachment->mime ?? 'application/octet-stream',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
         );
     }
 }

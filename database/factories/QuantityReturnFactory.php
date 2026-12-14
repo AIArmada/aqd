@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<QuantityReturn> */
 class QuantityReturnFactory extends Factory
 {
+    #[\Override]
     protected $model = QuantityReturn::class;
 
     /** @return array<string, mixed> */
