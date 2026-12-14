@@ -93,18 +93,16 @@
         ],
         "test": [
             "Composer\\Config::disableProcessTimeout",
+            "@quality:pint",
+            "@quality:rector",
             "@dune:check",
             "@dune:tests"
         ],
         "dune:check": "@php vendor/bin/dune check",
         "dune:tests": "@php vendor/bin/dune tests",
         "dune:ci": "@php vendor/bin/dune ci",
-        "dune:ci:prepare": "@php vendor/bin/dune ci:prepare",
         "dune:architecture": "@php vendor/bin/dune architecture",
         "dune:analyse": "@php vendor/bin/dune analyse",
-        "dune:lint": "@php vendor/bin/dune lint",
-        "dune:format": "@php vendor/bin/dune format",
-        "dune:refactor": "@php vendor/bin/dune refactor",
         "dune:doctor": "@php vendor/bin/dune doctor",
         "dune:sync": "@php vendor/bin/dune sync",
         "dune:inventory": "@php vendor/bin/dune inventory",
@@ -116,8 +114,12 @@
         "dune:routes:compare": "@php vendor/bin/dune routes:compare",
         "ci": [
             "Composer\\Config::disableProcessTimeout",
+            "@quality:pint",
+            "@quality:rector",
             "@dune:ci"
-        ]
+        ],
+        "quality:pint": "pint --test -v --cache-file=.dune/cache/pint.cache",
+        "quality:rector": "rector process --dry-run --no-progress-bar"
     },
     "extra": {
         "laravel": {
