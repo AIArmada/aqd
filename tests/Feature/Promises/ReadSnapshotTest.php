@@ -1,11 +1,14 @@
 <?php
 
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExportManifest;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -116,6 +119,85 @@ test('export manifest authorization rejects a combination that was never simulta
             ->and($switched)->toBeTrue()
             ->and($record->fresh()->visibility)->toBe(RecordVisibility::Private)
             ->and($party->fresh()->private_owner_id)->toBeNull();
+    } finally {
+        DB::purge('snapshot_writer');
+    }
+});
+
+test('public share rejects revocation committed while its financial snapshot was being read', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Revoked during reading',
+        'amount' => '10.00',
+        'direction' => Direction::Payable->value,
+    ], 'MYR'));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    config(['database.connections.snapshot_writer' => config('database.connections.pgsql')]);
+    $writer = DB::connection('snapshot_writer');
+    $revoked = false;
+
+    DB::listen(function (QueryExecuted $query) use ($writer, $share, &$revoked): void {
+        if ($revoked || $query->connectionName !== 'pgsql' || $query->connection->transactionLevel() === 0
+            || ! str_contains($query->sql, 'from "records"')) {
+            return;
+        }
+
+        $revoked = true;
+        $writer->table('record_shares')->where('id', $share['share']->getKey())->update(['revoked_at' => now()]);
+    });
+
+    try {
+        $this->get(route('shares.show', ['token' => $share['token']]))
+            ->assertNotFound()
+            ->assertDontSee('Revoked during reading');
+        expect($revoked)->toBeTrue()
+            ->and($share['share']->fresh()->revoked_at)->not->toBeNull();
+    } finally {
+        DB::purge('snapshot_writer');
+    }
+});
+
+test('public share does not mix material terms and balances from different committed versions', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Original snapshot title',
+        'amount' => '10.00',
+        'direction' => Direction::Payable->value,
+    ], 'MYR'));
+    $movement = $record->obligations()->sole()->moneyMovements()->sole();
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    config(['database.connections.snapshot_writer' => config('database.connections.pgsql')]);
+    $writer = DB::connection('snapshot_writer');
+    $changed = false;
+
+    DB::listen(function (QueryExecuted $query) use ($writer, $record, $movement, &$changed): void {
+        if ($changed || $query->connectionName !== 'pgsql' || $query->connection->transactionLevel() === 0
+            || ! str_contains($query->sql, 'from "records"')) {
+            return;
+        }
+
+        $changed = true;
+        $writer->transaction(function () use ($writer, $record, $movement): void {
+            $writer->table('records')->where('id', $record->getKey())->update(['title' => 'Updated snapshot title']);
+            $writer->table('money_movements')->where('id', $movement->getKey())->update(['amount_minor' => 2000]);
+        });
+    });
+
+    try {
+        $this->get(route('shares.show', ['token' => $share['token']]))
+            ->assertOk()
+            ->assertSee('Original snapshot title')
+            ->assertDontSee('Updated snapshot title')
+            ->assertSee(Money::display(1000, 'MYR'))
+            ->assertDontSee(Money::display(2000, 'MYR'));
+        expect($changed)->toBeTrue();
+
+        $this->get(route('shares.show', ['token' => $share['token']]))
+            ->assertOk()
+            ->assertSee('Updated snapshot title')
+            ->assertSee(Money::display(2000, 'MYR'));
     } finally {
         DB::purge('snapshot_writer');
     }
