@@ -133,7 +133,7 @@ return [
     'footer_deletion' => 'Pemadaman data',
     'footer_how' => 'Cara penggunaan',
     'footer_sign_in' => 'Log masuk',
-    'footer_tagline' => 'Supaya tiada hutang dilupakan.',
+    'footer_tagline' => 'Kerana setiap janji bermakna.',
     'hero_points_aria' => 'Sebab untuk bermula sekarang',
     'hero_point_private' => 'Kawalan privasi',
     'hero_point_free' => 'Percuma untuk bermula',

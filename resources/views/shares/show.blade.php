@@ -101,7 +101,9 @@
                         <div class="font-medium">{{ $term['obligation_title'] }}</div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">
                             {{ __('share.charge_modes.'.$term['mode']) }} · {{ __('share.charge_kinds.'.$term['kind']) }}@if ($term['basis']) · {{ __('share.charge_bases.'.$term['basis']) }}@endif
-                            @if ($term['rate']) · {{ $term['rate'] }} per {{ __('share.charge_periods.'.$term['period']) }}@endif
+                            @if ($term['rate'])
+                                · {{ $term['period'] ? __('share.rate_per_period', ['rate' => $term['rate'], 'period' => __('share.charge_periods.'.$term['period'])]) : __('share.rate_without_period', ['rate' => $term['rate']]) }}
+                            @endif
                         </div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.grace_period', ['days' => $term['grace_days'], 'allocation' => __('share.allocation_orders.'.$term['allocation_order'])]) }}</div>
                         @if ($term['cap_minor'] !== null)

@@ -29,6 +29,8 @@ return [
     'charge_modes' => ['none' => 'None', 'manual' => 'Manual', 'auto_propose' => 'Auto propose', 'auto_apply' => 'Auto apply'],
     'charge_kinds' => ['none' => 'None', 'interest' => 'Interest', 'profit' => 'Profit'],
     'charge_bases' => ['flat' => 'Flat', 'reducing_simple' => 'Reducing simple', 'fixed_total' => 'fixed total, agreed upfront'],
+    'rate_per_period' => ':rate per :period',
+    'rate_without_period' => 'Rate: :rate',
     'charge_periods' => ['daily' => 'daily', 'weekly' => 'weekly', 'monthly' => 'monthly', 'yearly' => 'yearly'],
     'allocation_orders' => ['charges_first' => 'charges first', 'principal_first' => 'principal first'],
     'money_entries' => ['opening_balance' => 'opening balance', 'advance' => 'advance', 'charge' => 'charge', 'interest_charge' => 'interest charge', 'profit_charge' => 'profit charge', 'fee' => 'fee', 'penalty' => 'penalty', 'payment' => 'payment', 'collection' => 'collection', 'adjustment_up' => 'adjustment up', 'adjustment_down' => 'adjustment down', 'forgiveness' => 'forgiveness', 'write_off' => 'write off', 'offset' => 'offset'],

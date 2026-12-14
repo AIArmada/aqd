@@ -29,6 +29,8 @@ return [
     'charge_modes' => ['none' => 'Tiada', 'manual' => 'Manual', 'auto_propose' => 'Cadangan automatik', 'auto_apply' => 'Gunakan automatik'],
     'charge_kinds' => ['none' => 'Tiada', 'interest' => 'Faedah', 'profit' => 'Keuntungan'],
     'charge_bases' => ['flat' => 'Tetap', 'reducing_simple' => 'Baki berkurang mudah', 'fixed_total' => 'jumlah tetap, dipersetujui lebih awal'],
+    'rate_per_period' => ':rate setiap :period',
+    'rate_without_period' => 'Kadar: :rate',
     'charge_periods' => ['daily' => 'harian', 'weekly' => 'mingguan', 'monthly' => 'bulanan', 'yearly' => 'tahunan'],
     'allocation_orders' => ['charges_first' => 'caj dahulu', 'principal_first' => 'pokok dahulu'],
     'money_entries' => ['opening_balance' => 'baki pembukaan', 'advance' => 'pendahuluan', 'charge' => 'caj', 'interest_charge' => 'caj faedah', 'profit_charge' => 'caj keuntungan', 'fee' => 'yuran', 'penalty' => 'penalti', 'payment' => 'bayaran', 'collection' => 'kutipan', 'adjustment_up' => 'pelarasan naik', 'adjustment_down' => 'pelarasan turun', 'forgiveness' => 'pelepasan', 'write_off' => 'hapus kira', 'offset' => 'tolak selesai'],

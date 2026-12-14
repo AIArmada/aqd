@@ -702,3 +702,39 @@ test('actual instalment progress still invalidates the previous dispute revision
     ])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
     expect($share['share']->fresh()->disputed_at)->toBeNull();
 });
+
+test('public share rate labels are localized without exposing record social preview metadata', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Localized rate',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'manual',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'rate' => '0.01000000',
+        'period' => 'monthly',
+    ]);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
+        ->assertOk()
+        ->assertSee('0.01000000 per monthly')
+        ->assertDontSee('property="og:', false);
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'ms']))
+        ->assertOk()
+        ->assertSee('0.01000000 setiap bulanan')
+        ->assertDontSee('0.01000000 per')
+        ->assertDontSee('property="og:', false);
+
+    $obligation->chargeTerms()->update(['period' => null]);
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'ms']))
+        ->assertOk()
+        ->assertSee('Kadar: 0.01000000')
+        ->assertDontSee('share.charge_periods.');
+});
