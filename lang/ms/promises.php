@@ -232,7 +232,7 @@ return [
     'restart_single_part_only' => 'Mulakan semula hanya tersedia untuk janji yang mempunyai satu bahagian. Cipta janji berasingan.',
     'restart_promise' => 'Mulakan semula janji', 'restart_confirm' => 'Padam janji ini dan mulakan salinan baharu? Tindakan ini tidak boleh dibuat asal.',
     'delete_promise' => 'Padam janji', 'delete_confirm' => 'Padam janji ini? Tindakan ini tidak boleh dibuat asal.', 'deletion_unavailable' => 'Pemadaman tidak tersedia',
-    'delete_requirements' => 'Janji dengan sejarah kewangan yang disahkan atau dibetulkan, pemulangan, bukti, pengakuan atau pertikaian tidak boleh dipadam. Arkibkan janji tersebut.',
+    'delete_requirements' => 'Janji dengan sejarah kewangan yang disahkan atau dibetulkan, pemulangan, sejarah penyelesaian komitmen, bukti, pengakuan atau pertikaian tidak boleh dipadam. Arkibkan janji tersebut.',
     'voided_reason' => 'Dibatalkan: :reason', 'instalment_statuses' => ['pending' => 'Menunggu', 'overdue' => 'Tertunggak', 'settled' => 'Selesai'],
     'reminder_statuses' => ['pending' => 'Menunggu', 'sent' => 'Dihantar', 'dismissed' => 'Ditutup', 'snoozed' => 'Ditunda'],
     'closure_reasons' => ['paid' => 'Dibayar', 'forgiven' => 'Dilepaskan', 'written_off' => 'Dihapus kira', 'offset' => 'Tolak selesai', 'completed' => 'Selesai'],

@@ -233,7 +233,7 @@ return [
     'restart_single_part_only' => 'Restart is available only for a promise with one part. Create a separate promise instead.',
     'restart_promise' => 'Restart promise', 'restart_confirm' => 'Delete this promise and start a fresh copy? This cannot be undone.',
     'delete_promise' => 'Delete promise', 'delete_confirm' => 'Delete this promise? This cannot be undone.', 'deletion_unavailable' => 'Deletion unavailable',
-    'delete_requirements' => 'A promise with confirmed or corrected financial history, returns, evidence, acknowledgements or disputes cannot be deleted. Archive it instead.',
+    'delete_requirements' => 'A promise with confirmed or corrected financial history, returns, commitment completion history, evidence, acknowledgements or disputes cannot be deleted. Archive it instead.',
     'voided_reason' => 'Voided: :reason', 'instalment_statuses' => ['pending' => 'Pending', 'overdue' => 'Overdue', 'settled' => 'Settled'],
     'reminder_statuses' => ['pending' => 'Pending', 'sent' => 'Sent', 'dismissed' => 'Dismissed', 'snoozed' => 'Snoozed'],
     'closure_reasons' => ['paid' => 'Paid', 'forgiven' => 'Forgiven', 'written_off' => 'Written off', 'offset' => 'Offset', 'completed' => 'Completed'],

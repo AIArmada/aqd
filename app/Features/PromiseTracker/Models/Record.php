@@ -103,6 +103,11 @@ final class Record extends Model
             ->whereHas('moneyMovements', fn (Builder $query): Builder => $query->where('status', MovementStatus::Voided->value))
             ->exists()
             || $this->obligations()->whereHas('quantityReturns')->exists()
+            || $this->obligations()->whereHas('commitmentSubject', fn (Builder $query): Builder => $query->whereNotNull('completed_at'))->exists()
+            || ActivityEntry::query()->where('profile_id', $this->profile_id)
+                ->where('subject_type', (new CommitmentSubject)->getMorphClass())
+                ->whereIn('subject_id', $this->obligations()->reorder()->select('id'))
+                ->whereIn('action', ['commitment_completed', 'commitment_reopened'])->exists()
             || $this->shares()->where(fn (Builder $query): Builder => $query->whereNotNull('acknowledged_at')->orWhereNotNull('disputed_at'))->exists()) {
             return false;
         }
