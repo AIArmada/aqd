@@ -39,11 +39,16 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\URL;
+use OverflowException;
 use RuntimeException;
 
 final readonly class ProfileExport
 {
     public const int ROW_CAP = 2000;
+
+    public const int MAX_EXPORT_BYTES = ProfileArchiveLimits::MAX_EXPANDED_BYTES;
+
+    public const int MAX_SYNC_BYTES = ProfileArchiveLimits::MAX_MANIFEST_BYTES;
 
     public function __construct(
         private readonly ProfileTotals $profileTotals,
@@ -120,7 +125,7 @@ final readonly class ProfileExport
         $handle = $this->temporaryStream();
 
         try {
-            $manifest = $this->write($profile, $viewer, $format, $handle);
+            $manifest = $this->write($profile, $viewer, $format, $handle, false, self::MAX_SYNC_BYTES);
             rewind($handle);
             $contents = stream_get_contents($handle);
             if ($contents === false) {
@@ -136,14 +141,15 @@ final readonly class ProfileExport
     /**
      * @param  resource  $handle
      */
-    public function write(FinancialProfile $profile, User $viewer, string $format, $handle, bool $archive = false): ProfileExportManifest
+    public function write(FinancialProfile $profile, User $viewer, string $format, $handle, bool $archive = false, ?int $maxBytes = null): ProfileExportManifest
     {
-        $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle, $archive): ProfileExportManifest {
+        $limit = $maxBytes ?? ($archive ? ProfileArchiveLimits::MAX_MANIFEST_BYTES : self::MAX_EXPORT_BYTES);
+        $manifest = app(ReadSnapshot::class)->run(function () use ($profile, $viewer, $format, $handle, $archive, $limit): ProfileExportManifest {
             $current = FinancialProfile::query()->whereKey($profile->getKey())->firstOrFail();
 
             return match ($format) {
-                'csv' => $this->writeCsv($current, $viewer, $handle),
-                'json' => $this->writeJson($current, $viewer, $handle, $archive),
+                'csv' => $this->writeCsv($current, $viewer, $handle, $limit),
+                'json' => $this->writeJson($current, $viewer, $handle, $archive, $limit),
                 default => throw new RuntimeException('Unsupported export format.'),
             };
         });
@@ -192,17 +198,17 @@ final readonly class ProfileExport
     /**
      * @param  resource  $handle
      */
-    private function writeCsv(FinancialProfile $profile, User $viewer, $handle): ProfileExportManifest
+    private function writeCsv(FinancialProfile $profile, User $viewer, $handle, int $maxBytes): ProfileExportManifest
     {
         $recordIds = [];
         $ids = $this->visibleRecords($profile, $viewer)->oldest('created_at')->oldest('id')->pluck('records.id');
         $snapshotIds = array_values($ids->all());
 
-        CsvRowWriter::write($handle, ['type', 'id', 'record_id', 'obligation_id', 'title', 'direction', 'status', 'currency', 'amount_minor', 'occurred_on', 'quantity', 'attachment_url', 'actor', 'before', 'after']);
+        CsvRowWriter::write($handle, ['type', 'id', 'record_id', 'obligation_id', 'title', 'direction', 'status', 'currency', 'amount_minor', 'occurred_on', 'quantity', 'attachment_url', 'actor', 'before', 'after'], $maxBytes);
         $totals = $this->totals($profile, $viewer, $snapshotIds);
         foreach (['to_pay', 'to_receive'] as $bucket) {
             foreach ($totals[$bucket] as $currency => $amount) {
-                CsvRowWriter::write($handle, ['total', $bucket, '', '', '', '', '', $currency, $amount, '', '', '']);
+                CsvRowWriter::write($handle, ['total', $bucket, '', '', '', '', '', $currency, $amount, '', '', ''], $maxBytes);
             }
         }
 
@@ -225,14 +231,14 @@ final readonly class ProfileExport
 
             foreach ($records as $record) {
                 $recordIds[] = (string) $record->getKey();
-                CsvRowWriter::write($handle, ['record', $record->getKey(), '', '', $record->title, '', $record->is_archived ? 'archived' : 'active', '', '', '', '', '']);
+                CsvRowWriter::write($handle, ['record', $record->getKey(), '', '', $record->title, '', $record->is_archived ? 'archived' : 'active', '', '', '', '', ''], $maxBytes);
                 foreach ($record->obligations as $obligation) {
-                    CsvRowWriter::write($handle, ['obligation', $obligation->getKey(), $record->getKey(), '', $obligation->title, $obligation->direction->value, $obligation->status->value, $obligation->moneySubject->currency ?? '', '', $obligation->due_on?->toDateString() ?? '', $obligation->quantitySubject->total ?? '', '']);
+                    CsvRowWriter::write($handle, ['obligation', $obligation->getKey(), $record->getKey(), '', $obligation->title, $obligation->direction->value, $obligation->status->value, $obligation->moneySubject->currency ?? '', '', $obligation->due_on?->toDateString() ?? '', $obligation->quantitySubject->total ?? '', ''], $maxBytes);
                     foreach ($obligation->moneyMovements as $movement) {
-                        CsvRowWriter::write($handle, ['movement', $movement->getKey(), $record->getKey(), $obligation->getKey(), '', $obligation->direction->value, $movement->status->value, $movement->currency, $movement->amount_minor, $movement->occurred_on->toDateString(), '', '']);
+                        CsvRowWriter::write($handle, ['movement', $movement->getKey(), $record->getKey(), $obligation->getKey(), '', $obligation->direction->value, $movement->status->value, $movement->currency, $movement->amount_minor, $movement->occurred_on->toDateString(), '', ''], $maxBytes);
                     }
                     foreach ($obligation->quantityReturns as $return) {
-                        CsvRowWriter::write($handle, ['return', $return->getKey(), $record->getKey(), $obligation->getKey(), '', $obligation->direction->value, $return->status->value, '', '', $return->occurred_on->toDateString(), $return->quantity, '']);
+                        CsvRowWriter::write($handle, ['return', $return->getKey(), $record->getKey(), $obligation->getKey(), '', $obligation->direction->value, $return->status->value, '', '', $return->occurred_on->toDateString(), $return->quantity, ''], $maxBytes);
                     }
                 }
             }
@@ -245,7 +251,7 @@ final readonly class ProfileExport
         $attachmentIds = [];
         foreach ($this->attachmentManifest($profile, $viewer, $recordIds) as $attachment) {
             $attachmentIds[] = (string) $attachment['id'];
-            CsvRowWriter::write($handle, ['attachment', $attachment['id'], '', '', $attachment['original_name'], '', '', '', '', $attachment['created_at'], '', $attachment['url']]);
+            CsvRowWriter::write($handle, ['attachment', $attachment['id'], '', '', $attachment['original_name'], '', '', '', '', $attachment['created_at'], '', $attachment['url']], $maxBytes);
         }
         $activityIds = [];
         foreach ($this->activities($profile, $viewer, $recordIds) as $activity) {
@@ -266,14 +272,14 @@ final readonly class ProfileExport
                 $activity['actor'],
                 json_encode($activity['before'], JSON_THROW_ON_ERROR),
                 json_encode($activity['after'], JSON_THROW_ON_ERROR),
-            ]);
+            ], $maxBytes);
         }
 
         return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, []);
     }
 
     /** @param resource $handle */
-    private function writeJson(FinancialProfile $profile, User $viewer, $handle, bool $archive): ProfileExportManifest
+    private function writeJson(FinancialProfile $profile, User $viewer, $handle, bool $archive, int $maxBytes): ProfileExportManifest
     {
         $records = $this->temporaryStream();
         $recordIds = [];
@@ -285,9 +291,9 @@ final readonly class ProfileExport
                 $this->collectParties($batch, $parties);
                 foreach ($batch as $record) {
                     if ($recordIds !== []) {
-                        $this->writeBytes($records, ",\n", $archive);
+                        $this->writeBytes($records, ",\n", $maxBytes);
                     }
-                    $this->writeBytes($records, json_encode($this->record($record), JSON_THROW_ON_ERROR), $archive);
+                    $this->writeBytes($records, json_encode($this->record($record), JSON_THROW_ON_ERROR), $maxBytes);
                     $restorable = $restorable && $this->hasCompleteOffsetPairs($record);
                     $recordIds[] = (string) $record->getKey();
                 }
@@ -305,19 +311,19 @@ final readonly class ProfileExport
                 }
             }
             $header = json_encode([...$headerData, 'parties' => array_values($parties)], JSON_THROW_ON_ERROR);
-            $this->writeBytes($handle, substr($header, 0, -1).",\n\"records\":[\n", $archive);
-            if ($archive) {
-                ProfileArchiveLimits::assertManifestBytes($this->streamPosition($handle) + $this->streamPosition($records));
+            $this->writeBytes($handle, substr($header, 0, -1).",\n\"records\":[\n", $maxBytes);
+            if ($this->streamPosition($handle) + $this->streamPosition($records) > $maxBytes) {
+                throw new OverflowException('The JSON export exceeds its size limit.');
             }
             rewind($records);
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
-            $this->writeBytes($handle, "\n],\n\"attachments\":[", $archive);
-            $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $archive);
-            $this->writeBytes($handle, "],\n\"activity\":[", $archive);
-            $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds), $archive);
-            $this->writeBytes($handle, ']}', $archive);
+            $this->writeBytes($handle, "\n],\n\"attachments\":[", $maxBytes);
+            $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $maxBytes);
+            $this->writeBytes($handle, "],\n\"activity\":[", $maxBytes);
+            $activityIds = $this->writeJsonRows($handle, $this->activities($profile, $viewer, $recordIds), $maxBytes);
+            $this->writeBytes($handle, ']}', $maxBytes);
 
             return new ProfileExportManifest((string) $profile->getKey(), (string) $viewer->getKey(), $recordIds, $attachmentIds, $activityIds, array_values(array_unique($partyIds)));
         } finally {
@@ -330,12 +336,12 @@ final readonly class ProfileExport
      * @param  iterable<array<string, mixed>>  $rows
      * @return list<string>
      */
-    private function writeJsonRows($handle, iterable $rows, bool $archive): array
+    private function writeJsonRows($handle, iterable $rows, int $maxBytes): array
     {
         $first = true;
         $ids = [];
         foreach ($rows as $row) {
-            $this->writeBytes($handle, ($first ? '' : ',').json_encode($row, JSON_THROW_ON_ERROR), $archive);
+            $this->writeBytes($handle, ($first ? '' : ',').json_encode($row, JSON_THROW_ON_ERROR), $maxBytes);
             $ids[] = (string) $row['id'];
             $first = false;
         }
@@ -344,10 +350,10 @@ final readonly class ProfileExport
     }
 
     /** @param resource $handle */
-    private function writeBytes($handle, string $contents, bool $archive): void
+    private function writeBytes($handle, string $contents, int $maxBytes): void
     {
-        if ($archive) {
-            ProfileArchiveLimits::assertManifestBytes($this->streamPosition($handle) + strlen($contents));
+        if ($this->streamPosition($handle) + strlen($contents) > $maxBytes) {
+            throw new OverflowException('The JSON export exceeds its size limit.');
         }
 
         if (fwrite($handle, $contents) !== strlen($contents)) {

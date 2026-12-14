@@ -39,7 +39,13 @@ class ProfileExportController extends Controller
             return $this->queue($profile, $user, 'csv');
         }
 
-        return response($export->toCsv($profile, $user), 200, [
+        try {
+            $contents = $export->toCsv($profile, $user);
+        } catch (OverflowException) {
+            return $this->queue($profile, $user, 'csv');
+        }
+
+        return response($contents, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="ipromise-profile.csv"',
             'Cache-Control' => 'private, no-store',
@@ -56,7 +62,13 @@ class ProfileExportController extends Controller
             return $this->queue($profile, $user, 'json');
         }
 
-        return response($export->toJson($profile, $user), 200, [
+        try {
+            $contents = $export->toJson($profile, $user);
+        } catch (OverflowException) {
+            return $this->queue($profile, $user, 'json');
+        }
+
+        return response($contents, 200, [
             'Content-Type' => 'application/json; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="ipromise-profile.json"',
             'Cache-Control' => 'private, no-store',
@@ -195,6 +207,9 @@ class ProfileExportController extends Controller
         abort_unless(hash_equals((string) $user->getKey(), (string) request()->query('user_id', '')), 404);
 
         $bundle = $storage->open($profile->getKey(), $export, $format, request()->integer('expires'));
+        if ($bundle === null && $storage->hasFailure($profile->getKey(), $export, $format, request()->integer('expires'))) {
+            abort(422, __('promises.export_too_large'));
+        }
         abort_if($bundle === null, 404);
         $contents = $bundle['contents'];
         try {

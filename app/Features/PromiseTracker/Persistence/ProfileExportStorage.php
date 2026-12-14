@@ -18,6 +18,26 @@ final class ProfileExportStorage
         return "exports/{$expiresAt}/{$profileId}/{$exportId}.{$format}.export";
     }
 
+    public static function failurePath(string $profileId, string $exportId, string $format, int $expiresAt): string
+    {
+        return self::path($profileId, $exportId, $format, $expiresAt).'.failed';
+    }
+
+    public function fail(string $profileId, string $exportId, string $format, int $expiresAt): void
+    {
+        if ($expiresAt <= now()->timestamp) {
+            return;
+        }
+
+        Storage::disk('private')->put(self::failurePath($profileId, $exportId, $format, $expiresAt), 'export_too_large');
+    }
+
+    public function hasFailure(string $profileId, string $exportId, string $format, int $expiresAt): bool
+    {
+        return $expiresAt > now()->timestamp
+            && Storage::disk('private')->exists(self::failurePath($profileId, $exportId, $format, $expiresAt));
+    }
+
     /** @param resource $contents */
     public function put(string $profileId, string $exportId, string $format, int $expiresAt, $contents, ProfileExportManifest $manifest): void
     {
@@ -45,6 +65,10 @@ final class ProfileExportStorage
             }
             if (! Storage::disk('private')->move($staging, $path)) {
                 throw new RuntimeException('The export bundle could not be published.');
+            }
+            $failure = self::failurePath($profileId, $exportId, $format, $expiresAt);
+            if (Storage::disk('private')->exists($failure)) {
+                Storage::disk('private')->delete($failure);
             }
         } finally {
             fclose($bundle);
