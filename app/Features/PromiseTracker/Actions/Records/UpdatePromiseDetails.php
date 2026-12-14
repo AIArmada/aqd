@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class UpdatePromiseDetails
 {
-    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock, private readonly ChargeProposalInvalidator $proposalInvalidator) {}
 
     public function handle(User $user, Record $record, UpdatePromiseDetailsData $data): Record
     {
@@ -48,7 +49,8 @@ final readonly class UpdatePromiseDetails
                 ->update(['title' => $data->title]);
             $obligation->forceFill(['due_on' => $data->dueOn])->save();
             if ($before['due_on'] !== $obligation->due_on?->toDateString()) {
-                $this->invalidatePenaltyProposals($user, $lockedRecord, $obligation);
+                $obligation->setRelation('record', $lockedRecord);
+                $this->invalidatePenaltyProposals($user, $obligation);
             }
 
             $this->activityLogger->record(
@@ -67,16 +69,12 @@ final readonly class UpdatePromiseDetails
         });
     }
 
-    private function invalidatePenaltyProposals(User $user, Record $record, Obligation $obligation): void
+    private function invalidatePenaltyProposals(User $user, Obligation $obligation): void
     {
         $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
             ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
         foreach ($proposals as $proposal) {
-            $periodKey = $proposal->period_key;
-            $proposal->forceFill(['status' => MovementStatus::Voided, 'void_reason' => 'Due date changed', 'period_key' => null])->save();
-            $this->activityLogger->record($record->profile, $user, $proposal, 'charge_proposal_invalidated',
-                before: ['status' => MovementStatus::Proposed->value, 'period_key' => $periodKey],
-                after: ['status' => MovementStatus::Voided->value, 'period_key' => null, 'reason' => 'Due date changed']);
+            $this->proposalInvalidator->invalidate($obligation, $proposal, $user, 'Due date changed');
         }
     }
 }

@@ -22,6 +22,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
 use App\Features\PromiseTracker\Persistence\MovementConfirmation;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Carbon\CarbonImmutable;
@@ -43,6 +44,7 @@ final readonly class GenerateCharges
         private MovementConfirmation $movementConfirmation,
         private OutstandingBalance $outstandingBalance,
         private ActivityLogger $activityLogger,
+        private ChargeProposalInvalidator $proposalInvalidator,
         private RecordWriteLock $writeLock,
     ) {}
 
@@ -123,6 +125,8 @@ final readonly class GenerateCharges
             if ($terms->mode === 'auto_apply' && ! $autoApplyAllowed) {
                 return 0;
             }
+
+            $this->invalidateStalePenalties($lockedObligation, $terms, $currency, $termsHash);
 
             if ($terms->basis === 'fixed_total') {
                 $generated = $this->generateFixedTotal(
@@ -349,6 +353,7 @@ final readonly class GenerateCharges
             $calculation['basis_points'] = (int) $terms->penalty_value;
         }
 
+        $this->invalidateStalePenalties($obligation, $terms, $currency, $termsHash);
         if ($amountMinor <= 0) {
             return 0;
         }
@@ -371,6 +376,18 @@ final readonly class GenerateCharges
         }
 
         return 0;
+    }
+
+    private function invalidateStalePenalties(Obligation $obligation, ObligationChargeTerm $terms, string $currency, string $termsHash): void
+    {
+        $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
+        $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
+            ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
+        foreach ($proposals as $proposal) {
+            if (! $this->eligibility->penaltyIsCurrent($obligation, $terms, $proposal, $balance, $termsHash)) {
+                $this->proposalInvalidator->invalidate($obligation, $proposal, null, 'Overdue penalty calculation changed');
+            }
+        }
     }
 
     /** @param array<string, mixed> $calculation */

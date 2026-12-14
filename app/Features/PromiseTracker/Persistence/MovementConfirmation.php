@@ -131,9 +131,7 @@ final readonly class MovementConfirmation
         }
 
         if ($movement->entry === MoneyEntry::Penalty && is_string($movementTermsHash)
-            && (($movement->calculation['due_on'] ?? null) !== $obligation->due_on?->toDateString()
-                || ($movement->calculation['window_start'] ?? null) !== $this->eligibility->penaltyStart($obligation, $terms)
-                || ($terms->penalty_kind === 'percent_of_overdue' && ($movement->calculation['overdue_balance_minor'] ?? null) !== $balance))) {
+            && ! $this->eligibility->penaltyIsCurrent($obligation, $terms, $movement, $balance, $currentTermsHash)) {
             throw ValidationException::withMessages(['movement' => 'The overdue penalty calculation is outdated.']);
         }
 

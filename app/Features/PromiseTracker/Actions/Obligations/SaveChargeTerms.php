@@ -17,6 +17,7 @@ use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -28,6 +29,7 @@ final readonly class SaveChargeTerms
         private readonly ChargeTermsHash $chargeTermsHash,
         private readonly ChargeGuard $chargeGuard,
         private readonly ActivityLogger $activityLogger,
+        private readonly ChargeProposalInvalidator $proposalInvalidator,
         private readonly RecordWriteLock $writeLock,
     ) {}
 
@@ -182,25 +184,7 @@ final readonly class SaveChargeTerms
             ->get();
 
         foreach ($proposals as $proposal) {
-            $periodKey = $proposal->period_key;
-            $proposal->forceFill([
-                'status' => MovementStatus::Voided,
-                'void_reason' => 'Charge terms changed',
-                'period_key' => null,
-            ])->save();
-
-            $this->activityLogger->record(
-                $obligation->record->profile,
-                $user,
-                $proposal,
-                'charge_proposal_invalidated',
-                before: ['status' => MovementStatus::Proposed->value, 'period_key' => $periodKey],
-                after: [
-                    'status' => MovementStatus::Voided->value,
-                    'period_key' => null,
-                    'reason' => 'Charge terms changed',
-                ],
-            );
+            $this->proposalInvalidator->invalidate($obligation, $proposal, $user, 'Charge terms changed');
         }
     }
 

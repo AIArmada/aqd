@@ -1064,4 +1064,12 @@ test('changing the due date invalidates a pending penalty and permits a new elig
     app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(100, 'MYR', today($profile->timezone)->toDateString()));
     expect(fn () => app(ConfirmProposedMovement::class)->handle($user, $newPenalty))->toThrow(ValidationException::class)
         ->and($newPenalty->fresh()->status)->toBe(MovementStatus::Proposed);
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), CarbonImmutable::parse('2026-03-02'));
+    $recalculated = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->where('status', MovementStatus::Proposed->value)->sole();
+
+    expect($newPenalty->fresh()->status)->toBe(MovementStatus::Voided)
+        ->and($recalculated->amount_minor)->toBe(45)
+        ->and($recalculated->calculation['overdue_balance_minor'])->toBe(900);
+    app(ConfirmProposedMovement::class)->handle($user, $recalculated);
+    expect($recalculated->fresh()->status)->toBe(MovementStatus::Confirmed);
 });
