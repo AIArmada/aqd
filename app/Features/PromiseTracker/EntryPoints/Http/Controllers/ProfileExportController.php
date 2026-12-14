@@ -7,10 +7,10 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 use App\Features\PromiseTracker\Actions\Profiles\RecoverPrivateWorkspace;
 use App\Features\PromiseTracker\Domain\Queries\DepartedWorkspaceQuery;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
-use App\Features\PromiseTracker\Domain\Queries\ProfileExportManifest;
 use App\Features\PromiseTracker\Jobs\GenerateProfileExport;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\ProfileExportStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 use ZipArchive;
 
@@ -173,7 +174,7 @@ class ProfileExportController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    public function download(FinancialProfile $profile, string $format, string $export, ProfileExport $profileExport): mixed
+    public function download(FinancialProfile $profile, string $format, string $export, ProfileExport $profileExport, ProfileExportStorage $storage): StreamedResponse
     {
         Gate::authorize('view', $profile);
         abort_unless(in_array($format, ['csv', 'json'], true), 404);
@@ -181,16 +182,27 @@ class ProfileExportController extends Controller
         abort_unless($user instanceof User, 401);
         abort_unless(hash_equals((string) $user->getKey(), (string) request()->query('user_id', '')), 404);
 
-        $path = GenerateProfileExport::path($profile->getKey(), $export, $format);
-        abort_unless(Storage::disk('private')->exists($path), 404);
-        $manifestPath = GenerateProfileExport::manifestPath($profile->getKey(), $export);
-        abort_unless(Storage::disk('private')->exists($manifestPath), 404);
-        $manifest = Storage::disk('private')->get($manifestPath);
-        abort_unless(is_string($manifest), 404);
-        $scope = ProfileExportManifest::fromJson($manifest);
-        abort_unless($scope !== null && $profileExport->manifestVisible($profile, $user, $scope), 404);
+        $bundle = $storage->open($profile->getKey(), $export, $format);
+        abort_if($bundle === null, 404);
+        $contents = $bundle['contents'];
+        try {
+            abort_unless($profileExport->manifestVisible($profile, $user, $bundle['manifest']), 404);
+        } catch (Throwable $exception) {
+            fclose($contents);
 
-        return Storage::disk('private')->download($path, "promises.{$format}", ['Cache-Control' => 'private, no-store']);
+            throw $exception;
+        }
+
+        return response()->streamDownload(static function () use ($contents): void {
+            try {
+                fpassthru($contents);
+            } finally {
+                fclose($contents);
+            }
+        }, "promises.{$format}", [
+            'Content-Type' => $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     private function queue(FinancialProfile $profile, User $user, string $format): Response

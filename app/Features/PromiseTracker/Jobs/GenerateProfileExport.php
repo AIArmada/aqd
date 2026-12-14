@@ -43,20 +43,10 @@ final class GenerateProfileExport implements ShouldQueue
                 $this->exportId,
                 $this->format,
                 $stream,
-                $manifest->toJson(),
+                $manifest,
             );
         } finally {
             fclose($stream);
         }
-    }
-
-    public static function path(string $profileId, string $exportId, string $format): string
-    {
-        return ProfileExportStorage::path($profileId, $exportId, $format);
-    }
-
-    public static function manifestPath(string $profileId, string $exportId): string
-    {
-        return ProfileExportStorage::manifestPath($profileId, $exportId);
     }
 }
