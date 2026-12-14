@@ -63,6 +63,7 @@ final class AccountDeletionReadiness
             ->exists();
         $issuedShares = RecordShare::query()->where('created_by', $userId)->exists();
 
+        $externalActivity = ActivityEntry::query()->where('actor_user_id', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
         $externalMovements = MoneyMovement::query()->where('recorded_by', $userId)
             ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereNotIn('profile_id', $ownedProfiles))->exists();
         $externalReturns = QuantityReturn::query()->where('recorded_by', $userId)
@@ -86,6 +87,14 @@ final class AccountDeletionReadiness
                 ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
             || Attachment::withTrashed()->where('recorded_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
             || ActivityEntry::query()->where('actor_user_id', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
+            || Reminder::query()->where('created_by', '!=', $userId)
+                ->whereHas('obligation.record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists()
+            || ProfileInvite::query()->where('invited_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
+            || PartyContact::query()->where('created_by', '!=', $userId)
+                ->whereHas('party', fn (Builder $parties): Builder => $parties->whereIn('profile_id', $ownedProfiles))->exists()
+            || PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', '!=', $userId)->orWhere('verified_by', '!=', $userId))
+                ->whereHas('party', fn (Builder $parties): Builder => $parties->whereIn('profile_id', $ownedProfiles))->exists()
+            || PartyRelationship::query()->where('created_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
             || RecordShare::query()->where('created_by', '!=', $userId)
                 ->whereHas('record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists();
         $retainedSupportHistory = SupportCase::query()->where('opened_by', $userId)->orWhere('closed_by', $userId)->orWhereIn('profile_id', $ownedProfiles)->exists()
@@ -102,7 +111,7 @@ final class AccountDeletionReadiness
             $blockers[] = 'app.account_deletion_evidence_review';
         }
 
-        if ($externalMovements || $externalReturns || $externalChargeAttestations || $externalReminders || $externalEvidence || $externalInvites
+        if ($externalActivity || $externalMovements || $externalReturns || $externalChargeAttestations || $externalReminders || $externalEvidence || $externalInvites
             || $externalContacts || $externalDestinations || $externalRelationships || $ownedOtherHistory) {
             $blockers[] = 'app.account_deletion_history_review';
         }

@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -43,7 +44,10 @@ final readonly class DeleteUserAccount
                 }
             }
 
-            Attachment::withTrashed()->whereIn('profile_id', $ownedProfiles)->where('recorded_by', $locked->getKey())->forceDelete();
+            FinancialProfile::query()->where('owner_user_id', $locked->getKey())->delete();
+
+            $locked->notifications()->delete();
+            Password::broker()->deleteToken($locked);
 
             foreach (NotificationPreference::query()->whereMorphedTo('user', $locked)->get() as $preference) {
                 if (! $this->deletePreference->execute($locked, $preference->id)) {

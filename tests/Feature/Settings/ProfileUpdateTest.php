@@ -3,17 +3,23 @@
 use App\Features\PromiseTracker\Actions\Profiles\SetNotificationPreference;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\Party;
+use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\PaymentDestination;
+use App\Features\PromiseTracker\Models\ProfileInvite;
+use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\SupportAccessGrant;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -386,4 +392,75 @@ test('private evidence disposal consent never overrides another contributors his
         ->and($attachment->fresh())->not->toBeNull();
     $this->assertDatabaseMissing('evidence_disposals', ['disk_path' => $path]);
     Storage::disk('private')->assertExists($path);
+});
+
+test('account deletion removes only its own private ledger before deleting the recording user', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'visibility' => RecordVisibility::Private]);
+    $obligation = Obligation::factory()->for($record)->create();
+    $movement = MoneyMovement::factory()->for($obligation)->create(['recorded_by' => $owner->getKey()]);
+    $return = QuantityReturn::factory()->for($obligation)->create(['recorded_by' => $owner->getKey()]);
+    $reminder = Reminder::factory()->for($obligation)->create(['created_by' => $owner->getKey()]);
+    $party = Party::factory()->create(['profile_id' => $profile->getKey(), 'private_owner_id' => $owner->getKey()]);
+    $contact = PartyContact::factory()->for($party)->create(['created_by' => $owner->getKey()]);
+    $destination = PaymentDestination::factory()->for($party)->create(['created_by' => $owner->getKey()]);
+    $invite = ProfileInvite::factory()->create(['profile_id' => $profile->getKey(), 'invited_by' => $owner->getKey()]);
+    $otherProfile = $other->financialProfiles()->firstOrFail();
+    $otherRecord = Record::factory()->create(['profile_id' => $otherProfile->getKey(), 'created_by' => $other->getKey(), 'visibility' => RecordVisibility::Private]);
+    $resetToken = Password::broker()->createToken($owner);
+    $otherToken = Password::broker()->createToken($other);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasNoErrors()
+        ->assertRedirect('/');
+
+    expect($owner->fresh())->toBeNull()
+        ->and($profile->fresh())->toBeNull()
+        ->and($movement->fresh())->toBeNull()
+        ->and($return->fresh())->toBeNull()
+        ->and($reminder->fresh())->toBeNull()
+        ->and($contact->fresh())->toBeNull()
+        ->and($destination->fresh())->toBeNull()
+        ->and($invite->fresh())->toBeNull()
+        ->and($otherRecord->fresh())->not->toBeNull()
+        ->and(Password::broker()->tokenExists($owner, $resetToken))->toBeFalse()
+        ->and(Password::broker()->tokenExists($other, $otherToken))->toBeTrue();
+});
+
+test('account deletion preserves external activity attribution even without another financial record', function () {
+    $user = User::factory()->create();
+    $owner = User::factory()->create();
+    $entry = ActivityEntry::factory()->create([
+        'profile_id' => $owner->financialProfiles()->firstOrFail()->getKey(),
+        'actor_user_id' => $user->getKey(),
+    ]);
+
+    Livewire::actingAs($user)->test('pages::settings.delete-user-modal')
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors(['account'])
+        ->assertSee(__('app.account_deletion_history_review'));
+
+    expect($user->fresh())->not->toBeNull()
+        ->and($entry->fresh()->actor_user_id)->toBe($user->getKey());
+});
+
+test('account deletion preserves another contributors contact in an owned workspace', function () {
+    $owner = User::factory()->create();
+    $contributor = User::factory()->create();
+    $party = Party::factory()->create(['profile_id' => $owner->financialProfiles()->firstOrFail()->getKey()]);
+    $contact = PartyContact::factory()->for($party)->create(['created_by' => $contributor->getKey()]);
+
+    Livewire::actingAs($owner)->test('pages::settings.delete-user-modal')
+        ->set('password', 'password')
+        ->call('deleteUser')
+        ->assertHasErrors(['account'])
+        ->assertSee(__('app.account_deletion_history_review'));
+
+    expect($owner->fresh())->not->toBeNull()
+        ->and($contact->fresh()->created_by)->toBe($contributor->getKey());
 });
