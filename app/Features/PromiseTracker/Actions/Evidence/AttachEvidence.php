@@ -39,6 +39,21 @@ final readonly class AttachEvidence
             }
             Gate::forUser($user)->authorize('create', [Attachment::class, $parent]);
 
+            $contentHash = null;
+            if ($data->file !== null) {
+                $path = $data->file->getRealPath();
+                $contentHash = $path === false ? null : (hash_file('sha256', $path) ?: null);
+                if ($contentHash !== null) {
+                    $duplicate = Attachment::query()
+                        ->where('profile_id', $profile->getKey())
+                        ->where('content_hash', $contentHash)
+                        ->exists();
+                    if ($duplicate) {
+                        throw ValidationException::withMessages(['evidence' => 'This file is already attached in this workspace under the same content. Attach it once and reuse that copy.']);
+                    }
+                }
+            }
+
             $originalName = $data->file?->getClientOriginalName() ?? (parse_url((string) $data->linkUrl, PHP_URL_HOST) ?: 'Evidence link');
             $mime = $data->file?->getMimeType();
             $size = $data->file?->getSize();
@@ -66,6 +81,9 @@ final readonly class AttachEvidence
                 'mime' => $mime,
                 'size_bytes' => $size,
                 'category' => $data->category,
+                'content_hash' => $contentHash,
+                'provenance' => $data->provenance,
+                'is_shared' => $data->shared,
                 'recorded_by' => $user->getKey(),
                 'created_at' => now(),
             ]);
@@ -78,6 +96,8 @@ final readonly class AttachEvidence
                 after: [
                     'attachment_id' => $attachment->getKey(),
                     'category' => $data->category->value,
+                    'provenance' => $data->provenance->value,
+                    'is_shared' => $data->shared,
                     'parent_type' => $parent->getMorphClass(),
                     'parent_id' => $parent->getKey(),
                 ],

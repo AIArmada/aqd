@@ -49,8 +49,6 @@ final readonly class MessageTemplates
                 if ($due !== null && $due->toDateString() < $today) {
                     $templates[] = 'firm_reminder';
                 }
-            } else {
-                $templates[] = 'hardship_request';
             }
         }
 

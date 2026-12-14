@@ -78,7 +78,6 @@ return [
     'add_another_like_this' => 'Tambah yang serupa',
     'message' => 'Mesej',
     'message_review' => 'Semak mesej sebelum menyalin atau membuka WhatsApp. Mesej tidak dihantar secara automatik.',
-    'request_pause' => 'Mohon penangguhan',
     'template' => 'Templat',
     'language' => 'Bahasa',
     'preview' => 'Pratonton',

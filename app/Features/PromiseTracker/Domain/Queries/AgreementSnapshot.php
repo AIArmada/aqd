@@ -89,34 +89,43 @@ final readonly class AgreementSnapshot
     }
 
     /** @param array<string, mixed> $snapshot */
-    public function disputeHash(Record $record, array $snapshot): string
+    public function obligationDisputeHash(Record $record, string $obligationId, array $snapshot): string
     {
+        $obligation = $record->obligations->firstWhere(fn (Obligation $item): bool => (string) $item->getKey() === $obligationId);
+        abort_unless($obligation instanceof Obligation, 404);
+
+        $slice = null;
+        foreach ($snapshot['obligations'] ?? [] as $item) {
+            if (is_array($item) && ($item['id'] ?? null) === $obligationId) {
+                $slice = $item;
+                break;
+            }
+        }
+
         return $this->hash([
-            'agreement_hash' => $this->hash($snapshot),
-            'profile_timezone' => $record->profile->timezone,
+            'record_title' => $record->title,
             'archived' => $record->is_archived,
-            'obligations' => $record->obligations->sortBy('id')->map(fn (Obligation $obligation): array => [
-                'id' => $obligation->getKey(),
-                'status' => $obligation->status->value,
-                'completed_at' => $obligation->commitmentSubject?->completed_at?->toIso8601String(),
-                'movements' => $obligation->moneyMovements->sortBy('id')->map(fn (MoneyMovement $movement): array => [
-                    'id' => $movement->getKey(),
-                    'entry' => $movement->entry->value,
-                    'amount_minor' => $movement->amount_minor,
-                    'currency' => $movement->currency,
-                    'occurred_on' => $movement->occurred_on->toDateString(),
-                    'signed_effect' => $movement->calculation['signed_effect'] ?? null,
-                ])->values()->all(),
-                'returns' => $obligation->quantityReturns->sortBy('id')->map(fn (QuantityReturn $return): array => [
-                    'id' => $return->getKey(),
-                    'quantity' => $return->quantity,
-                    'occurred_on' => $return->occurred_on->toDateString(),
-                ])->values()->all(),
-                'instalments' => $obligation->instalments->sortBy('sequence')->map(fn (Instalment $instalment): array => [
-                    'sequence' => $instalment->sequence,
-                    'paid_minor' => $instalment->paid_minor,
-                    'status' => $instalment->status($record->profile->timezone)->value,
-                ])->values()->all(),
+            'profile_timezone' => $record->profile->timezone,
+            'obligation' => $slice,
+            'status' => $obligation->status->value,
+            'completed_at' => $obligation->commitmentSubject?->completed_at?->toIso8601String(),
+            'movements' => $obligation->moneyMovements->sortBy('id')->map(fn (MoneyMovement $movement): array => [
+                'id' => $movement->getKey(),
+                'entry' => $movement->entry->value,
+                'amount_minor' => $movement->amount_minor,
+                'currency' => $movement->currency,
+                'occurred_on' => $movement->occurred_on->toDateString(),
+                'signed_effect' => $movement->calculation['signed_effect'] ?? null,
+            ])->values()->all(),
+            'returns' => $obligation->quantityReturns->sortBy('id')->map(fn (QuantityReturn $return): array => [
+                'id' => $return->getKey(),
+                'quantity' => $return->quantity,
+                'occurred_on' => $return->occurred_on->toDateString(),
+            ])->values()->all(),
+            'instalments' => $obligation->instalments->sortBy('sequence')->map(fn (Instalment $instalment): array => [
+                'sequence' => $instalment->sequence,
+                'paid_minor' => $instalment->paid_minor,
+                'status' => $instalment->status($record->profile->timezone)->value,
             ])->values()->all(),
         ]);
     }

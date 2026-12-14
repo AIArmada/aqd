@@ -50,13 +50,22 @@ final readonly class AcknowledgeShare
                 throw ValidationException::withMessages(['agreementHash' => 'The displayed agreement has changed. Reload this page and review it again.']);
             }
 
-            if ($lockedShare->acknowledged_at !== null) {
-                throw ValidationException::withMessages(['share' => 'This link has already been acknowledged.']);
+            $lockedShare->assertRecipientName($data->name);
+
+            if ($lockedShare->acknowledged_at !== null && $lockedShare->acknowledged_hash !== null && hash_equals($hash, $lockedShare->acknowledged_hash)) {
+                throw ValidationException::withMessages(['share' => 'This link has already acknowledged the current version.']);
             }
 
-            if ($lockedShare->disputed_at !== null) {
+            if ($lockedShare->disputed_at !== null && $lockedShare->disputed_resolved_at === null) {
                 throw ValidationException::withMessages(['share' => 'This promise is disputed and cannot be acknowledged.']);
             }
+
+            $before = $lockedShare->acknowledged_at === null ? null : [
+                'acknowledged_name' => $lockedShare->acknowledged_name,
+                'acknowledged_hash' => $lockedShare->acknowledged_hash,
+                'acknowledged_snapshot' => $lockedShare->acknowledged_snapshot,
+                'acknowledged_at' => $lockedShare->acknowledged_at->toIso8601String(),
+            ];
 
             $lockedShare->forceFill([
                 'acknowledged_at' => now(),
@@ -69,11 +78,13 @@ final readonly class AcknowledgeShare
                 null,
                 $lockedShare,
                 'record_share_acknowledged',
+                before: $before,
                 after: [
                     'record_id' => $record->getKey(),
                     'share_id' => $lockedShare->getKey(),
                     'acknowledged_name' => $data->name,
                     'acknowledged_hash' => $data->agreementHash,
+                    'verification_level' => $lockedShare->verification_level->value,
                 ],
             );
 

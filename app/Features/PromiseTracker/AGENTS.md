@@ -16,7 +16,8 @@ public boundary is worth introducing.
 | Budget periods and repayment plans | `Actions/Plans` |
 | CSV and profile-export imports | `Actions/Imports` |
 | Consistent export snapshots | `Actions/Exports` |
-| Record shares and disputes | `Actions/Shares` |
+| Record shares, disputes and guest responses | `Actions/Shares` |
+| Structured proposals and counters | `Actions/Proposals`, `Persistence/ProposalLifecycle` |
 | Evidence attachments | `Actions/Evidence` |
 | Parties, contacts, payment destinations | `Actions/Parties` |
 | Profiles, members, invites, tokens, exchange rates | `Actions/Profiles` |

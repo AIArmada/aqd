@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Imports;
 
+use App\Features\PromiseTracker\Actions\Data\AssignImportRowData;
+use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
 use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
+use App\Features\PromiseTracker\Actions\Imports\AssignImportRow;
 use App\Features\PromiseTracker\Actions\Imports\ConfirmImportRow;
+use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
 use App\Features\PromiseTracker\Actions\Imports\DismissImportRow;
 use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
 use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
+use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
@@ -36,10 +43,76 @@ final class Index extends Component
 
     public ?TemporaryUploadedFile $restoreFile = null;
 
+    public string $captureParty = '';
+
+    public string $captureAmount = '';
+
+    public string $captureCurrency = '';
+
+    public string $captureDate = '';
+
+    public string $captureDirection = '';
+
+    public string $captureDescription = '';
+
+    public string $captureReference = '';
+
+    /** @var array<string, string> */
+    public array $assignObligationId = [];
+
+    /** @var array<string, string> */
+    public array $assignAmount = [];
+
+    /** @var array<string, string> */
+    public array $assignDate = [];
+
+    /** @var array<string, string> */
+    public array $assignParty = [];
+
+    /** @var array<string, string> */
+    public array $assignCurrency = [];
+
+    /** @var array<string, string> */
+    public array $assignDirection = [];
+
     public function mount(FinancialProfile $profile): void
     {
         $this->profile = $profile;
+        $this->captureCurrency = $profile->base_currency;
         Gate::authorize('view', $profile);
+    }
+
+    public function capture(CreateCaptureItem $createCaptureItem): void
+    {
+        Gate::authorize('createObligation', $this->profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $createCaptureItem->handle($user, $this->profile, CaptureItemData::fromInput([
+            'source' => 'manual',
+            'partyName' => $this->captureParty !== '' ? $this->captureParty : null,
+            'amount' => $this->captureAmount !== '' ? $this->captureAmount : null,
+            'currency' => $this->captureCurrency !== '' ? $this->captureCurrency : null,
+            'occurredOn' => $this->captureDate !== '' ? $this->captureDate : null,
+            'direction' => $this->captureDirection !== '' ? $this->captureDirection : null,
+            'description' => $this->captureDescription !== '' ? $this->captureDescription : null,
+            'externalReference' => $this->captureReference !== '' ? $this->captureReference : null,
+        ]));
+        $this->reset(['captureParty', 'captureAmount', 'captureDate', 'captureDirection', 'captureDescription', 'captureReference']);
+    }
+
+    public function assignRow(string $rowId, AssignImportRow $assignImportRow): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $row = $this->row($rowId);
+        $assignImportRow->handle($user, $row, AssignImportRowData::fromInput([
+            'obligationId' => ($this->assignObligationId[$rowId] ?? '') !== '' ? $this->assignObligationId[$rowId] : null,
+            'amount' => ($this->assignAmount[$rowId] ?? '') !== '' ? $this->assignAmount[$rowId] : null,
+            'occurredOn' => ($this->assignDate[$rowId] ?? '') !== '' ? $this->assignDate[$rowId] : null,
+            'partyName' => ($this->assignParty[$rowId] ?? '') !== '' ? $this->assignParty[$rowId] : null,
+            'currency' => ($this->assignCurrency[$rowId] ?? '') !== '' ? $this->assignCurrency[$rowId] : null,
+            'direction' => ($this->assignDirection[$rowId] ?? '') !== '' ? $this->assignDirection[$rowId] : null,
+        ]));
     }
 
     public function upload(ImportCsv $importCsv): void
@@ -85,7 +158,16 @@ final class Index extends Component
             ->forUser(Record::query(), $user)
             ->select('records.id');
 
+        $assignableObligations = Obligation::query()
+            ->whereIn('record_id', $recordVisibilityQuery->forUser(Record::query(), $user)->where('records.profile_id', $this->profile->getKey())->select('records.id'))
+            ->where('subject_type', SubjectType::Money->value)
+            ->whereIn('status', [ObligationStatus::Open->value, ObligationStatus::Paused->value])
+            ->with('moneySubject')
+            ->orderBy('title')
+            ->get();
+
         return view('livewire.imports.index', [
+            'assignableObligations' => $assignableObligations,
             'batches' => $this->profile->importBatches()->where('created_by', $user->getKey())
                 ->with([
                     'rows.suggestedObligation' => function (Relation $obligations) use ($visibleRecordIds): void {

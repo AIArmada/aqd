@@ -47,6 +47,8 @@ return new class extends Migration
             $table->string('void_reason')->nullable();
             $table->string('note', 4000)->nullable();
             $table->string('period_key')->nullable();
+            $table->string('source_reference', 255)->nullable();
+            $table->string('verification_level', 30)->default('unverified');
             $table->jsonb('calculation')->nullable();
             $table->uuid('linked_movement_id')->nullable();
             $table->uuid('recorded_by');
@@ -63,6 +65,8 @@ return new class extends Migration
 
         DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_entry_valid CHECK (entry IN ('".implode("','", array_column(MoneyEntry::cases(), 'value'))."'))");
         DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_status_valid CHECK (status IN ('".implode("','", array_column(MovementStatus::cases(), 'value'))."'))");
+        DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_verification_valid CHECK (verification_level IN ('unverified','reported','mutually_confirmed','external_verified'))");
+        DB::statement("CREATE UNIQUE INDEX money_movements_source_reference_unique ON money_movements (obligation_id, source_reference) WHERE source_reference IS NOT NULL AND status <> 'voided'");
 
         Schema::create('quantity_returns', function (Blueprint $table): void {
             $table->uuid('id')->primary();
