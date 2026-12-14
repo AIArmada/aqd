@@ -28,7 +28,7 @@ return new class extends Migration
             $table->date('last_charge_on')->nullable();
             $table->char('terms_hash', 64)->nullable();
             $table->timestamp('fixed_total_agreed_upfront_at')->nullable();
-            $table->foreignUuid('fixed_total_agreed_upfront_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('fixed_total_agreed_upfront_by')->nullable();
             $table->timestamp('fixed_total_posted_at')->nullable();
             $table->timestamps();
         });

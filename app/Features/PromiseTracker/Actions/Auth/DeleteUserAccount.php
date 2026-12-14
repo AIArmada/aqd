@@ -12,7 +12,9 @@ use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ProfileInvite;
+use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
@@ -26,12 +28,12 @@ final readonly class DeleteUserAccount
         private ScheduleEvidenceDisposal $scheduleEvidenceDisposal,
     ) {}
 
-    public function handle(User $user, bool $disposeOwnedEvidence = false): void
+    public function handle(User $user, bool $disposeOwnedEvidence = false, bool $retainHistoricalAttribution = false): void
     {
-        DB::transaction(function () use ($user, $disposeOwnedEvidence): void {
+        DB::transaction(function () use ($user, $disposeOwnedEvidence, $retainHistoricalAttribution): void {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
 
-            $blockers = $this->readiness->blockers($locked, lockAffectedProfiles: true, disposeOwnedEvidence: $disposeOwnedEvidence);
+            $blockers = $this->readiness->blockers($locked, lockAffectedProfiles: true, disposeOwnedEvidence: $disposeOwnedEvidence, retainHistoricalAttribution: $retainHistoricalAttribution);
             if ($blockers !== []) {
                 throw ValidationException::withMessages(['account' => array_map(static fn (string $key): string => (string) __($key), $blockers)]);
             }
@@ -48,7 +50,12 @@ final readonly class DeleteUserAccount
 
             FinancialProfile::query()->where('owner_user_id', $locked->getKey())->delete();
 
-            ProfileInvite::query()->where('email', StringNormalizer::lowercase($locked->email))
+            RecordShare::query()->where('created_by', $locked->getKey())
+                ->whereNull('revoked_at')->update(['revoked_at' => now()]);
+
+            ProfileInvite::query()->where(fn (Builder $invites): Builder => $invites
+                ->where('email', StringNormalizer::lowercase($locked->email))
+                ->orWhere('invited_by', $locked->getKey()))
                 ->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
             $locked->notifications()->delete();

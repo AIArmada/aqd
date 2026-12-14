@@ -48,7 +48,7 @@ class SupportAuditEntryResource extends Resource
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('action')->label(__('staff.action'))->searchable(),
-                TextColumn::make('actor.name')->label(__('staff.actor')),
+                TextColumn::make('actor.name')->label(__('staff.actor'))->placeholder(__('app.deleted_account')),
                 TextColumn::make('supportCase.subject')->label(__('staff.case'))->limit(60),
                 TextColumn::make('metadata.resource')->label(__('staff.viewed_data')),
                 TextColumn::make('metadata.status')->label(__('staff.status')),

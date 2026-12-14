@@ -21,9 +21,9 @@ return new class extends Migration
             $table->string('label', 255);
             $table->text('details_encrypted');
             $table->boolean('is_verified')->default(false);
-            $table->foreignUuid('verified_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('verified_by')->nullable();
             $table->timestamp('verified_at')->nullable();
-            $table->foreignUuid('created_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('created_by');
             $table->timestamps();
             $table->index(['party_id', 'kind']);
         });

@@ -20,6 +20,11 @@ new class extends Component {
 
     public bool $disposeOwnedEvidence = false;
 
+    public bool $retainHistoricalAttribution = false;
+
+    #[Locked]
+    public bool $canRetainHistoricalAttribution = false;
+
     #[Locked]
     public bool $reviewed = false;
 
@@ -31,8 +36,9 @@ new class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $this->reset('disposeOwnedEvidence');
+        $this->reset('disposeOwnedEvidence', 'retainHistoricalAttribution');
         $this->blockers = $readiness->blockers($user);
+        $this->canRetainHistoricalAttribution = array_diff($this->blockers, $readiness->blockers($user, retainHistoricalAttribution: true)) !== [];
         $this->reviewed = true;
     }
 
@@ -77,9 +83,13 @@ new class extends Component {
 
             $user = Auth::user();
             abort_unless($user instanceof User, 401);
-            $delete->handle($user, $this->reviewed && $this->disposeOwnedEvidence && in_array('app.account_deletion_evidence_review', $this->blockers, true));
+            $delete->handle(
+                $user,
+                disposeOwnedEvidence: $this->reviewed && $this->disposeOwnedEvidence && in_array('app.account_deletion_evidence_review', $this->blockers, true),
+                retainHistoricalAttribution: $this->reviewed && $this->canRetainHistoricalAttribution && $this->retainHistoricalAttribution,
+            );
         } finally {
-            $this->reset('password', 'disposeOwnedEvidence');
+            $this->reset('password', 'disposeOwnedEvidence', 'retainHistoricalAttribution');
         }
 
         $logout();
@@ -112,6 +122,10 @@ new class extends Component {
                     </ul>
                     @if (in_array('app.account_deletion_evidence_review', $blockers, true))
                         <flux:checkbox wire:model="disposeOwnedEvidence" :label="__('app.account_deletion_evidence_consent')" />
+                    @endif
+                    @if ($canRetainHistoricalAttribution)
+                        <flux:text>{{ __('app.account_deletion_retained_history_intro') }}</flux:text>
+                        <flux:checkbox wire:model="retainHistoricalAttribution" :label="__('app.account_deletion_retained_history_consent')" />
                     @endif
                     <div class="flex flex-wrap gap-3">
                         <flux:link :href="route('workspaces.index')">{{ __('app.workspace_memberships') }}</flux:link>

@@ -49,7 +49,7 @@ return new class extends Migration
             $table->string('period_key')->nullable();
             $table->jsonb('calculation')->nullable();
             $table->uuid('linked_movement_id')->nullable();
-            $table->foreignUuid('recorded_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('recorded_by');
             $table->timestamps();
             $table->index(['obligation_id', 'status', 'currency']);
             $table->index(['obligation_id', 'occurred_on']);
@@ -72,7 +72,7 @@ return new class extends Migration
             $table->string('note', 4000)->nullable();
             $table->string('status', 20)->default(MovementStatus::Confirmed->value);
             $table->string('void_reason')->nullable();
-            $table->foreignUuid('recorded_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('recorded_by');
             $table->timestamps();
             $table->index(['obligation_id', 'occurred_on']);
             $table->index(['obligation_id', 'status']);
@@ -84,7 +84,7 @@ return new class extends Migration
         Schema::create('activity_entries', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('profile_id')->constrained('financial_profiles')->cascadeOnDelete();
-            $table->foreignUuid('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('actor_user_id')->nullable();
             $table->string('subject_type', 120);
             $table->uuid('subject_id');
             $table->string('action', 80);

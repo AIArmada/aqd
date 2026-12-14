@@ -16,7 +16,7 @@ return new class extends Migration
     {
         Schema::create('support_audit_entries', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->foreignUuid('actor_id')->constrained('users')->restrictOnDelete();
+            $table->uuid('actor_id');
             $table->foreignUuid('case_id')->nullable()->constrained('support_cases')->nullOnDelete();
             $table->foreignUuid('profile_id')->nullable()->constrained('financial_profiles')->nullOnDelete();
             $table->string('action', 100);

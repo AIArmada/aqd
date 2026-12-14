@@ -88,7 +88,7 @@
                 <div class="mt-1 size-2 shrink-0 rounded-full bg-zinc-300 dark:bg-zinc-600"></div>
                 <div>
                     <div class="font-medium">{{ \App\Features\PromiseTracker\Domain\ActivityLabels::label($activity->action) }}</div>
-                    <div class="mt-1 text-zinc-500">{{ $activity->actor?->name ?? __('promises.system') }} · {{ $activity->occurred_at->format('d M Y, H:i') }}</div>
+                    <div class="mt-1 text-zinc-500">{{ $activity->actor?->name ?? ($activity->actor_user_id === null ? __('promises.system') : __('app.deleted_account')) }} · {{ $activity->occurred_at->format('d M Y, H:i') }}</div>
                 </div>
             </div>
         @empty

@@ -83,7 +83,7 @@ class SupportCaseResource extends Resource
             ->columns([
                 TextColumn::make('subject')->label(__('staff.subject'))->searchable()->limit(70),
                 TextColumn::make('profile.name')->label(__('staff.profile'))->limit(50),
-                TextColumn::make('opener.name')->label(__('staff.opened_by')),
+                TextColumn::make('opener.name')->label(__('staff.opened_by'))->placeholder(__('app.deleted_account')),
                 TextColumn::make('status')->label(__('staff.status'))->badge()->formatStateUsing(fn (SupportCaseStatus $state): string => (string) __('staff.case_statuses.'.$state->value)),
                 TextColumn::make('created_at')->label(__('staff.created_at'))->dateTime()->sortable(),
             ])

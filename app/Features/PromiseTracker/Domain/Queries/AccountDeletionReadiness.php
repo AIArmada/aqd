@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
+use App\Features\PromiseTracker\Domain\Enums\SupportCaseStatus;
 use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -30,7 +32,7 @@ use Illuminate\Database\Eloquent\Builder;
 final class AccountDeletionReadiness
 {
     /** @return list<string> */
-    public function blockers(User $user, bool $lockAffectedProfiles = false, bool $disposeOwnedEvidence = false): array
+    public function blockers(User $user, bool $lockAffectedProfiles = false, bool $disposeOwnedEvidence = false, bool $retainHistoricalAttribution = false): array
     {
         $userId = $user->getKey();
         if ($lockAffectedProfiles) {
@@ -40,7 +42,9 @@ final class AccountDeletionReadiness
                     ->orWhereHas('members', fn (Builder $members): Builder => $members
                         ->where('user_id', $userId)
                         ->whereNotNull('accepted_at')
-                        ->whereNull('revoked_at')))
+                        ->whereNull('revoked_at'))
+                    ->orWhereHas('records.shares', fn (Builder $shares): Builder => $shares->where('created_by', $userId))
+                    ->orWhereHas('invites', fn (Builder $invites): Builder => $invites->where('invited_by', $userId)))
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->pluck('id');
@@ -61,6 +65,7 @@ final class AccountDeletionReadiness
             ->exists();
         $otherRecords = Record::query()->where('created_by', $userId)
             ->whereNotIn('profile_id', $ownedProfiles)
+            ->when($retainHistoricalAttribution, fn (Builder $records): Builder => $records->where('visibility', RecordVisibility::Private->value))
             ->exists();
         $otherPrivatePeople = Party::query()->where('private_owner_id', $userId)
             ->whereNotIn('profile_id', $ownedProfiles)
@@ -75,7 +80,11 @@ final class AccountDeletionReadiness
                 ->whereNotNull('accepted_at')
                 ->whereNull('revoked_at'))
             ->exists();
-        $issuedShares = RecordShare::query()->where('created_by', $userId)->exists();
+        $issuedShares = RecordShare::query()->where('created_by', $userId)
+            ->when($retainHistoricalAttribution, fn (Builder $shares): Builder => $shares
+                ->whereHas('record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))
+                ->where(fn (Builder $evidence): Builder => $evidence->whereNotNull('acknowledged_at')->orWhereNotNull('disputed_at')))
+            ->exists();
 
         $externalActivity = ActivityEntry::query()->where('actor_user_id', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
         $externalMovements = MoneyMovement::query()->where('recorded_by', $userId)
@@ -112,9 +121,16 @@ final class AccountDeletionReadiness
             || PartyRelationship::query()->where('created_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
             || RecordShare::query()->where('created_by', '!=', $userId)
                 ->whereHas('record', fn (Builder $records): Builder => $records->whereIn('profile_id', $ownedProfiles))->exists();
-        $retainedSupportHistory = SupportCase::query()->where('opened_by', $userId)->orWhere('closed_by', $userId)->orWhereIn('profile_id', $ownedProfiles)->exists()
-            || SupportAccessGrant::query()->where('requested_by', $userId)->orWhere('approved_by', $userId)->orWhere('revoked_by', $userId)->exists()
-            || SupportAuditEntry::query()->where('actor_id', $userId)->orWhereIn('profile_id', $ownedProfiles)->exists();
+        $ownedSupportHistory = SupportCase::query()->whereIn('profile_id', $ownedProfiles)->exists()
+            || SupportAuditEntry::query()->whereIn('profile_id', $ownedProfiles)->exists();
+        $actorCases = SupportCase::query()->where(fn (Builder $cases): Builder => $cases
+            ->where('opened_by', $userId)->orWhere('closed_by', $userId));
+        $actorGrants = SupportAccessGrant::query()->where(fn (Builder $grants): Builder => $grants
+            ->where('requested_by', $userId)->orWhere('approved_by', $userId)->orWhere('revoked_by', $userId));
+        $liveSupportHistory = (clone $actorCases)->where('status', SupportCaseStatus::Open->value)->exists()
+            || (clone $actorGrants)->whereIn('status', [SupportAccessGrantStatus::Pending->value, SupportAccessGrantStatus::Approved->value])->exists();
+        $retainedSupportHistory = $actorCases->exists() || $actorGrants->exists()
+            || SupportAuditEntry::query()->where('actor_id', $userId)->exists();
         $ownedStoredFiles = Attachment::query()->whereIn('profile_id', $ownedProfiles)->whereNotNull('disk_path')->exists();
 
         $blockers = [];
@@ -122,7 +138,7 @@ final class AccountDeletionReadiness
             $blockers[] = 'app.account_deletion_staff_review';
         }
 
-        if ($retainedSupportHistory) {
+        if ($ownedSupportHistory || $liveSupportHistory || (! $retainHistoricalAttribution && $retainedSupportHistory)) {
             $blockers[] = 'app.account_deletion_support_review';
         }
 
@@ -130,8 +146,8 @@ final class AccountDeletionReadiness
             $blockers[] = 'app.account_deletion_evidence_review';
         }
 
-        if ($externalActivity || $externalMovements || $externalReturns || $externalChargeAttestations || $externalReminders || $externalEvidence || $externalInvites
-            || $externalContacts || $externalDestinations || $externalRelationships || $ownedOtherHistory) {
+        if ($ownedOtherHistory || (! $retainHistoricalAttribution && ($externalActivity || $externalMovements || $externalReturns || $externalChargeAttestations || $externalReminders || $externalEvidence || $externalInvites
+            || $externalContacts || $externalDestinations || $externalRelationships))) {
             $blockers[] = 'app.account_deletion_history_review';
         }
 

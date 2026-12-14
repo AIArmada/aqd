@@ -14,7 +14,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('record_id')->constrained('records')->cascadeOnDelete();
             $table->char('token_hash', 64)->unique();
-            $table->foreignUuid('created_by')->constrained('users')->restrictOnDelete();
+            $table->uuid('created_by');
             $table->timestamp('expires_at');
             $table->timestamp('revoked_at')->nullable();
             $table->timestamp('acknowledged_at')->nullable();

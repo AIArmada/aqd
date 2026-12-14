@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('records', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('profile_id')->constrained('financial_profiles')->cascadeOnDelete();
-            $table->foreignUuid('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('created_by')->nullable();
             $table->string('title');
             $table->text('note')->nullable();
             $table->string('visibility', 20)->default(RecordVisibility::Private->value);

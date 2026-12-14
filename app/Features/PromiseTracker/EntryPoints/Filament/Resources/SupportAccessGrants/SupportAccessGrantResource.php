@@ -67,8 +67,8 @@ class SupportAccessGrantResource extends Resource
             ->columns([
                 TextColumn::make('supportCase.subject')->label(__('staff.case'))->limit(60),
                 TextColumn::make('supportCase.profile.name')->label(__('staff.profile'))->limit(40),
-                TextColumn::make('requester.name')->label(__('staff.requested_by')),
-                TextColumn::make('approver.name')->label(__('staff.approved_by')),
+                TextColumn::make('requester.name')->label(__('staff.requested_by'))->placeholder(__('app.deleted_account')),
+                TextColumn::make('approver.name')->label(__('staff.approved_by'))->placeholder(fn (SupportAccessGrant $record): string => $record->approved_by === null ? '—' : __('app.deleted_account')),
                 TextColumn::make('status')->label(__('staff.status'))->badge()->formatStateUsing(fn (SupportAccessGrantStatus $state): string => (string) __('staff.access_statuses.'.$state->value)),
                 TextColumn::make('expires_at')->label(__('staff.expires_at'))->dateTime()->sortable(),
             ])
