@@ -235,3 +235,26 @@ test('partial calendar periods round exact half minor units upward without trunc
     expect($result['amount_minor'])->toBe(1)
         ->and($result['breakdown']['remainder_days'])->toBe(1);
 });
+
+test('off-grid calendar charge windows prorate each partial period exactly', function () {
+    $terms = new ObligationChargeTerm([
+        'basis' => 'flat',
+        'rate' => '0.10000000',
+        'period' => 'monthly',
+    ]);
+
+    $result = app(ChargeCalculator::class)->calculate(
+        $terms,
+        'MYR',
+        CarbonImmutable::parse('2026-01-15'),
+        CarbonImmutable::parse('2026-02-15'),
+        10000,
+        10000,
+        0,
+        anniversaryAnchor: CarbonImmutable::parse('2026-01-01'),
+    );
+
+    expect($result['amount_minor'])->toBe(1048)
+        ->and($result['breakdown']['whole_periods'])->toBe(0)
+        ->and($result['breakdown']['remainder_days'])->toBe(31);
+});

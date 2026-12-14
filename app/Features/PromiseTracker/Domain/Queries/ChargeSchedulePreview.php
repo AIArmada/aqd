@@ -24,6 +24,7 @@ final readonly class ChargeSchedulePreview
     public function __construct(
         private ChargeCalculator $calculator,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeAccrualHistory $accrualHistory,
         private ChargeBudget $chargeBudget,
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
@@ -144,10 +145,17 @@ final readonly class ChargeSchedulePreview
         }
 
         $anchor = $openingDate->addDays((int) $terms->grace_days);
-        $hasGeneratedSchedule = $terms->last_charge_on !== null || $terms->next_charge_on !== null;
+        $confirmedThrough = $this->accrualHistory->confirmedThrough($obligation, $currency);
+        $hasGeneratedSchedule = $terms->last_charge_on !== null || $terms->next_charge_on !== null || $confirmedThrough !== null;
         $initialStart = $terms->last_charge_on === null
             ? $anchor
             : CarbonImmutable::parse($terms->last_charge_on->toDateString());
+        if ($initialStart->lessThan($anchor)) {
+            $initialStart = $anchor;
+        }
+        if ($confirmedThrough !== null && $confirmedThrough->greaterThan($initialStart)) {
+            $initialStart = $confirmedThrough;
+        }
         $start = $initialStart;
         if ($hasGeneratedSchedule) {
             $next = $this->nextPeriod($anchor, $start, (string) $terms->period);
@@ -162,7 +170,7 @@ final readonly class ChargeSchedulePreview
 
         $preview = [];
         $calculationAnchor = $hasGeneratedSchedule ? $anchor : $start;
-        for ($periodNumber = 0; $periodNumber < 6; $periodNumber++) {
+        while (count($preview) < 6) {
             $calculation = $this->calculator->calculate(
                 $terms,
                 $currency,
@@ -175,7 +183,16 @@ final readonly class ChargeSchedulePreview
                 $calculationAnchor,
             );
             if ($calculation['amount_minor'] <= 0) {
-                break;
+                if ($calculation['breakdown']['cap_remaining_before_minor'] === 0
+                    || $calculation['breakdown']['whole_periods'] > 0
+                    || $calculation['breakdown']['remainder_days'] === 0) {
+                    break;
+                }
+
+                $start = $next;
+                $next = $this->nextPeriod($calculationAnchor, $start, (string) $terms->period);
+
+                continue;
             }
 
             $preview[] = [

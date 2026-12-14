@@ -1209,3 +1209,63 @@ test('lifetime charge cap includes manual fees and generated penalties as well a
 
     expect(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1160);
 });
+
+test('changing charge terms cannot create accruals over confirmed historical windows', function (string $kind, string $period, int $graceDays, string $newRate, string $newEnd, int $amount) {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Non-overlapping accruals',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    $input = [
+        'currency' => 'MYR',
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'rate' => '0.10000000',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'graceDays' => 0,
+        'cap' => '',
+        'totalPayable' => '',
+        'penaltyKind' => 'none',
+        'penaltyValue' => '',
+        'allocationOrder' => 'charges_first',
+        'isFormal' => false,
+        'fixedTotalAgreedUpfront' => false,
+    ];
+    $save = app(SaveChargeTerms::class);
+    $generate = app(GenerateCharges::class);
+    $save->handle($user, $obligation, SaveChargeTermsData::fromInput($input));
+    $generate->forObligation($obligation, CarbonImmutable::parse('2026-02-01'));
+    $historic = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->sole();
+    app(ConfirmProposedMovement::class)->handle($user, $historic);
+
+    $terms = $save->handle($user, $obligation, SaveChargeTermsData::fromInput(array_replace($input, [
+        'kind' => $kind,
+        'period' => $period,
+        'graceDays' => $graceDays,
+        'rate' => $newRate,
+    ])));
+    $preview = app(ChargeSchedulePreview::class)->forTerms($obligation->fresh(), $terms, 'MYR', CarbonImmutable::parse('2026-02-01'));
+    expect($preview[0]['period_start'])->toBe('2026-02-01')
+        ->and($preview[0]['period_end'])->toBe($newEnd)
+        ->and($preview[0]['amount_minor'])->toBe($amount);
+    $generate->forObligation($obligation->fresh(), CarbonImmutable::parse($newEnd));
+    $generate->forObligation($obligation->fresh(), CarbonImmutable::parse($newEnd));
+
+    $new = $obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->sole();
+    expect($historic->fresh()->amount_minor)->toBe(100)
+        ->and($historic->fresh()->status)->toBe(MovementStatus::Confirmed)
+        ->and($new->calculation['window_start'])->toBe('2026-02-01')
+        ->and($new->calculation['window_end'])->toBe($newEnd)
+        ->and($new->amount_minor)->toBe($amount)
+        ->and($obligation->moneyMovements()->count())->toBe(3);
+})->with([
+    'changed kind and period' => ['profit', 'daily', 0, '0.01000000', '2026-02-02', 10],
+    'changed kind only' => ['profit', 'monthly', 0, '0.10000000', '2026-03-01', 100],
+    'shifted anniversary' => ['interest', 'monthly', 14, '0.10000000', '2026-02-15', 45],
+]);
