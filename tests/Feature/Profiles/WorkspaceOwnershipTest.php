@@ -63,7 +63,7 @@ test('two password-confirmed members transfer ownership without transferring pri
     Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
         ->set('ownershipRecipient', $member->getKey())
         ->set('ownershipPassword', 'wrong')
-        ->call('offerOwnership')->assertHasErrors('ownershipPassword');
+        ->call('offerOwnership')->assertHasErrors('ownershipPassword')->assertSet('ownershipPassword', '');
     expect(ProfileOwnershipOffer::query()->count())->toBe(0);
 
     Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
@@ -77,7 +77,7 @@ test('two password-confirmed members transfer ownership without transferring pri
         ->call('acceptOwnership', $offer->getKey())->assertForbidden();
     Livewire::actingAs($recipient)->test(Memberships::class)
         ->set('password', 'wrong')
-        ->call('acceptOwnership', $offer->getKey())->assertHasErrors('password');
+        ->call('acceptOwnership', $offer->getKey())->assertHasErrors('password')->assertSet('password', '');
     Livewire::actingAs($recipient)->test(Memberships::class)
         ->assertSee(__('app.ownership_accept_intro'))
         ->set('password', 'password')
@@ -136,4 +136,24 @@ test('former owner cannot manage tokens or exchange rates from stale models or h
     $screen->call('$refresh')->assertForbidden();
     expect($newToken->fresh())->not->toBeNull()
         ->and($profile->exchangeRates()->count())->toBe(0);
+});
+
+test('unsuccessful workspace leave and ownership cancellation clear submitted credentials', function () {
+    $owner = User::factory()->create();
+    $recipient = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $member = ProfileMember::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $recipient->getKey(), 'role' => MemberRole::Editor]);
+    $offer = app(OfferWorkspaceOwnership::class)->handle($owner, $profile, $member->getKey());
+
+    Livewire::actingAs($recipient)->test(Memberships::class)
+        ->set('password', 'wrong')
+        ->call('leave', $member->getKey())->assertHasErrors('password')->assertSet('password', '')
+        ->set('password', 'wrong')
+        ->call('declineOwnership', $offer->getKey())->assertHasErrors('password')->assertSet('password', '');
+    Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
+        ->set('ownershipPassword', 'wrong')
+        ->call('cancelOwnership', $offer->getKey())->assertHasErrors('ownershipPassword')->assertSet('ownershipPassword', '');
+
+    expect($member->fresh()->revoked_at)->toBeNull()
+        ->and($offer->fresh())->not->toBeNull();
 });

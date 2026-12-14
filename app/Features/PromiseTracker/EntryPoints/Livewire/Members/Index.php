@@ -88,23 +88,30 @@ final class Index extends Component
 
     public function offerOwnership(OfferWorkspaceOwnership $offer): void
     {
-        $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
-        $user = Auth::user();
-        abort_unless($user instanceof User, 401);
-        abort_unless(Str::isUuid($this->ownershipRecipient), 404);
-        $offer->handle($user, $this->profile, $this->ownershipRecipient);
-        $this->reset('ownershipPassword', 'ownershipRecipient');
+        try {
+            $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
+            $user = Auth::user();
+            abort_unless($user instanceof User, 401);
+            abort_unless(Str::isUuid($this->ownershipRecipient), 404);
+            $offer->handle($user, $this->profile, $this->ownershipRecipient);
+        } finally {
+            $this->reset('ownershipPassword');
+        }
+        $this->reset('ownershipRecipient');
     }
 
     public function cancelOwnership(string $offerId, CancelWorkspaceOwnership $cancel): void
     {
-        $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
-        $user = Auth::user();
-        abort_unless($user instanceof User, 401);
-        abort_unless(Str::isUuid($offerId), 404);
-        $offer = ProfileOwnershipOffer::query()->where('profile_id', $this->profile->getKey())->whereKey($offerId)->firstOrFail();
-        $cancel->handle($user, $offer->getKey());
-        $this->reset('ownershipPassword');
+        try {
+            $this->validate(['ownershipPassword' => $this->currentPasswordRules()]);
+            $user = Auth::user();
+            abort_unless($user instanceof User, 401);
+            abort_unless(Str::isUuid($offerId), 404);
+            $offer = ProfileOwnershipOffer::query()->where('profile_id', $this->profile->getKey())->whereKey($offerId)->firstOrFail();
+            $cancel->handle($user, $offer->getKey());
+        } finally {
+            $this->reset('ownershipPassword');
+        }
     }
 
     public function render(): View
