@@ -247,4 +247,8 @@ return [
     'allocation_values' => ['charges_first' => 'Caj dahulu', 'principal_first' => 'Pokok dahulu'],
     'penalty_values' => ['none' => 'Tiada', 'fixed' => 'Jumlah tetap', 'percent_of_overdue' => 'Peratus daripada tunggakan'],
     'breakdown' => ['borrowed' => 'Dipinjam', 'charges' => 'Caj', 'paid' => 'Dibayar'],
+    'notes_visibility' => 'Nota dan keterlihatan',
+    'terms_schedule' => 'Terma dan ansuran',
+    'resolve_parts' => 'Selesaikan dan urus bahagian',
+    'advanced_actions' => 'Tindakan lanjutan',
 ];

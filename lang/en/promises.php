@@ -248,4 +248,8 @@ return [
     'allocation_values' => ['charges_first' => 'Charges first', 'principal_first' => 'Principal first'],
     'penalty_values' => ['none' => 'None', 'fixed' => 'Fixed amount', 'percent_of_overdue' => 'Percent of overdue'],
     'breakdown' => ['borrowed' => 'Borrowed', 'charges' => 'Charges', 'paid' => 'Paid'],
+    'notes_visibility' => 'Notes and visibility',
+    'terms_schedule' => 'Terms and instalments',
+    'resolve_parts' => 'Resolve and manage parts',
+    'advanced_actions' => 'Advanced actions',
 ];

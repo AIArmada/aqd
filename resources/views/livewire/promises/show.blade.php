@@ -18,21 +18,67 @@
 
     @include('livewire.promises.detail.message')
 
-    @include('livewire.promises.detail.notes-and-visibility')
+    <details wire:key="detail-notes-and-visibility" wire:ignore.self class="app-card rounded-2xl p-3">
+        <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.notes_visibility') }}</summary>
+        <div class="mt-2 space-y-4">
+            @include('livewire.promises.detail.notes-and-visibility')
+        </div>
+    </details>
 
-    @include('livewire.promises.detail.sharing')
+    @can('createShare', $record)
+        <details wire:key="detail-sharing" wire:ignore.self class="app-card rounded-2xl p-3">
+            <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.share_this_promise') }}</summary>
+            <div class="mt-2 space-y-4">
+                @include('livewire.promises.detail.sharing')
+            </div>
+        </details>
+    @endcan
 
-    @include('livewire.promises.detail.participants')
+    <details wire:key="detail-participants" wire:ignore.self class="app-card rounded-2xl p-3">
+        <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.parties') }}</summary>
+        <div class="mt-2 space-y-4">
+            @include('livewire.promises.detail.participants')
+        </div>
+    </details>
 
     @include('livewire.promises.detail.evidence')
 
-    @include('livewire.promises.detail.terms-and-instalments')
+    @if ($chargeObligation)
+        <details wire:key="detail-terms-and-instalments" wire:ignore.self class="app-card rounded-2xl p-3">
+            <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.terms_schedule') }}</summary>
+            <div class="mt-2 space-y-4">
+                @include('livewire.promises.detail.terms-and-instalments')
+            </div>
+        </details>
+    @endif
 
-    @include('livewire.promises.detail.obligations')
+    <details wire:key="detail-obligations" wire:ignore.self open class="app-card rounded-2xl p-3">
+        <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.resolve_parts') }}</summary>
+        <div class="mt-2 space-y-4">
+            @include('livewire.promises.detail.obligations')
+        </div>
+    </details>
 
-    @include('livewire.promises.detail.reminders')
+    <details wire:key="detail-reminders" wire:ignore.self class="app-card rounded-2xl p-3">
+        <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.follow_up') }}</summary>
+        <div class="mt-2 space-y-4">
+            @include('livewire.promises.detail.reminders')
+        </div>
+    </details>
 
-    @include('livewire.promises.detail.history')
+    <details wire:key="detail-history" wire:ignore.self open class="app-card rounded-2xl p-3">
+        <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.history') }}</summary>
+        <div class="mt-2 space-y-4">
+            @include('livewire.promises.detail.history')
+        </div>
+    </details>
 
-    @include('livewire.promises.detail.deletion')
+    @can('delete', $record)
+        <details wire:key="detail-deletion" wire:ignore.self class="app-card rounded-2xl p-3">
+            <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.advanced_actions') }}</summary>
+            <div class="mt-2 space-y-4">
+                @include('livewire.promises.detail.deletion')
+            </div>
+        </details>
+    @endcan
 </div>
