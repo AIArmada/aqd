@@ -24,7 +24,7 @@ final readonly class MessageTemplates
     {
         $locale = in_array($locale, ['en', 'ms'], true) ? $locale : 'en';
         $empty = ['templates' => [], 'selected' => '', 'message' => '', 'whatsAppUrl' => null];
-        $obligation->loadMissing(['moneySubject', 'instalments', 'shares']);
+        $obligation->loadMissing(['moneySubject', 'shares']);
         if ($obligation->record_id !== $record->getKey() || $obligation->moneySubject === null || $obligation->shares->isNotEmpty()) {
             return $empty;
         }
@@ -80,7 +80,7 @@ final readonly class MessageTemplates
         };
         $message = (string) __('templates.'.$template, [
             'name' => $party->display_name,
-            'purpose' => $record->title.' — '.$obligation->title,
+            'purpose' => $record->title === $obligation->title ? $record->title : $record->title.' — '.$obligation->title,
             'amount' => $movement === null ? $formattedBalance : Money::display($movement->amount_minor, $movement->currency),
             'position' => $position,
             'due' => $due === null ? (string) __('templates.no_due_date', [], $locale) : $this->date($due, $locale),
@@ -101,7 +101,10 @@ final readonly class MessageTemplates
 
     private function date(Carbon $date, string $locale): string
     {
-        return $date->copy()->locale($locale)->translatedFormat('d M Y');
+        $localized = $date->copy();
+        $localized->locale($locale);
+
+        return $localized->translatedFormat('d M Y');
     }
 
     private function whatsAppNumber(string $value, ?string $country): ?string
