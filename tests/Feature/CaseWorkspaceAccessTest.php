@@ -76,6 +76,7 @@ test('the workspace hides customer data until its case has an active grant', fun
 
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-cases/{$case->getKey()}/workspace")
         ->assertOk()
@@ -124,6 +125,7 @@ test('customer records have no global search or direct admin resource route and 
 
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get('/admin')->assertOk()
         ->assertDontSee('Global search must not find this record')
@@ -189,6 +191,7 @@ test('attachment metadata and quantity subject details are visible only under an
 
     $this->actingAs($agent, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-cases/{$case->getKey()}/workspace")
         ->assertOk()
@@ -256,6 +259,7 @@ test('workspace rechecks its grant after loading customer data', function () {
 
     $this->actingAs($agent, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-cases/{$case->getKey()}/workspace")
         ->assertForbidden();
@@ -288,6 +292,7 @@ test('workspace profile data audit is written once across Livewire re-renders pe
 
     $this->actingAs($agent, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ]);
 
@@ -326,6 +331,7 @@ test('closing a case prevents access even while its grant has time remaining', f
 
     $this->actingAs($agent, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-cases/{$case->getKey()}/workspace")
         ->assertOk()
