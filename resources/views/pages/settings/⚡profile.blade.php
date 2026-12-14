@@ -69,26 +69,26 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, NotificationType::ReminderDue, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? __('Reminder notifications enabled.') : __('Reminder notifications disabled.'));
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
     }
 
     public function updatedShareAcknowledgedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareAcknowledged, $enabled, 'Share acknowledgement notifications');
+        $this->updateNotificationPreference(NotificationType::ShareAcknowledged, $enabled);
     }
 
     public function updatedShareDisputedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled, 'Share dispute notifications');
+        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled);
     }
 
-    private function updateNotificationPreference(NotificationType $type, bool $enabled, string $label): void
+    private function updateNotificationPreference(NotificationType $type, bool $enabled): void
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, $type, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? $label.' enabled.' : $label.' disabled.');
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
     }
 
     /**
@@ -174,11 +174,11 @@ new #[Title('Profile settings')] class extends Component {
         </form>
 
         <div class="border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
-            <flux:heading size="sm">Notifications</flux:heading>
-            <flux:text class="mt-1 text-sm">Choose whether due reminder notifications appear in your inbox and bell.</flux:text>
+            <flux:heading size="sm">{{ __('app.notifications_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('app.notification_settings_intro') }}</flux:text>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="reminderNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Due reminders</span><span class="block text-zinc-500">Notify me when a reminder reaches its due date.</span></span>
+                <span><span class="font-medium">{{ __('app.reminder_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.reminder_notifications_help') }}</span></span>
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="shareAcknowledgedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
@@ -186,7 +186,7 @@ new #[Title('Profile settings')] class extends Component {
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="shareDisputedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Share disputed</span><span class="block text-zinc-500">Notify me when someone disputes a shared promise.</span></span>
+                <span><span class="font-medium">{{ __('app.share_disputed_label') }}</span><span class="block text-zinc-500">{{ __('app.share_disputed_help') }}</span></span>
             </label>
         </div>
 

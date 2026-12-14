@@ -119,3 +119,13 @@ test('stale capture tabs cannot replace or discard a newer saved draft', functio
         ->call('discardDraft')->assertHasNoErrors()->assertDontSee(__('promises.draft_available'));
     expect($profile->records()->count())->toBe(1);
 });
+
+test('desktop and mobile navigation share the same authorized workspace destinations', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $response = $this->actingAs($user)->get(route('profile.edit'))->assertOk()
+        ->assertSee('id="main-content"', false)->assertSee(__('app.skip_to_content'));
+    foreach (['today.index', 'promises.index', 'promises.create', 'people.index', 'plans.index'] as $route) {
+        expect(substr_count($response->getContent(), 'href="'.route($route, $profile).'"'))->toBeGreaterThanOrEqual(2);
+    }
+});

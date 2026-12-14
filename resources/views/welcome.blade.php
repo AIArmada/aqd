@@ -16,6 +16,8 @@
     <style>
         :root { --ink: #16201d; --muted: #68736e; --paper: #f7f8f3; --line: rgba(22, 32, 29, .12); --forest: #123c34; --mint: #d8eee3; --lime: #d9ec79; --coral: #f2b7a5; --cream: #fffdf6; }
         html { scroll-behavior: smooth; }
+        .landing-skip-link { position: fixed; inset-inline-start: 1rem; top: 1rem; z-index: 100; transform: translateY(-200%); background: #0f4035; color: #fff; padding: .75rem 1rem; border-radius: .5rem; }
+        .landing-skip-link:focus { transform: translateY(0); outline: 3px solid #d8ef72; outline-offset: 2px; }
         body { background: var(--paper); color: var(--ink); font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif; }
         .landing-shell { overflow: hidden; background: var(--paper); }
         .landing-container { width: min(1160px, calc(100% - 48px)); margin: 0 auto; }
@@ -559,6 +561,7 @@
     </style>
 </head>
 <body>
+    <a href="#main-content" class="landing-skip-link">{{ __('app.skip_to_content') }}</a>
 <div class="landing-shell">
     <header class="landing-nav">
         <div class="landing-container landing-nav-inner">
@@ -579,7 +582,7 @@
         </div>
     </header>
 
-    <main>
+    <main id="main-content" tabindex="-1">
         <section class="landing-hero">
             <div class="landing-container landing-hero-grid">
                 <div>

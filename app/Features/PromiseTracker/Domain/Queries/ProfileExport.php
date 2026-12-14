@@ -174,6 +174,7 @@ final readonly class ProfileExport
                 return false;
             }
         }
+
         return array_all(array_chunk($manifest->activityIds, 1000), fn (array $ids): bool => $this->activityQuery($profile, $viewer, $manifest->recordIds)->whereKey($ids)->count() === count($ids));
     }
 
