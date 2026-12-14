@@ -27,7 +27,7 @@ test('purpose becomes the record and obligation title while the party remains av
         ->and($record->obligations->firstOrFail()->title)->toBe('Laptop repair')
         ->and($record->counterparties()->firstOrFail()->display_name)->toBe('Ali');
 
-    $prefill = app(PromiseShowData::class)->prefill($record);
+    $prefill = app(PromiseShowData::class)->prefill($record, $record->obligations->firstOrFail()->getKey());
     expect($prefill['partyName'])->toBe('Ali')
         ->and($prefill['partyId'])->toBe($record->counterparties()->firstOrFail()->getKey())
         ->and($prefill['purpose'])->toBe('Laptop repair')

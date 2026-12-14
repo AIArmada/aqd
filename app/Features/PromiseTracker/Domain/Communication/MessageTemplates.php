@@ -13,7 +13,7 @@ use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 
 final readonly class MessageTemplates
 {
@@ -99,7 +99,7 @@ final readonly class MessageTemplates
         ];
     }
 
-    private function date(Carbon $date, string $locale): string
+    private function date(CarbonInterface $date, string $locale): string
     {
         $localized = $date->copy();
         $localized->locale($locale);

@@ -9,7 +9,7 @@ return [
         'sections' => [
             ['title' => 'What we collect', 'body' => 'Account details and the promise information you enter.', 'items' => []],
             ['title' => 'How we use information', 'body' => 'We use it to show your promises, calculate transparent balances, and secure your account.', 'items' => []],
-            ['title' => 'Your choices', 'body' => 'You can correct records, export your data, or delete your account from Settings.', 'items' => []],
+            ['title' => 'Your choices', 'body' => 'You can correct records, export data within your access, manage your private notes, and request account deletion from Settings.', 'items' => []],
         ],
     ],
     'terms' => [
@@ -26,15 +26,15 @@ return [
         'intro' => 'Promise history is retained while your account needs it so each balance can be explained from its movements.',
         'sections' => [
             ['title' => 'Active accounts', 'body' => 'Active profiles, promises, movements, and activity history remain available to you.', 'items' => []],
-            ['title' => 'Deletion', 'body' => 'Account deletion removes your profile and its records from the active system.', 'items' => []],
+            ['title' => 'Deletion', 'body' => 'Account deletion is allowed only when the records and evidence can be safely resolved. Shared financial history and support audit records may require a reviewed resolution.', 'items' => []],
         ],
     ],
     'deletion' => [
         'eyebrow' => 'Your control', 'title' => 'Deletion Policy', 'updated' => '6 September 2026',
         'intro' => 'Export your information before deleting your account if you may need the history later.',
         'sections' => [
-            ['title' => 'What deletion does', 'body' => 'Account deletion removes the user, profile, people, promises, movements, and activity entries associated with the account.', 'items' => []],
-            ['title' => 'How to request help', 'body' => 'Use the account deletion control in Settings if you cannot complete the process yourself.', 'items' => []],
+            ['title' => 'What deletion does', 'body' => 'Self-service deletion removes the account and its eligible personal records only when the safety checks pass. Other people’s private notes are not deleted with your workspace. Shared financial history, evidence and support records may prevent immediate deletion.', 'items' => []],
+            ['title' => 'How to request help', 'body' => 'Use account settings to export accessible records, recover eligible private records from a former workspace, manage your own notes, or request deletion. If deletion is blocked, follow the reason shown in Settings; do not assume all records can be erased immediately.', 'items' => []],
         ],
     ],
 ];

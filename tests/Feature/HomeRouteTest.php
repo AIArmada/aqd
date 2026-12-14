@@ -58,3 +58,21 @@ test('authenticated user is sent to their today dashboard', function () {
         ->get(route('home'))
         ->assertRedirect(route('today.index', ['profile' => $profile]));
 });
+
+test('deletion policy explains the actual safety boundary in both locales', function () {
+    $this->get(route('legal.deletion'))
+        ->assertOk()
+        ->assertSee('only when the safety checks pass')
+        ->assertSee('Other people’s private notes are not deleted with your workspace.')
+        ->assertSee('may prevent immediate deletion');
+
+    $this->from(route('legal.deletion'))
+        ->get(route('locale.switch', ['locale' => 'ms']))
+        ->assertRedirect(route('legal.deletion'));
+
+    $this->get(route('legal.deletion'))
+        ->assertOk()
+        ->assertSee('hanya apabila semakan keselamatan lulus')
+        ->assertSee('Nota peribadi orang lain tidak dipadamkan bersama ruang kerja anda.')
+        ->assertSee('mungkin menghalang pemadaman segera');
+});
