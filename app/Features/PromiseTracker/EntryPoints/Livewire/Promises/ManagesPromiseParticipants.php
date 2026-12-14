@@ -53,8 +53,8 @@ trait ManagesPromiseParticipants
         $this->validate([
             "shareRows.{$obligationId}" => ['sometimes', 'array', 'list'],
             "shareRows.{$obligationId}.*" => ['array:partyId,percentage', 'required_array_keys:partyId,percentage'],
-            "shareRows.{$obligationId}.*.partyId" => ['present', 'nullable', 'string'],
-            "shareRows.{$obligationId}.*.percentage" => ['present', 'nullable', 'string'],
+            "shareRows.{$obligationId}.*.partyId" => ['present', 'string'],
+            "shareRows.{$obligationId}.*.percentage" => ['present', 'string'],
         ]);
         $rows = $this->shareRows[$obligationId] ?? [];
         $shares = [];

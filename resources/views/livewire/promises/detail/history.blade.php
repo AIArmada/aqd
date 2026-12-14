@@ -1,4 +1,4 @@
-<section class="app-card overflow-hidden rounded-2xl">
+<section id="history" class="app-card overflow-hidden rounded-2xl">
     <div class="border-b border-zinc-200/80 px-5 py-5 dark:border-zinc-700/80">
         <flux:heading size="lg">{{ __('promises.history') }}</flux:heading>
         <flux:text class="mt-1 text-sm">{{ __('promises.history_intro') }}</flux:text>
@@ -6,7 +6,7 @@
     <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
         @if ($obligation->subject_type === \App\Features\PromiseTracker\Domain\Enums\SubjectType::Money)
             @forelse ($movements as $movement)
-            <div id="history" wire:key="movement-{{ $movement->id }}" class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div wire:key="movement-{{ $movement->id }}" class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <div class="font-medium">{{ __('promises.money_entries.'.$movement->entry->value) }}</div>
                     <div class="mt-1 text-sm text-zinc-500">{{ $movement->occurred_on->format('d M Y') }}{{ $movement->note ? ' · '.$movement->note : '' }}</div>
@@ -24,13 +24,13 @@
                         </div>
                     @endif
                 </div>
-                <div class="flex items-center gap-4 sm:text-right">
+                <div class="flex flex-wrap items-center gap-4 sm:text-right">
                     <div class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($movement->amount_minor, $movement->currency) }}</div>
                     @can('update', $record)
                         @if ($evidenceMovementId === (string) $movement->id)
                             <span class="text-xs font-semibold text-emerald-700">{{ __('promises.selected_for_evidence') }}</span>
                         @else
-                            <button type="button" wire:click="prepareMovementEvidence('{{ $movement->id }}')" x-on:click="document.getElementById('evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" wire:loading.attr="disabled" class="text-xs font-semibold text-emerald-700 hover:underline">{{ __('promises.attach') }}</button>
+                            <button type="button" wire:click="prepareMovementEvidence('{{ $movement->id }}')" x-on:click="document.getElementById('evidence')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' })" wire:loading.attr="disabled" class="text-xs font-semibold text-emerald-700 hover:underline">{{ __('promises.attach') }}</button>
                         @endif
                     @endcan
                     @if ($movement->status === \App\Features\PromiseTracker\Domain\Enums\MovementStatus::Confirmed)
@@ -64,7 +64,7 @@
                         @if ($evidenceReturnId === (string) $return->id)
                             <span class="text-xs font-semibold text-emerald-700">{{ __('promises.selected_for_evidence') }}</span>
                         @else
-                            <button type="button" wire:click="prepareReturnEvidence('{{ $return->id }}')" x-on:click="document.getElementById('evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" wire:loading.attr="disabled" class="text-xs font-semibold text-emerald-700 hover:underline">{{ __('promises.attach') }}</button>
+                            <button type="button" wire:click="prepareReturnEvidence('{{ $return->id }}')" x-on:click="document.getElementById('evidence')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' })" wire:loading.attr="disabled" class="text-xs font-semibold text-emerald-700 hover:underline">{{ __('promises.attach') }}</button>
                         @endif
                     @endcan
                 </div>

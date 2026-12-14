@@ -100,6 +100,8 @@ return [
     'confirm_revoke_share' => 'Batalkan pautan perkongsian ini?',
     'revoke' => 'Batalkan',
     'evidence' => 'Bukti',
+    'evidence_file' => 'Fail bukti',
+    'current_balance' => 'Baki semasa',
     'evidence_description' => 'Simpan perjanjian, resit dan konteks bersama janji.',
     'add_evidence' => 'Tambah bukti',
     'remove_evidence_confirm' => 'Buang bukti ini?',

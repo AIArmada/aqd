@@ -100,6 +100,8 @@ return [
     'confirm_revoke_share' => 'Revoke this share link?',
     'revoke' => 'Revoke',
     'evidence' => 'Evidence',
+    'evidence_file' => 'Evidence file',
+    'current_balance' => 'Current balance',
     'evidence_description' => 'Keep agreements, receipts, and context beside the promise.',
     'add_evidence' => 'Add evidence',
     'remove_evidence_confirm' => 'Remove this evidence?',

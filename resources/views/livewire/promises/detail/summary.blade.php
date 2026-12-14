@@ -1,7 +1,7 @@
 <section id="promise-summary" class="app-card rounded-2xl p-5 sm:p-7">
     <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
-            <div class="text-sm text-zinc-500">{{ __('promises.directions.'.$obligation->direction->value) }}</div>
+            <div class="text-sm text-zinc-500">{{ $obligation->subject_type === \App\Features\PromiseTracker\Domain\Enums\SubjectType::Money ? __('promises.current_balance') : __('promises.directions.'.$obligation->direction->value) }}</div>
             @foreach ($positions as $position)
                 <div wire:key="position-{{ $position['currency'] }}" class="mt-2">
                     <div class="text-3xl font-semibold tracking-tight">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($position['amount'], $position['currency']) }}</div>
@@ -38,11 +38,11 @@
             </form>
             <flux:button wire:click="markSettled" wire:confirm="{{ __('promises.settle_confirm') }}" variant="ghost" wire:loading.attr="disabled" class="mt-3">{{ __('promises.mark_settled') }}</flux:button>
             <div class="mt-5 grid gap-3 sm:grid-cols-2">
-                <form wire:submit="forgiveBalance" class="flex items-end gap-2">
+                <form wire:submit="forgiveBalance" class="flex flex-col gap-2 sm:flex-row sm:items-end">
                     <flux:input wire:model="forgiveAmount" :label="__('promises.forgive_amount')" placeholder="0.00" inputmode="decimal" />
                     <flux:button type="submit" variant="ghost" wire:loading.attr="disabled">{{ __('promises.forgive') }}</flux:button>
                 </form>
-                <form wire:submit="writeOffBalance" class="flex items-end gap-2">
+                <form wire:submit="writeOffBalance" class="flex flex-col gap-2 sm:flex-row sm:items-end">
                     <flux:input wire:model="writeOffAmount" :label="__('promises.write_off_amount')" placeholder="0.00" inputmode="decimal" />
                     <flux:button type="submit" variant="ghost" wire:loading.attr="disabled">{{ __('promises.write_off') }}</flux:button>
                 </form>
@@ -65,7 +65,7 @@
             </div>
             @if ($obligation->status !== \App\Features\PromiseTracker\Domain\Enums\ObligationStatus::Settled)
                 @can('update', $record)
-                <form wire:submit="recordQuantityReturn" class="mt-5 grid gap-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,10rem)_minmax(0,1fr)_auto] sm:items-end">
+                <form wire:submit="recordQuantityReturn" class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,10rem)_minmax(0,10rem)_minmax(0,1fr)_auto] sm:items-end">
                     <flux:input wire:model="quantityReturn" :label="__('promises.return')" placeholder="0" inputmode="decimal" />
                     <flux:input wire:model="quantityReturnedOn" type="date" :label="__('promises.date')" />
                     <flux:input wire:model="movementNote" :label="__('promises.note')" :placeholder="__('promises.optional_note')" />
