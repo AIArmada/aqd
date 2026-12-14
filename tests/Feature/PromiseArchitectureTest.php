@@ -1,5 +1,6 @@
 <?php
 
+use App\Features\PromiseTracker\FeatureServiceProvider;
 use Illuminate\Support\Facades\File;
 
 test('promise actions stay independent from the livewire delivery layer', function () {
@@ -47,5 +48,5 @@ test('promise feature registration and resource ownership use the canonical mani
     expect(array_is_list($manifest['owns']))->toBeTrue()
         ->and($manifest['owns'])->toContain('table:records', 'table:obligations', 'store:private')
         ->and($manifest['exports'])->toContain('FeatureServiceProvider.php')
-        ->and(app()->getProvider(\App\Features\PromiseTracker\FeatureServiceProvider::class))->not->toBeNull();
+        ->and(app()->getProvider(FeatureServiceProvider::class))->not->toBeNull();
 });
