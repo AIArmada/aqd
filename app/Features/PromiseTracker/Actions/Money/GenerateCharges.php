@@ -400,19 +400,27 @@ final readonly class GenerateCharges
         string $periodKey,
         array $calculation,
     ): MoneyMovement {
-        return $obligation->moneyMovements()->firstOrCreate(
-            ['period_key' => $periodKey],
-            [
-                'entry' => $entry,
-                'amount_minor' => $amountMinor,
-                'currency' => $currency,
-                'occurred_on' => $occurredOn->toDateString(),
-                'status' => MovementStatus::Proposed,
-                'note' => 'Automatically generated charge',
-                'calculation' => $calculation,
-                'recorded_by' => $obligation->record->profile->owner_user_id,
-            ],
-        );
+        $attributes = [
+            'entry' => $entry,
+            'amount_minor' => $amountMinor,
+            'currency' => $currency,
+            'occurred_on' => $occurredOn->toDateString(),
+            'status' => MovementStatus::Proposed,
+            'note' => 'Automatically generated charge',
+            'calculation' => $calculation,
+            'recorded_by' => $obligation->record->profile->owner_user_id,
+        ];
+        $movement = $obligation->moneyMovements()->firstOrCreate(['period_key' => $periodKey], $attributes);
+        if ($movement->status === MovementStatus::Voided && $movement->void_reason === ChargeProposalInvalidator::DISMISSED_REASON
+            && (($movement->calculation['terms_hash'] ?? null) !== ($calculation['terms_hash'] ?? null)
+                || ($entry === MoneyEntry::Penalty && (($movement->calculation['due_on'] ?? null) !== ($calculation['due_on'] ?? null)
+                    || ($movement->calculation['overdue_balance_minor'] ?? null) !== ($calculation['overdue_balance_minor'] ?? null))))) {
+            $this->proposalInvalidator->releaseChangedDismissal($obligation, $movement);
+
+            return $obligation->moneyMovements()->create(['period_key' => $periodKey] + $attributes);
+        }
+
+        return $movement;
     }
 
     private function recordProposal(Obligation $obligation, MoneyMovement $movement, string $termsHash): void

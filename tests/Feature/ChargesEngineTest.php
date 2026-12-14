@@ -1074,3 +1074,62 @@ test('changing the due date invalidates a pending penalty and permits a new elig
     app(ConfirmProposedMovement::class)->handle($user, $recalculated);
     expect($recalculated->fresh()->status)->toBe(MovementStatus::Confirmed);
 });
+
+test('principal changes release stale accrual reservations and preserve dismissal until calculation context changes', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Principal correction',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+        'dueOn' => '2026-01-31',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    $terms = ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'cap_minor' => 150,
+    ]);
+    $date = CarbonImmutable::parse('2026-02-01');
+    app(GenerateCharges::class)->forObligation($obligation, $date);
+    $old = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->sole();
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(500, 'MYR', MoneyEntry::Advance, '2026-01-01'));
+
+    expect($old->fresh()->status)->toBe(MovementStatus::Voided)
+        ->and($old->fresh()->period_key)->toBeNull()
+        ->and($terms->fresh()->last_charge_on)->toBeNull();
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), $date);
+    $current = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->where('status', MovementStatus::Proposed->value)->sole();
+    expect($current->amount_minor)->toBe(150);
+    app(DismissProposedMovement::class)->handle($user, $current);
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), $date);
+    expect($obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->exists())->toBeFalse();
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(500, 'MYR', MoneyEntry::Advance, '2026-01-01'));
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), $date);
+    expect($current->fresh()->period_key)->toBeNull()
+        ->and($current->fresh()->void_reason)->toBe('Dismissed proposal')
+        ->and($obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->sole()->amount_minor)->toBe(150);
+});
+
+test('future dates and archived promises cannot mutate confirmed money history', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Immutable history',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $writer = app(RecordMoneyMovement::class);
+    expect(fn () => $writer->handle($user, $obligation, RecordMovementData::confirmed(100, 'MYR', MoneyEntry::Fee, today($profile->timezone)->addDay()->toDateString())))->toThrow(ValidationException::class);
+    $record->forceFill(['is_archived' => true])->save();
+    expect(fn () => $writer->handle($user, $obligation, RecordMovementData::settlement(100, 'MYR', today($profile->timezone)->toDateString())))->toThrow(ValidationException::class)
+        ->and($obligation->moneyMovements()->count())->toBe(1)
+        ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1000);
+});

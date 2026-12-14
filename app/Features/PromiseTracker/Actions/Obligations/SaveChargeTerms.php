@@ -128,7 +128,7 @@ final readonly class SaveChargeTerms
 
             if ($isExisting && $storedTermsHash !== $newHash) {
                 $term->forceFill(['last_charge_on' => null, 'next_charge_on' => null]);
-                $this->voidProposedChargeMovements($user, $lockedObligation);
+                $this->proposalInvalidator->invalidateAll($lockedObligation, $user, 'Charge terms changed');
             }
 
             $term->forceFill(['terms_hash' => $newHash])->save();
@@ -164,28 +164,6 @@ final readonly class SaveChargeTerms
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
             ->sum('amount_minor'));
-    }
-
-    private function voidProposedChargeMovements(User $user, Obligation $obligation): void
-    {
-        $chargeEntries = [
-            MoneyEntry::Charge->value,
-            MoneyEntry::InterestCharge->value,
-            MoneyEntry::ProfitCharge->value,
-            MoneyEntry::Fee->value,
-            MoneyEntry::Penalty->value,
-        ];
-
-        $proposals = MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', $chargeEntries)
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($proposals as $proposal) {
-            $this->proposalInvalidator->invalidate($obligation, $proposal, $user, 'Charge terms changed');
-        }
     }
 
     private function validateCompleteness(SaveChargeTermsData $data, int $principalMinor): void

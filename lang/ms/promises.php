@@ -200,6 +200,7 @@ return [
     'borrowed' => 'Dipinjam', 'charges' => 'Caj', 'paid' => 'Dibayar', 'remaining_principal' => 'Baki pokok', 'remaining_charges' => 'Baki caj',
     'mark_settled' => 'Tandakan selesai', 'settle_confirm' => 'Rekodkan baki sebagai selesai?', 'write_off' => 'Hapus kira', 'forgive' => 'Lepaskan', 'return' => 'Pulangkan', 'date' => 'Tarikh', 'completion' => 'Penyelesaian',
     'history_date_future' => 'Tarikh rekod tidak boleh melebihi hari ini dalam ruang kerja ini.',
+    'restore_before_recording' => 'Pulihkan janji yang diarkibkan ini sebelum merekod atau membetulkan sejarahnya.',
     'completed_on' => 'Selesai pada :date', 'why_reopen' => 'Mengapa dibuka semula?', 'optional_explanation' => 'Penjelasan pilihan', 'reopen' => 'Buka semula',
     'optional_completion_note' => 'Nota penyelesaian pilihan', 'mark_complete' => 'Tandakan selesai', 'instalments' => 'Ansuran',
     'schedule_against_balance' => 'Jadualkan bayaran berdasarkan baki semasa dalam :currency.', 'total_paid' => 'Jumlah dibayar', 'next' => 'Seterusnya',

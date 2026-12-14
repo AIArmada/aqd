@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargeProposalInvalidator;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -39,7 +40,7 @@ final readonly class DismissProposedMovement
             $beforeStatus = $lockedObligation->status;
             $lockedMovement->forceFill([
                 'status' => MovementStatus::Voided,
-                'void_reason' => 'Dismissed proposal',
+                'void_reason' => ChargeProposalInvalidator::DISMISSED_REASON,
             ])->save();
             $this->activityLogger->record(
                 $lockedObligation->record->profile,
@@ -49,7 +50,7 @@ final readonly class DismissProposedMovement
                 before: ['status' => MovementStatus::Proposed->value, 'obligation_status' => $beforeStatus->value],
                 after: [
                     'status' => MovementStatus::Voided->value,
-                    'reason' => 'Dismissed proposal',
+                    'reason' => ChargeProposalInvalidator::DISMISSED_REASON,
                     'obligation_status' => $beforeStatus->value,
                 ],
             );

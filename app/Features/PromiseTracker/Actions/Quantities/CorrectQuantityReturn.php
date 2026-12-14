@@ -39,6 +39,10 @@ final readonly class CorrectQuantityReturn
             $obligation = $this->writeLock->obligation($quantityReturn->obligation);
             $obligation->loadMissing('record.profile', 'quantitySubject');
             Gate::forUser($user)->authorize('recordMovement', $obligation);
+            if ($obligation->record->is_archived) {
+                throw ValidationException::withMessages(['return' => __('promises.restore_before_recording')]);
+            }
+
             $lockedReturn = $obligation->quantityReturns()
                 ->whereKey($quantityReturn->getKey())
                 ->lockForUpdate()

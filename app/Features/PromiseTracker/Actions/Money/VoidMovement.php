@@ -15,6 +15,7 @@ use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ChargePrincipalChange;
 use App\Features\PromiseTracker\Persistence\InstalmentAllocator;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,6 +29,7 @@ final readonly class VoidMovement
         private readonly OutstandingBalance $outstandingBalance,
         private readonly ObligationStatusMachine $statusMachine,
         private readonly ActivityLogger $activityLogger,
+        private readonly ChargePrincipalChange $chargePrincipalChange,
         private readonly InstalmentAllocator $instalmentAllocator,
         private readonly RecordWriteLock $writeLock,
     ) {}
@@ -59,6 +61,9 @@ final readonly class VoidMovement
                 ->get();
             foreach ($lockedObligations as $obligation) {
                 Gate::forUser($user)->authorize('recordMovement', $obligation);
+                if ($obligation->record->is_archived) {
+                    throw ValidationException::withMessages(['movement' => __('promises.restore_before_recording')]);
+                }
             }
 
             $lockedMovements = MoneyMovement::query()
@@ -110,6 +115,11 @@ final readonly class VoidMovement
             }
 
             foreach ($lockedObligations as $obligation) {
+                if ($lockedMovements->contains(fn (MoneyMovement $candidate): bool => $candidate->obligation_id === $obligation->getKey()
+                    && in_array($candidate->entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true))) {
+                    $this->chargePrincipalChange->handle($obligation, $user);
+                }
+
                 $this->outstandingBalance->forget($obligation);
                 $after = $this->outstandingBalance->forObligation($obligation);
                 $status = $this->statusMachine->afterConfirmedMovement($obligation->status, $after);

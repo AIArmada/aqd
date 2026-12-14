@@ -41,6 +41,10 @@ final readonly class ReturnQuantity
             $lockedObligation->loadMissing('record.profile', 'quantitySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
+            if ($lockedObligation->record->is_archived) {
+                throw ValidationException::withMessages(['quantity' => __('promises.restore_before_recording')]);
+            }
+
             if ($lockedObligation->subject_type !== SubjectType::Quantity || $lockedObligation->quantitySubject === null) {
                 throw ValidationException::withMessages(['quantity' => 'Only quantity promises can record returns.']);
             }

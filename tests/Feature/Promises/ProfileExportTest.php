@@ -2,6 +2,7 @@
 
 use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
 use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
 use App\Features\PromiseTracker\Actions\Data\RecordGuarantorData;
 use App\Features\PromiseTracker\Actions\Data\RecordQuantityReturnData;
@@ -11,6 +12,7 @@ use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
 use App\Features\PromiseTracker\Actions\Money\OffsetObligations;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\SaveChargeTerms;
+use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
 use App\Features\PromiseTracker\Actions\Quantities\ReturnQuantity;
 use App\Features\PromiseTracker\Actions\Records\AddRecordGuarantor;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
@@ -636,3 +638,19 @@ test('queued export jobs finish without publishing for deleted or no longer auth
 
     expect(Storage::disk('private')->allFiles())->toBe([]);
 });
+
+test('workspace member exports omit owner-only invitation and credential history', function (MemberRole $role) {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey(), 'role' => $role, 'accepted_at' => now()]);
+    app(InviteMember::class)->handle($owner, $profile, InviteMemberData::fromInput([
+        'email' => 'private-invite@example.test',
+        'role' => MemberRole::Editor->value,
+    ]));
+    $export = app(ProfileExport::class);
+    expect(collect($export->payload($profile, $owner)['activity'])->pluck('action')->all())->toContain('member_invited')
+        ->and(collect($export->payload($profile, $member)['activity'])->pluck('action')->all())->not->toContain('member_invited')
+        ->and($export->toCsv($profile, $member))->not->toContain('private-invite@example.test')
+        ->and($export->toJson($profile, $member))->not->toContain('private-invite@example.test');
+})->with([MemberRole::Viewer, MemberRole::Editor]);

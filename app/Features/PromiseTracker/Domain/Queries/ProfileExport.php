@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\ActivityEntry;
@@ -785,12 +786,16 @@ final readonly class ProfileExport
             ->whereHas('budgetPeriod', fn (Builder $periods): Builder => $periods->where('profile_id', $profile->getKey()))
             ->select('repayment_plans.id');
         $workspaceSubjectTypes = [
-            (new ApiToken)->getMorphClass(),
             (new ExchangeRate)->getMorphClass(),
-            (new FinancialProfile)->getMorphClass(),
-            (new ProfileInvite)->getMorphClass(),
-            (new ProfileMember)->getMorphClass(),
         ];
+        if (app(ProfileAccess::class)->can($viewer, $profile, [MemberRole::Owner])) {
+            $workspaceSubjectTypes = array_merge($workspaceSubjectTypes, [
+                (new ApiToken)->getMorphClass(),
+                (new FinancialProfile)->getMorphClass(),
+                (new ProfileInvite)->getMorphClass(),
+                (new ProfileMember)->getMorphClass(),
+            ]);
+        }
 
         return ActivityEntry::query()->where('activity_entries.profile_id', $profile->getKey())
             ->where(function (Builder $query) use ($workspaceSubjectTypes, $planIds, $recordIds, $obligationIds, $chargeTermIds, $recordPartyIds, $movementIds, $returnIds, $reminderIds, $shareIds, $attachmentIds, $partyIds, $partyContactIds, $destinationIds, $relationshipIds): void {
