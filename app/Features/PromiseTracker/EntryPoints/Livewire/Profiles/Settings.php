@@ -55,7 +55,7 @@ final class Settings extends Component
                 'showHijri' => $this->showHijri,
             ]),
         );
-        session()->flash('profile-settings-saved', 'Profile settings saved.');
+        session()->flash('profile-settings-saved', __('app.profile_settings_saved'));
     }
 
     public function render(): View
@@ -63,6 +63,6 @@ final class Settings extends Component
         Gate::authorize('update', $this->profile);
 
         return view('livewire.profiles.settings', ['timezones' => timezone_identifiers_list(), 'countries' => Country::options(app()->getLocale())])
-            ->layout('layouts.app', ['title' => 'Profile settings']);
+            ->layout('layouts.app', ['title' => __('app.profile_settings_title')]);
     }
 }

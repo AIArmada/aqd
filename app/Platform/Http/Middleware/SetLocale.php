@@ -27,6 +27,10 @@ class SetLocale
         }
 
         if (! in_array($locale, ['en', 'ms'], true)) {
+            $locale = config('app.fallback_locale');
+        }
+
+        if (! in_array($locale, ['en', 'ms'], true)) {
             $locale = 'en';
         }
 

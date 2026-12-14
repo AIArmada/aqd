@@ -167,3 +167,23 @@ test('new profile market defaults are deployment configuration and not inferred 
 
     expect($profile->fresh()->country_code)->toBe('JP');
 });
+
+test('regional settings are bilingual and state the limits of regional capabilities', function () {
+    $user = User::factory()->create(['locale' => 'ms']);
+    $profile = $user->financialProfiles()->firstOrFail();
+    app()->setLocale('ms');
+
+    Livewire::actingAs($user)->test(ProfileSettings::class, ['profile' => $profile])
+        ->assertSee(__('app.profile_settings_title'))
+        ->assertSee(__('app.profile_market_availability'))
+        ->set('countryCode', 'GB')
+        ->set('timezone', 'Europe/London')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee(__('app.profile_settings_saved'));
+
+    expect($profile->refresh()->country_code)->toBe('GB')
+        ->and($profile->timezone)->toBe('Europe/London')
+        ->and($profile->base_currency)->toBe('MYR')
+        ->and($user->refresh()->locale)->toBe('ms');
+});

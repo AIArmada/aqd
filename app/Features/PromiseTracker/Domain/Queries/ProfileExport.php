@@ -502,7 +502,7 @@ final readonly class ProfileExport
             'note' => $record->note,
             'is_archived' => $record->is_archived,
             'visibility' => $record->visibility->value,
-            'created_by_name' => $record->creator?->name ?? ($record->created_by === null ? null : __('app.deleted_account')),
+            'created_by_name' => $record->creator->name ?? ($record->created_by === null ? null : __('app.deleted_account')),
             'parties' => $record->partyLinks->sortBy('id')->map(fn (RecordParty $link): array => [
                 'id' => $link->party?->getKey(),
                 'name' => $link->party?->display_name,
@@ -512,7 +512,7 @@ final readonly class ProfileExport
             ])->values()->all(),
             'shares' => $record->shares->map(fn (RecordShare $share): array => [
                 'id' => $share->getKey(),
-                'created_by_name' => $share->creator?->name ?? __('app.deleted_account'),
+                'created_by_name' => $share->creator->name ?? __('app.deleted_account'),
                 'expires_at' => $share->expires_at->toIso8601String(),
                 'acknowledged_at' => $share->acknowledged_at?->toIso8601String(),
                 'acknowledged_name' => $share->acknowledged_name,
@@ -579,7 +579,7 @@ final readonly class ProfileExport
                 'next_charge_on' => $obligation->chargeTerms->next_charge_on?->toDateString(),
                 'last_charge_on' => $obligation->chargeTerms->last_charge_on?->toDateString(),
                 'fixed_total_agreed_upfront_at' => $obligation->chargeTerms->fixed_total_agreed_upfront_at?->toIso8601String(),
-                'fixed_total_agreed_upfront_by_name' => $obligation->chargeTerms->fixedTotalAgreedBy?->name ?? ($obligation->chargeTerms->fixed_total_agreed_upfront_by === null ? null : __('app.deleted_account')),
+                'fixed_total_agreed_upfront_by_name' => $obligation->chargeTerms->fixedTotalAgreedBy->name ?? ($obligation->chargeTerms->fixed_total_agreed_upfront_by === null ? null : __('app.deleted_account')),
                 'fixed_total_posted_at' => $obligation->chargeTerms->fixed_total_posted_at?->toIso8601String(),
             ],
             'obligation_shares' => $obligation->shares->map(fn (ObligationShare $share): array => [
@@ -677,7 +677,7 @@ final readonly class ProfileExport
                 'action' => $activity->action,
                 'subject_type' => $activity->subject_type,
                 'subject_id' => $activity->subject_id,
-                'actor' => $activity->actor?->name ?? ($activity->actor_user_id === null ? null : __('app.deleted_account')),
+                'actor' => $activity->actor->name ?? ($activity->actor_user_id === null ? null : __('app.deleted_account')),
                 'before' => $this->visibleActivityData($activity->before, $profile, $viewer, $recordIds),
                 'after' => $this->visibleActivityData($activity->after, $profile, $viewer, $recordIds),
                 'occurred_at' => $activity->occurred_at->toIso8601String(),
