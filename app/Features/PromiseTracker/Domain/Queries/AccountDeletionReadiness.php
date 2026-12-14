@@ -112,6 +112,10 @@ final class AccountDeletionReadiness
         $ownedStoredFiles = Attachment::query()->whereIn('profile_id', $ownedProfiles)->whereNotNull('disk_path')->exists();
 
         $blockers = [];
+        if ($user->roles()->whereIn('name', User::STAFF_ROLES)->where('guard_name', 'web')->exists()) {
+            $blockers[] = 'app.account_deletion_staff_review';
+        }
+
         if ($retainedSupportHistory) {
             $blockers[] = 'app.account_deletion_support_review';
         }

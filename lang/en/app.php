@@ -245,6 +245,7 @@ return [
     'private_recovery_download' => 'Download private ZIP',
     'private_recovery_empty' => 'There are no departed workspaces to recover.',
     'private_recovery_back' => 'Back to account settings',
+    'account_deletion_staff_review' => 'Your staff access must be removed by an authorized administrator before account deletion. Contact your security administrator.',
     'account_deletion_support_review' => 'Your account or owned workspace has retained support history. Contact support for a reviewed deletion; immutable audit entries cannot be erased here.',
     'account_deletion_evidence_review' => 'Export your data before deleting private evidence. You may explicitly consent to permanent disposal of your own private evidence below.',
     'account_deletion_evidence_consent' => 'I understand that my own private evidence files will be permanently deleted and cannot be recovered.',

@@ -1,8 +1,10 @@
 <?php
 
 use AIArmada\Authz\Features\Authorization\Models\Role;
+use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
 use App\Features\PromiseTracker\Actions\Staff\AssignStaffRole;
 use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
+use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
@@ -198,4 +200,34 @@ test('staff pages render no password, two factor, token, payment, or terms secre
         ->assertDontSee('token_hash')
         ->assertDontSee('details_encrypted')
         ->assertDontSee('terms_hash');
+});
+
+test('active staff cannot delete an account instead of completing authorized offboarding', function () {
+    $staff = adminSecurityUser('support_agent');
+    $security = adminSecurityUser('security_admin');
+
+    expect(app(AccountDeletionReadiness::class)->blockers($staff))->toContain('app.account_deletion_staff_review');
+    expect(fn () => app(DeleteUserAccount::class)->handle($staff))->toThrow(ValidationException::class);
+    expect($staff->fresh()->hasRole('support_agent', 'web'))->toBeTrue();
+
+    app(RevokeStaffRole::class)->handle($security, $staff, 'support_agent');
+
+    expect(app(AccountDeletionReadiness::class)->blockers($staff))->not->toContain('app.account_deletion_staff_review');
+    app(DeleteUserAccount::class)->handle($staff);
+    expect($staff->fresh())->toBeNull()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.revoked')->where('subject_id', $staff->getKey())->exists())->toBeTrue();
+});
+
+test('security administrators cannot remove their own security administration role', function () {
+    $admin = adminSecurityUser('security_admin');
+    $replacement = adminSecurityUser('security_admin');
+
+    expect(fn () => app(RevokeStaffRole::class)->handle($admin, $admin, 'security_admin'))->toThrow(ValidationException::class);
+    expect($admin->fresh()->hasRole('security_admin', 'web'))->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('action', 'staff.role.revoked')->exists())->toBeFalse();
+
+    app(RevokeStaffRole::class)->handle($replacement, $admin, 'security_admin');
+
+    expect($admin->fresh()->hasRole('security_admin', 'web'))->toBeFalse()
+        ->and($replacement->fresh()->hasRole('security_admin', 'web'))->toBeTrue();
 });

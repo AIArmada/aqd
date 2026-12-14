@@ -245,6 +245,7 @@ return [
     'private_recovery_download' => 'Muat turun ZIP peribadi',
     'private_recovery_empty' => 'Tiada ruang kerja yang telah ditinggalkan untuk pemulihan.',
     'private_recovery_back' => 'Kembali ke tetapan akaun',
+    'account_deletion_staff_review' => 'Akses kakitangan anda mesti ditarik balik oleh pentadbir yang diberi kuasa sebelum pemadaman akaun. Hubungi pentadbir keselamatan anda.',
     'account_deletion_support_review' => 'Akaun atau ruang kerja milik anda mempunyai sejarah sokongan yang perlu disimpan. Hubungi sokongan untuk semakan pemadaman; rekod audit kekal tidak boleh dipadam di sini.',
     'account_deletion_evidence_review' => 'Eksport data anda sebelum memadam bukti peribadi. Anda boleh memberikan persetujuan jelas untuk pemadaman kekal bukti peribadi milik anda di bawah.',
     'account_deletion_evidence_consent' => 'Saya faham bahawa fail bukti peribadi milik saya akan dipadam secara kekal dan tidak boleh dipulihkan.',

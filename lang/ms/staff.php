@@ -9,5 +9,6 @@ return [
     'mfa_continue' => 'Teruskan ke panel pentadbiran',
     'mfa_required' => 'Masukkan kod pengesah atau kod pemulihan.',
     'mfa_rate_limited' => 'Terlalu banyak percubaan. Cuba lagi kemudian.',
+    'security_admin_self_revoke' => 'Pentadbir keselamatan lain mesti menarik balik peranan pentadbiran keselamatan anda.',
     'mfa_invalid' => 'Kod tidak sah atau telah digunakan.',
 ];
