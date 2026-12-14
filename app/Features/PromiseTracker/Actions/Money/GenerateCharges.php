@@ -114,6 +114,10 @@ final readonly class GenerateCharges
             );
 
             $currency = (string) $lockedObligation->requireMoneySubject()->currency;
+            if (($this->outstandingBalance->forObligation($lockedObligation)[$currency] ?? 0) <= 0) {
+                return 0;
+            }
+
             $termsHash = $this->chargeTermsHash->forObligation($lockedObligation);
             $autoApplyAllowed = $this->chargeTermsHash->isAttested($terms, $termsHash);
             if ($terms->mode === 'auto_apply' && ! $autoApplyAllowed) {
@@ -334,7 +338,7 @@ final readonly class GenerateCharges
                 $terms->fixed_total_agreed_upfront_at !== null,
             );
             $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
-            $overdueMinor = abs($balance);
+            $overdueMinor = max(0, $balance);
             $rawPenalty = bcdiv(bcmul((string) $overdueMinor, (string) $terms->penalty_value, 12), '10000', 12);
             $amountMinor = Money::checkedMinor(bcadd($rawPenalty, '0.5', 0));
             $calculation['overdue_balance_minor'] = $overdueMinor;

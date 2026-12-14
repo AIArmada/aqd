@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Persistence;
 
+use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
@@ -23,6 +24,7 @@ final readonly class MovementConfirmation
         private ActivityLogger $activityLogger,
         private InstalmentAllocator $instalmentAllocator,
         private ChargeTermsHash $chargeTermsHash,
+        private ChargeGuard $chargeGuard,
     ) {}
 
     public function confirm(
@@ -86,6 +88,13 @@ final readonly class MovementConfirmation
             ->whereKey($movement->obligation_id)
             ->lockForUpdate()
             ->first();
+        $profile = $movement->obligation->record->profile;
+        $this->chargeGuard->assertManualEntryAllowed($profile, $movement->entry, $terms);
+        if ($profile->interest_free_mode && $movement->entry === MoneyEntry::Penalty
+            && ($movement->calculation['penalty_kind'] ?? null) === 'percent_of_overdue') {
+            throw ValidationException::withMessages(['movement' => __('charges.guard.percentage_penalty_blocked')]);
+        }
+
         $isFixedTotal = (bool) ($movement->calculation['fixed_total'] ?? false);
         $movementTermsHash = $movement->calculation['terms_hash'] ?? null;
 
@@ -100,6 +109,16 @@ final readonly class MovementConfirmation
         $obligation = $movement->obligation;
         $obligation->setRelation('chargeTerms', $terms);
         $currentTermsHash = $this->chargeTermsHash->forObligation($obligation);
+
+        if (is_string($movementTermsHash)) {
+            $this->chargeGuard->assertTermsAllowed(
+                $profile,
+                $terms->kind,
+                $terms->basis,
+                $terms->penalty_kind,
+                $terms->fixed_total_agreed_upfront_at !== null,
+            );
+        }
 
         if (is_string($movementTermsHash) && ! hash_equals($currentTermsHash, $movementTermsHash)) {
             throw ValidationException::withMessages(['movement' => 'The charge proposal uses outdated terms.']);

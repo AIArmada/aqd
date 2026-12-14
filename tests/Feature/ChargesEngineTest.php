@@ -896,3 +896,76 @@ test('balance breakdown preserves the outstanding principal when net settlement 
         'unpaid_principal' => 10500,
     ])->and(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(10500);
 });
+
+test('automatic accrual and preview do not treat a refund balance as debt in the original direction', function (Direction $direction) {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Overpaid original principal',
+        'direction' => $direction->value,
+        'amount' => '10.00',
+        'dueOn' => '2026-01-31',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    $terms = ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'penalty_kind' => 'percent_of_overdue',
+        'penalty_value' => 500,
+    ]);
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(1500, 'MYR', today($profile->timezone)->toDateString()));
+    $obligation->refresh();
+    $asOf = CarbonImmutable::parse('2026-03-01');
+
+    expect(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(-500)
+        ->and($obligation->status)->toBe(ObligationStatus::Open)
+        ->and(app(GenerateCharges::class)->forObligation($obligation, $asOf))->toBe(0)
+        ->and(app(ChargeSchedulePreview::class)->forTerms($obligation, $terms, 'MYR', $asOf))->toBe([])
+        ->and($obligation->moneyMovements()->count())->toBe(2)
+        ->and($terms->fresh()->last_charge_on)->toBeNull();
+})->with([Direction::Payable, Direction::Receivable]);
+
+test('confirmation rechecks the current interest-free guard for previously generated proposals', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Guard changed after proposal',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+        'dueOn' => '2026-01-31',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'penalty_kind' => 'percent_of_overdue',
+        'penalty_value' => 500,
+    ]);
+    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::parse('2026-02-01'));
+    $interest = $obligation->moneyMovements()->where('entry', MoneyEntry::InterestCharge->value)->sole();
+    $penalty = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->sole();
+    $profile->forceFill(['interest_free_mode' => true])->save();
+
+    foreach ([$interest, $penalty] as $proposal) {
+        expect(fn () => app(ConfirmProposedMovement::class)->handle($user, $proposal))->toThrow(ValidationException::class)
+            ->and($proposal->fresh()->status)->toBe(MovementStatus::Proposed);
+    }
+    expect(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1000);
+
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    app(ConfirmProposedMovement::class)->handle($user, $interest);
+    expect($interest->fresh()->status)->toBe(MovementStatus::Confirmed)
+        ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1100);
+});
