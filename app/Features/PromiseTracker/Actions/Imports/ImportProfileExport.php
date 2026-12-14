@@ -247,6 +247,7 @@ final readonly class ImportProfileExport
                 if (Validator::make(['linkUrl' => $linkUrl], ['linkUrl' => AttachEvidenceData::rules()['linkUrl']])->fails()) {
                     throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
                 }
+
                 continue;
             }
             $name = basename($this->requiredString($attachment, 'original_name'));
