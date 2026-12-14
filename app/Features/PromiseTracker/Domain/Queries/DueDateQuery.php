@@ -10,7 +10,6 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\Reminder;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -86,26 +85,25 @@ final class DueDateQuery
      */
     public function orderByAttentionDate(Builder $records, FinancialProfile $profile, bool $includeReminders = false): Builder
     {
-        $nextInstalment = Instalment::query()->select('due_on')
-            ->whereColumn('instalments.obligation_id', 'obligations.id')
-            ->whereColumn('paid_minor', '<', 'amount_minor')
-            ->oldest('sequence')
-            ->limit(1);
-        $dueExpression = 'CASE WHEN EXISTS (SELECT 1 FROM instalments WHERE instalments.obligation_id = obligations.id) THEN ('.$nextInstalment->toSql().') ELSE obligations.due_on END';
-        $bindings = $nextInstalment->getBindings();
-
-        if ($includeReminders) {
-            $today = today($profile->timezone);
-            $reminders = Reminder::query()->selectRaw('MIN(COALESCE(snoozed_until, remind_on))')
-                ->whereColumn('reminders.obligation_id', 'obligations.id')
-                ->whereIn('status', [ReminderStatus::Pending->value, ReminderStatus::Snoozed->value])
-                ->whereRaw('COALESCE(snoozed_until, remind_on) BETWEEN ? AND ?', [$today->toDateString(), $today->addDays(7)->toDateString()]);
-            $dueExpression = 'LEAST('.$dueExpression.', ('.$reminders->toSql().'))';
-            $bindings = [...$bindings, ...$reminders->getBindings()];
-        }
-
+        $today = today($profile->timezone);
         $attentionDate = Obligation::query()
-            ->selectRaw('MIN('.$dueExpression.')', $bindings)
+            ->selectRaw(<<<'SQL'
+                MIN(LEAST(
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM instalments WHERE instalments.obligation_id = obligations.id
+                    ) THEN (
+                        SELECT due_on FROM instalments
+                        WHERE instalments.obligation_id = obligations.id AND paid_minor < amount_minor
+                        ORDER BY sequence LIMIT 1
+                    ) ELSE obligations.due_on END,
+                    CASE WHEN ? = 1 THEN (
+                        SELECT MIN(COALESCE(snoozed_until, remind_on)) FROM reminders
+                        WHERE reminders.obligation_id = obligations.id
+                          AND reminders.status IN (?, ?)
+                          AND COALESCE(snoozed_until, remind_on) BETWEEN ? AND ?
+                    ) END
+                ))
+                SQL, [$includeReminders ? 1 : 0, ReminderStatus::Pending->value, ReminderStatus::Snoozed->value, $today->toDateString(), $today->addDays(7)->toDateString()])
             ->whereColumn('obligations.record_id', 'records.id')
             ->where('obligations.status', ObligationStatus::Open->value);
 
