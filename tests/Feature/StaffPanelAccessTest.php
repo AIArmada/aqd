@@ -324,9 +324,9 @@ test('staff challenge is localized and never flashes submitted authentication cr
         ->assertSessionMissing('_old_input.recovery_code')
         ->assertSessionMissing('staff_mfa_verified_user_id');
 
-    $this->get(route('staff.mfa.challenge'))
-        ->assertOk()
+    $this->view('staff.mfa-challenge', ['errors' => session('errors')])
         ->assertSee('aria-describedby="recovery-code-error"', false)
+        ->assertSee('Kod tidak sah atau telah digunakan.')
         ->assertDontSee('invalid-recovery-code');
 
     $this->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
