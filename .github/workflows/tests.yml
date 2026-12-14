@@ -91,17 +91,6 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Resolve browser test dependency
-        run: |
-          npm install --save-dev --save-exact --package-lock-only --ignore-scripts @playwright/test
-          npm pkg set 'scripts.test:browser=playwright test'
-          echo BROWSER_PACKAGE_BEGIN
-          base64 -w 1000 package.json
-          echo BROWSER_PACKAGE_END
-          echo BROWSER_LOCK_BEGIN
-          base64 -w 1000 package-lock.json
-          echo BROWSER_LOCK_END
-
       - name: Install frontend dependencies
         run: npm ci
 

@@ -73,10 +73,13 @@ for (const variant of variants) {
             await skip.press('Enter');
             await expect(main).toBeFocused();
 
+            const reveal = main.getByRole('button', { name: variant.show, exact: true });
+            await expect(reveal).toBeVisible();
+            await reveal.click();
             const mask = main.getByRole('button', { name: variant.hide, exact: true });
+            await expect(mask).toBeVisible();
             await mask.click();
-            await expect(main.getByRole('button', { name: variant.show, exact: true })).toBeVisible();
-            await main.getByRole('button', { name: variant.show, exact: true }).click();
+            await expect(reveal).toBeVisible();
 
             await main.getByRole('link', { name: variant.create, exact: true }).click();
             await expect(page).toHaveURL(/\/promises\/create$/);
@@ -95,7 +98,7 @@ for (const variant of variants) {
             const summary = main.locator('#promise-summary');
             await summary.getByLabel(variant.payment, { exact: true }).fill('5.00');
             await summary.locator('form[wire\\:submit="recordPartial"]').getByRole('button', { name: variant.record, exact: true }).click();
-            await expect(main.locator('#history')).toContainText('5.00');
+            await expect(main.locator('#history').getByText(/(?:^|[^0-9])5\.00$/)).toBeVisible();
             await expect(main.locator('#history')).toHaveCount(1);
 
             const evidence = main.locator('#evidence');
