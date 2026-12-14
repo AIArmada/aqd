@@ -24,13 +24,20 @@ final readonly class CreateBudgetPeriod
             throw new AuthorizationException;
         }
 
-        return DB::transaction(fn (): BudgetPeriod => $profile->budgetPeriods()->create([
-            'starts_on' => Carbon::parse($data->startsOn)->toDateString(),
-            'ends_on' => Carbon::parse($data->endsOn)->toDateString(),
-            'income_minor' => $data->incomeMinor,
-            'essential_minor' => $data->essentialMinor,
-            'reserve_minor' => $data->reserveMinor,
-            'currency' => $data->currency,
-        ]));
+        return DB::transaction(function () use ($user, $profile, $data): BudgetPeriod {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
+                throw new AuthorizationException;
+            }
+
+            return $profile->budgetPeriods()->create([
+                'starts_on' => Carbon::parse($data->startsOn)->toDateString(),
+                'ends_on' => Carbon::parse($data->endsOn)->toDateString(),
+                'income_minor' => $data->incomeMinor,
+                'essential_minor' => $data->essentialMinor,
+                'reserve_minor' => $data->reserveMinor,
+                'currency' => $data->currency,
+            ]);
+        });
     }
 }

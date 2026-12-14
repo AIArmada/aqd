@@ -14,5 +14,6 @@ return [
     'beyond_horizon' => 'Belum selesai dalam 600 bulan', 'horizon_charges' => 'Anggaran caj sepanjang 600 bulan',
     'with_extra' => 'Dengan tambahan 10%', 'months_earlier' => ':months bulan lebih awal · :amount anggaran caj dijimatkan',
     'collect_first' => 'Terima dahulu', 'collect_first_intro' => 'Pertimbangkan untuk menerima bayaran balik ini sebelum meningkatkan bayaran. Ini hanya cadangan.',
-    'strategies' => ['due_date' => 'Tarikh akhir', 'snowball' => 'Bola salji', 'avalanche' => 'Longsoran', 'balanced' => 'Seimbang'],
+    'invalid_strategy' => 'Pilih strategi pelan yang sah.',
+    'strategies' => ['due_date' => 'Tarikh akhir', 'snowball' => 'Bola salji', 'avalanche' => 'Longsoran'],
 ];

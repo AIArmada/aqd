@@ -398,3 +398,15 @@ test('projection applies a finite charge cap before narrowing oversized charge a
     expect($projection['months_to_free'])->toBe(1)
         ->and($projection['total_estimated_charges_minor'])->toBe(1);
 });
+
+test('budget period defaults follow the workspace calendar date', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 16:30:00', 'UTC'));
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->update(['timezone' => 'Asia/Kuala_Lumpur']);
+
+    $this->actingAs($user);
+    Livewire::test(Index::class, ['profile' => $profile])
+        ->assertSet('startsOn', '2026-12-16')
+        ->assertSet('endsOn', '2027-01-15');
+});

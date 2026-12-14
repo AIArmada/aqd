@@ -14,5 +14,6 @@ return [
     'beyond_horizon' => 'Not repaid within 600 months', 'horizon_charges' => 'Estimated charges over 600 months',
     'with_extra' => 'With 10% extra', 'months_earlier' => ':months months earlier · :amount estimated charges saved',
     'collect_first' => 'Collect first', 'collect_first_intro' => 'Consider collecting these receivables before increasing repayments. This is advisory only.',
-    'strategies' => ['due_date' => 'Due date', 'snowball' => 'Snowball', 'avalanche' => 'Avalanche', 'balanced' => 'Balanced'],
+    'invalid_strategy' => 'Choose a valid plan strategy.',
+    'strategies' => ['due_date' => 'Due date', 'snowball' => 'Snowball', 'avalanche' => 'Avalanche'],
 ];

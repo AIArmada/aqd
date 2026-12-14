@@ -53,7 +53,7 @@ final class Show extends Component
         abort_unless($user instanceof User, 401);
         $strategy = PlanStrategy::tryFrom($this->strategy);
         if ($strategy === null) {
-            throw ValidationException::withMessages(['strategy' => 'Choose a valid plan strategy.']);
+            throw ValidationException::withMessages(['strategy' => __('plans.invalid_strategy')]);
         }
         $generatePlan->handle($user, $this->period, $strategy);
         $this->period->refresh();
