@@ -198,6 +198,7 @@ return [
     'borrowed' => 'Borrowed', 'charges' => 'Charges', 'paid' => 'Paid', 'remaining_principal' => 'Remaining principal', 'remaining_charges' => 'Remaining charges',
     'mark_settled' => 'Mark settled', 'settle_confirm' => 'Record the remaining balance as settled?',
     'write_off' => 'Write off', 'forgive' => 'Forgive', 'return' => 'Return', 'date' => 'Date', 'completion' => 'Completion',
+    'history_date_future' => 'The recorded date cannot be in the future in this workspace.',
     'completed_on' => 'Completed :date', 'why_reopen' => 'Why reopen?', 'optional_explanation' => 'Optional explanation', 'reopen' => 'Reopen',
     'optional_completion_note' => 'Optional completion note', 'mark_complete' => 'Mark complete', 'instalments' => 'Instalments',
     'schedule_against_balance' => 'Schedule payments against the current balance in :currency.', 'total_paid' => 'Total paid', 'next' => 'Next',

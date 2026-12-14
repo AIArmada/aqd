@@ -142,6 +142,7 @@ return [
         'isFractionable' => 'Pecahan kuantiti',
         'doneCriteria' => 'Kriteria penyelesaian',
         'returnedOn' => 'Tarikh pulangan',
+        'completedOn' => 'Tarikh penyelesaian',
         'occurredOn' => 'Tarikh transaksi',
         'paymentOccurredOn' => 'Tarikh bayaran',
         'currency' => 'Mata wang',

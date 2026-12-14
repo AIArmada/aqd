@@ -52,6 +52,10 @@ final readonly class CorrectQuantityReturn
                 throw ValidationException::withMessages(['return' => 'Only quantity returns can be corrected.']);
             }
 
+            if ($data->returnedOn > today($obligation->record->profile->timezone)->toDateString()) {
+                throw ValidationException::withMessages(['returnedOn' => __('promises.history_date_future')]);
+            }
+
             $before = $this->outstandingQuantity->forObligation($obligation);
             $lockedReturn->forceFill([
                 'status' => MovementStatus::Voided,

@@ -46,6 +46,10 @@ final readonly class ReturnQuantity
                 throw ValidationException::withMessages(['quantity' => 'Only quantity promises can record returns.']);
             }
 
+            if ($data->returnedOn > today($lockedObligation->record->profile->timezone)->toDateString()) {
+                throw ValidationException::withMessages(['returnedOn' => __('promises.history_date_future')]);
+            }
+
             $position = $this->outstandingQuantity->forObligation($lockedObligation);
             $quantity = $this->quantityValidator->assertCanReturn(
                 $lockedObligation->quantitySubject,

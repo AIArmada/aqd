@@ -67,7 +67,8 @@
                 @can('update', $record)
                 <form wire:submit="recordQuantityReturn" class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,10rem)_minmax(0,10rem)_minmax(0,1fr)_auto] sm:items-end">
                     <flux:input wire:model="quantityReturn" :label="__('promises.return')" placeholder="0" inputmode="decimal" />
-                    <flux:input wire:model="quantityReturnedOn" type="date" :label="__('promises.date')" />
+                    <flux:input wire:model="quantityReturnedOn" type="date" :label="__('promises.date')" required />
+                    <flux:error name="returnedOn" />
                     <flux:input wire:model="movementNote" :label="__('promises.note')" :placeholder="__('promises.optional_note')" />
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('promises.record') }}</flux:button>
                 </form>
@@ -91,6 +92,7 @@
             @else
                 @can('update', $record)
                 <form wire:submit="completeCommitment" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <flux:input wire:model="completedOn" type="date" :label="__('promises.date')" required />
                     <flux:input wire:model="completionNote" :label="__('promises.note')" :placeholder="__('promises.optional_completion_note')" />
                     <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('promises.mark_complete') }}</flux:button>
                 </form>

@@ -21,7 +21,7 @@ final readonly class RecordQuantityReturnData
     {
         return [
             'quantity' => ['required', 'string', 'regex:/^\d+(?:\.\d{1,4})?$/'],
-            'returnedOn' => ['required', 'date'],
+            'returnedOn' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:4000'],
         ];
     }

@@ -47,13 +47,19 @@ final readonly class CompleteCommitment
                 throw ValidationException::withMessages(['commitment' => 'This commitment is already complete.']);
             }
 
+            $localToday = today($lockedObligation->record->profile->timezone)->toDateString();
+            $completedOn = $data->completedOn ?? $localToday;
+            if ($completedOn > $localToday) {
+                throw ValidationException::withMessages(['completedOn' => __('promises.history_date_future')]);
+            }
+
             $before = [
                 'completed_at' => null,
                 'completion_note' => $subject->completion_note,
                 'obligation_status' => $lockedObligation->status->value,
             ];
             $subject->forceFill([
-                'completed_at' => Carbon::parse($data->completedOn)->endOfDay(),
+                'completed_at' => Carbon::parse($completedOn, 'UTC')->endOfDay(),
                 'completion_note' => $data->note,
             ])->save();
             $lockedObligation->forceFill([

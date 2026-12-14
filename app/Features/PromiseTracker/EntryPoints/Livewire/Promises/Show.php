@@ -112,6 +112,8 @@ final class Show extends Component
 
     public string $quantityReturnedOn = '';
 
+    public string $completedOn = '';
+
     public string $completionNote = '';
 
     public string $reopenReason = '';
@@ -158,7 +160,8 @@ final class Show extends Component
         $this->promiseTitle = $record->title;
         $this->promiseDueOn = $this->selectedObligation()->due_on?->toDateString();
         $this->paymentOccurredOn = today($profile->timezone)->toDateString();
-        $this->quantityReturnedOn = today($this->profile->timezone)->toDateString();
+        $this->quantityReturnedOn = $this->paymentOccurredOn;
+        $this->completedOn = $this->paymentOccurredOn;
         $this->reminderDate = today($this->profile->timezone)->addDay()->toDateString();
         $this->instalmentFirstDueOn = today($this->profile->timezone)->addMonthNoOverflow()->toDateString();
         $this->manualChargeOccurredOn = today($this->profile->timezone)->toDateString();
@@ -195,6 +198,7 @@ final class Show extends Component
         $this->promiseDueOn = $obligation->due_on?->toDateString();
         $this->paymentOccurredOn = today($this->profile->timezone)->toDateString();
         $this->quantityReturnedOn = $this->paymentOccurredOn;
+        $this->completedOn = $this->paymentOccurredOn;
         $this->manualChargeOccurredOn = $this->paymentOccurredOn;
         $this->reminderDate = today($this->profile->timezone)->addDay()->toDateString();
         $this->instalmentFirstDueOn = today($this->profile->timezone)->addMonthNoOverflow()->toDateString();
@@ -397,9 +401,11 @@ final class Show extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         $completeCommitment->handle($user, $this->commitmentObligation(), CompleteCommitmentData::fromInput([
+            'completedOn' => $this->completedOn,
             'note' => $this->completionNote,
         ]));
         $this->completionNote = '';
+        $this->completedOn = today($this->profile->timezone)->toDateString();
         $this->record->refresh();
     }
 
