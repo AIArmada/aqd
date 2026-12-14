@@ -88,7 +88,7 @@ final readonly class PartyExposure
         $obligations = Obligation::query()
             ->whereIn('record_id', $visibleRecords)
             ->with([
-                'shares' => fn ($shares) => $shares->withExists(['party as viewer_party_visible' => fn (Builder $party): Builder => $party->where('profile_id', $profileId)->visibleTo($viewer)]),
+                'shares' => fn ($shares) => $shares->withExists(['party as viewer_party_visible' => fn (Builder $party): Builder => $party->whereIn('parties.id', clone $visiblePartyIds)]),
                 'record.partyLinks' => fn ($links) => $links->whereIn('party_id', clone $visiblePartyIds),
             ])
             ->get();

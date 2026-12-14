@@ -101,3 +101,21 @@ test('unfinished capture is private to the signed-in user and profile and only r
         ->call('discardDraft')
         ->assertDontSee(__('promises.draft_available'));
 });
+
+test('stale capture tabs cannot replace or discard a newer saved draft', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $first = Livewire::actingAs($user)->test(Create::class, ['profile' => $profile]);
+    $second = Livewire::actingAs($user)->test(Create::class, ['profile' => $profile]);
+    $first->set('partyName', 'First draft')->set('amount', '15.00')->call('saveDraft')->assertHasNoErrors();
+    $second->set('partyName', 'Second draft')->call('saveDraft')->assertHasErrors('draft')->assertSet('partyName', 'Second draft');
+    $second->call('resumeDraft')->assertSet('partyName', 'First draft')->set('partyName', 'Updated draft')->call('saveDraft')->assertHasNoErrors();
+    $first->call('discardDraft')->assertHasErrors('draft');
+    $first->call('saveDraft')->assertHasErrors('draft');
+    $first->call('save')->assertRedirect();
+
+    Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])
+        ->call('resumeDraft')->assertSet('partyName', 'Updated draft')
+        ->call('discardDraft')->assertHasNoErrors()->assertDontSee(__('promises.draft_available'));
+    expect($profile->records()->count())->toBe(1);
+});

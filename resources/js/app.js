@@ -6,7 +6,7 @@ function registerDirtyForm() {
     }
 
     dirtyFormRegistered = true;
-    window.Alpine.data('dirtyForm', (state) => ({
+    window.Alpine.data('dirtyForm', (state, confirmationMessage) => ({
         state,
         original: null,
         initialized: false,
@@ -21,6 +21,11 @@ function registerDirtyForm() {
             window.addEventListener('beforeunload', this.beforeUnload);
             document.addEventListener('livewire:navigate', this.confirmNavigation);
             this.syncWarning();
+        },
+
+        destroy() {
+            window.removeEventListener('beforeunload', this.beforeUnload);
+            document.removeEventListener('livewire:navigate', this.confirmNavigation);
         },
 
         snapshot() {
@@ -45,7 +50,7 @@ function registerDirtyForm() {
         },
 
         confirmNavigation(event) {
-            if (this.isDirty() && !window.confirm('You have unsaved changes. Leave this page?')) {
+            if (this.isDirty() && !window.confirm(confirmationMessage)) {
                 event.preventDefault();
             }
         },

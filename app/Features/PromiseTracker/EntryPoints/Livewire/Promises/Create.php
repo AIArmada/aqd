@@ -19,7 +19,9 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -60,6 +62,9 @@ final class Create extends Component
     #[Locked]
     public bool $draftLoaded = false;
 
+    #[Locked]
+    public ?string $draftRevision = null;
+
     public function mount(FinancialProfile $profile): void
     {
         $this->profile = $profile;
@@ -67,6 +72,8 @@ final class Create extends Component
 
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
+
+        $this->draftRevision = $this->storedDraftRevision($user);
 
         /** @var array<string, string> $prefill */
         $prefill = session()->pull('promise-prefill.'.$user->getKey().'.'.$profile->getKey(), []);
@@ -107,6 +114,7 @@ final class Create extends Component
 
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($partyId), 404);
         $party = $this->profile->parties()->inNamespace($this->visibility->partyOwnerId($user->getKey()))
             ->whereKey($partyId)
             ->where('status', PartyStatus::Active->value)
@@ -135,7 +143,7 @@ final class Create extends Component
 
         $record = $createPromise->handle($user, $this->profile, $data);
 
-        if ($this->draftLoaded) {
+        if ($this->draftLoaded && $this->draftRevision === $this->storedDraftRevision($user)) {
             session()->forget($this->draftKey($user));
         }
 
@@ -148,6 +156,11 @@ final class Create extends Component
         Gate::authorize('createObligation', $this->profile);
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
+
+        $currentRevision = $this->storedDraftRevision($user);
+        if ($currentRevision !== $this->draftRevision || ($currentRevision !== null && ! $this->draftLoaded)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
 
         $input = $this->captureInput();
         Validator::make($input, [
@@ -168,8 +181,10 @@ final class Create extends Component
             'doneCriteria' => ['nullable', 'string', 'max:4000'],
         ])->validate();
 
-        session()->put($this->draftKey($user), $input);
+        $this->draftRevision = (string) Str::uuid();
+        session()->put($this->draftKey($user), ['revision' => $this->draftRevision, 'input' => $input]);
         $this->draftLoaded = true;
+        $this->resetValidation('draft');
         $this->dispatch('promise-draft-saved');
     }
 
@@ -180,8 +195,12 @@ final class Create extends Component
         abort_unless($user instanceof User, 401);
 
         /** @var array{partyName: string, partyId: ?string, purpose: string, direction: string, subjectType: string, amount: string, currency: string, dueOn: ?string, note: string, visibility: string, quantityName: string, quantityTotal: string, quantityUnit: string, isFractionable: bool, doneCriteria: string}|null $draft */
-        $draft = session()->get($this->draftKey($user));
-        if ($draft === null) {
+        $draft = session()->get($this->draftKey($user).'.input');
+        $this->draftRevision = $this->storedDraftRevision($user);
+        if ($draft === null || $this->draftRevision === null) {
+            $this->draftLoaded = false;
+            $this->resetValidation('draft');
+
             return;
         }
 
@@ -224,13 +243,26 @@ final class Create extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
 
+        if ($this->draftRevision !== $this->storedDraftRevision($user)) {
+            throw ValidationException::withMessages(['draft' => __('promises.draft_conflict')]);
+        }
+
         session()->forget($this->draftKey($user));
+        $this->draftRevision = null;
         $this->draftLoaded = false;
+        $this->resetValidation('draft');
     }
 
     private function draftKey(User $user): string
     {
         return 'promise-draft.'.$user->getKey().'.'.$this->profile->getKey();
+    }
+
+    private function storedDraftRevision(User $user): ?string
+    {
+        $revision = session()->get($this->draftKey($user).'.revision');
+
+        return is_string($revision) ? $revision : null;
     }
 
     /** @return array<string, string|bool|null> */

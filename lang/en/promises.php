@@ -25,6 +25,8 @@ return [
     'back_to_promises' => '← Back to promises',
     'draft_description' => 'Save an unfinished promise privately in this sign-in session. It is not a recorded promise and does not affect your balances.',
     'draft_available' => 'A saved draft is available.',
+    'draft_conflict' => 'The saved draft has changed. Resume it or open a fresh capture before replacing or discarding it. Your current form has not been lost.',
+    'unsaved_changes_confirm' => 'You have unsaved changes. Leave this page?',
     'resume_draft' => 'Resume draft',
     'resume_draft_confirm' => 'Replace the current form with your saved draft?',
     'discard_draft' => 'Discard draft',
