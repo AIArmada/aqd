@@ -210,7 +210,7 @@ test('large exports are queued above the synchronous row cap', function () {
     $downloadUrl = (string) $response->json('download_url');
     $exportId = basename((string) parse_url($downloadUrl, PHP_URL_PATH));
     Storage::disk('private')->put(ProfileExportStorage::path($profile->getKey(), $exportId, 'json'), new ProfileExportManifest($profile->getKey(), $user->getKey(), [], [], [], [])->toJson()."\nprivate export");
-    $download = $this->actingAs($user)->get($downloadUrl)->assertOk();
+    $download = $this->actingAs($user)->get($downloadUrl)->assertOk()->assertStreamedContent('private export');
     expect($download->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $this->actingAs($user)->get(str_replace('signature=', 'signature=invalid', $downloadUrl))->assertNotFound();
     $this->actingAs($member)->get($downloadUrl)->assertNotFound();

@@ -162,6 +162,7 @@ final class NotificationCenter extends Component
     private function notificationForUser(string $notificationId): DatabaseNotification
     {
         abort_unless(Str::isUuid($notificationId), 404);
+
         return app(NotificationVisibilityQuery::class)->forUser($this->user())->whereKey($notificationId)->firstOrFail();
     }
 
