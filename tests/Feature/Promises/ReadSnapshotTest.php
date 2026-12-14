@@ -7,8 +7,11 @@ use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
+use App\Features\PromiseTracker\Domain\Queries\ProfileExportManifest;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\ProfileMember;
+use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -71,6 +74,48 @@ test('an export rejects concurrent disclosure revocation after reading a consist
         expect($revoked)->toBeTrue()
             ->and($member->fresh()->revoked_at)->not->toBeNull()
             ->and($record->fresh())->not->toBeNull();
+    } finally {
+        DB::purge('snapshot_writer');
+    }
+});
+
+test('export manifest authorization rejects a combination that was never simultaneously visible', function () {
+    $owner = User::factory()->create();
+    $viewer = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $profile->getKey(), 'user_id' => $viewer->getKey(),
+        'role' => MemberRole::Viewer, 'accepted_at' => now(),
+    ]);
+    $record = Record::factory()->create([
+        'profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(),
+        'visibility' => RecordVisibility::Shared,
+    ]);
+    $party = Party::factory()->create([
+        'profile_id' => $profile->getKey(), 'private_owner_id' => $owner->getKey(),
+    ]);
+    $manifest = new ProfileExportManifest($profile->getKey(), $viewer->getKey(), [$record->getKey()], [], [], [$party->getKey()]);
+    config(['database.connections.snapshot_writer' => config('database.connections.pgsql')]);
+    $writer = DB::connection('snapshot_writer');
+    $switched = false;
+    DB::listen(function (QueryExecuted $query) use ($writer, $record, $party, &$switched): void {
+        if ($switched || $query->connectionName !== 'pgsql'
+            || ! str_contains($query->sql, 'from "records"') || ! str_contains($query->sql, 'count(*)')) {
+            return;
+        }
+
+        $switched = true;
+        $writer->transaction(function () use ($writer, $record, $party): void {
+            $writer->table('records')->where('id', $record->getKey())->update(['visibility' => RecordVisibility::Private->value]);
+            $writer->table('parties')->where('id', $party->getKey())->update(['private_owner_id' => null]);
+        });
+    });
+
+    try {
+        expect(app(ProfileExport::class)->manifestVisible($profile, $viewer, $manifest))->toBeFalse()
+            ->and($switched)->toBeTrue()
+            ->and($record->fresh()->visibility)->toBe(RecordVisibility::Private)
+            ->and($party->fresh()->private_owner_id)->toBeNull();
     } finally {
         DB::purge('snapshot_writer');
     }

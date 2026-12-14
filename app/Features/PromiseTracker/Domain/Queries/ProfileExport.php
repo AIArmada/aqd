@@ -159,6 +159,11 @@ final readonly class ProfileExport
             return false;
         }
 
+        return app(ReadSnapshot::class)->run(fn (): bool => $this->scopeVisible($profile, $viewer, $manifest));
+    }
+
+    private function scopeVisible(FinancialProfile $profile, User $viewer, ProfileExportManifest $manifest): bool
+    {
         $accessible = $this->departedCreator
             ? (new DepartedWorkspaceQuery)->forUser($viewer)->where('profile_id', $profile->getKey())->exists()
             : app(ProfileAccess::class)->accessibleProfiles($viewer)->whereKey($profile->getKey())->exists();
