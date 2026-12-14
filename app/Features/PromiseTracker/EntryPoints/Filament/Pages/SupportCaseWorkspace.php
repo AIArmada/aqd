@@ -85,14 +85,19 @@ class SupportCaseWorkspace extends Page
         $parties = [];
         $members = [];
         $invites = [];
+        $recordIds = [];
+        $partyIds = [];
+        $attachmentIds = [];
 
         if ($canViewRecords) {
             $sharedRecords = Record::query()->where('records.profile_id', $profile->getKey())->where('visibility', RecordVisibility::Shared->value);
-            $records = (clone $sharedRecords)->with([
+            $visibleRecords = (clone $sharedRecords)->with([
                 'obligations.moneyMovements',
                 'obligations.quantityReturns',
                 'obligations.quantitySubject',
-            ])->get()->map(fn (Record $record) => [
+            ])->get();
+            $recordIds = $visibleRecords->modelKeys();
+            $records = $visibleRecords->map(fn (Record $record) => [
                 'title' => $record->title,
                 'obligations' => $record->obligations->map(fn (Obligation $obligation) => [
                     'title' => $obligation->title,
@@ -118,7 +123,9 @@ class SupportCaseWorkspace extends Page
                 ])->all(),
             ])->all();
 
-            $parties = $profile->parties()->inNamespace(null)->with(['contacts', 'paymentDestinations'])->get()->map(
+            $visibleParties = $profile->parties()->inNamespace(null)->with(['contacts', 'paymentDestinations'])->get();
+            $partyIds = $visibleParties->modelKeys();
+            $parties = $visibleParties->map(
                 fn (Party $party): array => [
                     'name' => $party->display_name,
                     'contacts' => $party->contacts->map(fn (PartyContact $contact): array => ['label' => $contact->label, 'value' => $contact->value])->all(),
@@ -126,13 +133,16 @@ class SupportCaseWorkspace extends Page
                 ],
             )->all();
 
-            $attachments = app(AttachmentVisibilityQuery::class)->forRecords($profile, (clone $sharedRecords)->select('records.id'))->latest('created_at')->get([
+            $visibleAttachments = app(AttachmentVisibilityQuery::class)->forRecords($profile, (clone $sharedRecords)->select('records.id'))->latest('created_at')->get([
+                'id',
                 'original_name',
                 'category',
                 'mime',
                 'size_bytes',
                 'created_at',
-            ])->map(fn (Attachment $attachment): array => [
+            ]);
+            $attachmentIds = $visibleAttachments->modelKeys();
+            $attachments = $visibleAttachments->map(fn (Attachment $attachment): array => [
                 'original_name' => $attachment->original_name,
                 'category' => $attachment->category->value,
                 'mime' => $attachment->mime,
@@ -178,6 +188,13 @@ class SupportCaseWorkspace extends Page
         Gate::forUser($actor)->authorize('view', $case);
         abort_if($canViewRecords && ! $actor->can('profileRecord.view'), 403);
         abort_if($canViewMembers && ! $actor->can('profileMember.view'), 403);
+
+        if ($canViewRecords) {
+            $currentRecords = Record::query()->where('records.profile_id', $profile->getKey())->where('visibility', RecordVisibility::Shared->value);
+            abort_if(array_diff($recordIds, (clone $currentRecords)->pluck('id')->all()) !== [], 403);
+            abort_if(array_diff($partyIds, $profile->parties()->inNamespace(null)->pluck('id')->all()) !== [], 403);
+            abort_if(array_diff($attachmentIds, app(AttachmentVisibilityQuery::class)->forRecords($profile, $currentRecords->select('records.id'))->pluck('attachments.id')->all()) !== [], 403);
+        }
 
         $this->auditWorkspaceViewOnce($case, $grant, $actor, $canViewRecords || $canViewMembers);
 

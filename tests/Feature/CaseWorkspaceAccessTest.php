@@ -553,3 +553,46 @@ test('native support case creation reuses the localized resource schema', functi
         ->and($case->opened_by)->toBe($agent->getKey())
         ->and(SupportAuditEntry::query()->where('case_id', $case->getKey())->where('actor_id', $agent->getKey())->exists())->toBeTrue();
 });
+
+test('workspace fails closed when a loaded record becomes private during rendering', function () {
+    $agent = workspaceStaff('support_agent');
+    $lead = workspaceStaff('support_lead');
+    $profile = FinancialProfile::factory()->create();
+    $case = SupportCase::factory()->create([
+        'profile_id' => $profile->getKey(),
+        'opened_by' => $agent->getKey(),
+    ]);
+    $record = Record::factory()->create([
+        'profile_id' => $profile->getKey(),
+        'title' => 'No longer shared record',
+        'visibility' => RecordVisibility::Shared,
+    ]);
+    $case->grants()->create([
+        'requested_by' => $agent->getKey(),
+        'approved_by' => $lead->getKey(),
+        'status' => SupportAccessGrantStatus::Approved,
+        'starts_at' => now()->subMinute(),
+        'expires_at' => now()->addMinutes(30),
+    ]);
+    $changedDuringRender = false;
+
+    DB::listen(function (QueryExecuted $query) use ($record, &$changedDuringRender): void {
+        if ($changedDuringRender || ! str_contains($query->sql, 'from "attachments"')) {
+            return;
+        }
+
+        $changedDuringRender = true;
+        DB::table('records')->where('id', $record->getKey())->update(['visibility' => RecordVisibility::Private->value]);
+    });
+
+    $this->actingAs($agent, 'web')->withSession([
+        'staff_mfa_verified_user_id' => (string) $agent->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $agent->getAppAuthenticationSecret()),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get("/admin/support-cases/{$case->getKey()}/workspace")
+        ->assertForbidden()
+        ->assertDontSee('No longer shared record');
+
+    expect($changedDuringRender)->toBeTrue()
+        ->and(SupportAuditEntry::query()->where('case_id', $case->getKey())->where('action', 'profile_data.viewed')->exists())->toBeFalse();
+});
