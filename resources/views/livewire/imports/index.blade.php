@@ -40,6 +40,48 @@
         </section>
     @endcan
 
+    @can('createObligation', $profile)
+        <section class="app-card rounded-2xl p-5 sm:p-7">
+            <flux:heading size="lg">{{ __('app.reconciliation_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('app.reconciliation_intro') }}</flux:text>
+
+            <div class="mt-4 space-y-2">
+                @forelse ($reconciliation['awaiting_confirmation'] as $awaiting)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900" wire:key="awaiting-{{ $awaiting['id'] }}">
+                        <span>
+                            {{ $awaiting['obligation_title'] }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($awaiting['amount_minor'], $awaiting['currency']) }} · {{ $awaiting['occurred_on'] }}
+                            @if ($awaiting['source_reference']) · {{ $awaiting['source_reference'] }} @endif
+                            @if ($awaiting['reported_by_name']) · {{ $awaiting['reported_by_name'] }} @endif
+                        </span>
+                        <span class="flex gap-3">
+                            <button type="button" wire:click="confirmMovement('{{ $awaiting['id'] }}')" wire:confirm="{{ __('app.reconciliation_title') }}?" wire:loading.attr="disabled" class="font-semibold text-emerald-700 hover:underline">{{ __('app.confirm_movement') }}</button>
+                            <button type="button" wire:click="dismissMovement('{{ $awaiting['id'] }}')" wire:confirm="{{ __('app.reconciliation_title') }}?" wire:loading.attr="disabled" class="text-red-700 hover:underline">{{ __('app.dismiss_movement') }}</button>
+                        </span>
+                    </div>
+                @empty
+                    <p class="text-sm text-zinc-500">{{ __('app.nothing_to_reconcile') }}</p>
+                @endforelse
+            </div>
+
+            @if ($reconciliation['duplicate_references'] !== [])
+                <div class="mt-4 text-sm">
+                    <div class="font-medium">{{ __('app.duplicate_references') }}</div>
+                    @foreach ($reconciliation['duplicate_references'] as $duplicate)
+                        <div class="mt-1 text-amber-800 dark:text-amber-200">{{ $duplicate['source_reference'] }} · {{ $duplicate['currency'] }} · ×{{ $duplicate['count'] }}</div>
+                    @endforeach
+                </div>
+            @endif
+
+            @if ($reconciliation['unmatched_imports'] !== [])
+                <div class="mt-4 text-sm">
+                    <div class="font-medium">{{ __('app.unmatched_imports') }} ({{ count($reconciliation['unmatched_imports']) }})</div>
+                </div>
+            @endif
+
+            <p class="mt-3 text-xs text-zinc-500">{{ __('app.confirmed_without_reference') }}: {{ $reconciliation['confirmed_without_reference_90d'] }}</p>
+        </section>
+    @endcan
+
     @forelse ($batches as $batch)
         <section class="app-card overflow-hidden rounded-2xl">
             <div class="border-b border-zinc-200/80 px-5 py-5 dark:border-zinc-700/80"><flux:heading size="lg">{{ $batch->filename }}</flux:heading><flux:text class="mt-1 text-sm">{{ __('app.import_rows', ['count' => $batch->row_count]) }}</flux:text></div>

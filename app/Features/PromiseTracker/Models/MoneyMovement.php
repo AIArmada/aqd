@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $period_key
  * @property string|null $source_reference
  * @property VerificationLevel $verification_level
+ * @property int|string $aggregate_count
  * @property array<string, mixed>|null $calculation
  * @property string|null $void_reason
  * @property-read Collection<int, Attachment> $attachments

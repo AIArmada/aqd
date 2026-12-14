@@ -14,11 +14,15 @@ use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
 use App\Features\PromiseTracker\Actions\Imports\DismissImportRow;
 use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
 use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
+use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
+use App\Features\PromiseTracker\Actions\Money\DismissProposedMovement;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Queries\PaymentReconciliation;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
+use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
@@ -134,6 +138,30 @@ final class Index extends Component
         $this->redirectRoute('promises.index', ['profile' => $profile], navigate: true);
     }
 
+    public function confirmMovement(string $movementId, ConfirmProposedMovement $confirm): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($movementId), 404);
+        $movement = MoneyMovement::query()
+            ->whereKey($movementId)
+            ->whereHas('obligation.record', fn (Builder $query): Builder => $query->where('profile_id', $this->profile->getKey()))
+            ->firstOrFail();
+        $confirm->handle($user, $movement);
+    }
+
+    public function dismissMovement(string $movementId, DismissProposedMovement $dismiss): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless(Str::isUuid($movementId), 404);
+        $movement = MoneyMovement::query()
+            ->whereKey($movementId)
+            ->whereHas('obligation.record', fn (Builder $query): Builder => $query->where('profile_id', $this->profile->getKey()))
+            ->firstOrFail();
+        $dismiss->handle($user, $movement);
+    }
+
     public function confirm(string $rowId, ConfirmImportRow $confirmImportRow): void
     {
         $user = Auth::user();
@@ -167,6 +195,7 @@ final class Index extends Component
             ->get();
 
         return view('livewire.imports.index', [
+            'reconciliation' => app(PaymentReconciliation::class)->forProfile($this->profile, $user),
             'assignableObligations' => $assignableObligations,
             'batches' => $this->profile->importBatches()->where('created_by', $user->getKey())
                 ->with([

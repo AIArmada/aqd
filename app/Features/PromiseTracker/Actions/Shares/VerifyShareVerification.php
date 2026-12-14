@@ -21,7 +21,7 @@ final readonly class VerifyShareVerification
 
     public function handle(RecordShare $share, ShareVerificationData $data): RecordShare
     {
-        return DB::transaction(function () use ($share, $data): RecordShare {
+        $mismatch = DB::transaction(function () use ($share, $data): bool {
             $record = $this->writeLock->record((string) $share->record_id);
             $record->loadMissing('profile');
             $lockedShare = RecordShare::query()->active()->where('record_id', $record->getKey())->whereKey($share->getKey())->lockForUpdate()->firstOrFail();
@@ -39,7 +39,8 @@ final readonly class VerifyShareVerification
             $expected = hash('sha256', $lockedShare->getKey().':'.$data->code);
             if (! hash_equals($expected, $lockedShare->verification_code_hash)) {
                 $lockedShare->forceFill(['verification_attempts' => $lockedShare->verification_attempts + 1])->save();
-                throw ValidationException::withMessages(['code' => 'That verification code is incorrect.']);
+
+                return true;
             }
 
             $lockedShare->forceFill([
@@ -58,7 +59,13 @@ final readonly class VerifyShareVerification
                 after: ['record_id' => $record->getKey(), 'share_id' => $lockedShare->getKey(), 'verification_level' => ShareVerificationLevel::Verified->value],
             );
 
-            return $lockedShare->refresh();
+            return false;
         });
+
+        if ($mismatch) {
+            throw ValidationException::withMessages(['code' => 'That verification code is incorrect.']);
+        }
+
+        return $share->refresh();
     }
 }

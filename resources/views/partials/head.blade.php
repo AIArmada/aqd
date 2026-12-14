@@ -7,6 +7,8 @@
     {{ filled($title ?? null) ? $title.' - '.config('app.name') : config('app.name') }}
 </title>
 
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#18181b">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

@@ -18,6 +18,7 @@ public boundary is worth introducing.
 | Consistent export snapshots | `Actions/Exports` |
 | Record shares, disputes and guest responses | `Actions/Shares` |
 | Structured proposals and counters | `Actions/Proposals`, `Persistence/ProposalLifecycle` |
+| Trusted contacts and legacy handover | `Actions/Continuity` |
 | Evidence attachments | `Actions/Evidence` |
 | Parties, contacts, payment destinations | `Actions/Parties` |
 | Profiles, members, invites, tokens, exchange rates | `Actions/Profiles` |
