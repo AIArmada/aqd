@@ -545,3 +545,29 @@ test('profile and counterparty totals fail explicitly rather than silently satur
         ->assertUnprocessable()
         ->assertJsonPath('message', __('promises.money_range_exceeded'));
 });
+
+test('archived quantity promises reject returns and corrections without changing history', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Archived quantity',
+        'direction' => Direction::Payable->value,
+        'subjectType' => SubjectType::Quantity->value,
+        'quantityName' => 'Books',
+        'quantityTotal' => '3',
+        'quantityUnit' => 'items',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $date = today($profile->timezone)->toDateString();
+    $data = RecordQuantityReturnData::fromInput(['quantity' => '1', 'returnedOn' => $date, 'note' => null]);
+    $original = app(ReturnQuantity::class)->handle($user, $obligation, $data);
+    $record->forceFill(['is_archived' => true])->save();
+
+    expect(fn () => app(ReturnQuantity::class)->handle($user, $obligation, $data))->toThrow(ValidationException::class)
+        ->and(fn () => app(CorrectQuantityReturn::class)->handle($user, $original, CorrectQuantityReturnData::fromInput([
+            'quantity' => '2', 'returnedOn' => $date, 'note' => null, 'reason' => 'Count correction',
+        ])))->toThrow(ValidationException::class)
+        ->and($obligation->quantityReturns()->count())->toBe(1)
+        ->and($original->fresh()->status)->toBe(MovementStatus::Confirmed)
+        ->and(app(OutstandingQuantity::class)->forObligation($obligation->fresh())['remaining'])->toBe('2.0000');
+});

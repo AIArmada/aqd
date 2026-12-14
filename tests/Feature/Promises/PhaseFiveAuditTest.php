@@ -294,13 +294,14 @@ test('movement API does not disclose private obligations to a workspace owner', 
 });
 
 test('owner API credentials expire at the issued boundary and cannot be used again', function () {
-    $this->freezeTime();
+    $this->travelTo(now()->startOfSecond());
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $token = app(CreateApiToken::class)->handle($owner, $profile, CreateApiTokenData::fromInput(['name' => 'Expiring integration']));
     $plainToken = (string) $token->getAttribute('plain_token');
     expect($token->expires_at->equalTo(now()->addDays(ApiToken::LIFETIME_DAYS)))->toBeTrue()
-        ->and($token->toArray())->not->toHaveKeys(['token_hash', 'plain_token']);
+        ->and($token->toArray())->not->toHaveKey('token_hash')
+        ->and($token->toArray())->not->toHaveKey('plain_token');
 
     $this->withHeader('Authorization', 'Bearer '.$plainToken)->getJson('/api/v1/promises')->assertOk();
     $this->travelTo($token->expires_at);

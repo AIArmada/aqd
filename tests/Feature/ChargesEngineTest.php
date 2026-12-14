@@ -1133,3 +1133,41 @@ test('future dates and archived promises cannot mutate confirmed money history',
         ->and($obligation->moneyMovements()->count())->toBe(1)
         ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1000);
 });
+
+test('a dismissed penalty is not recreated unchanged but a material balance change permits a fresh proposal', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Dismissed penalty',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+        'dueOn' => '2026-01-31',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.10000000',
+        'penalty_kind' => 'percent_of_overdue',
+        'penalty_value' => 500,
+    ]);
+    $date = CarbonImmutable::parse('2026-02-01');
+    app(GenerateCharges::class)->forObligation($obligation, $date);
+    $penalty = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->sole();
+    app(DismissProposedMovement::class)->handle($user, $penalty);
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), $date);
+    expect($obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->count())->toBe(1)
+        ->and($penalty->fresh()->period_key)->not->toBeNull();
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(100, 'MYR', today($profile->timezone)->toDateString()));
+    app(GenerateCharges::class)->forObligation($obligation->fresh(), $date);
+
+    expect($penalty->fresh()->period_key)->toBeNull()
+        ->and($penalty->fresh()->status)->toBe(MovementStatus::Voided)
+        ->and($penalty->fresh()->void_reason)->toBe('Dismissed proposal')
+        ->and($obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->where('status', MovementStatus::Proposed->value)->sole()->amount_minor)->toBe(45);
+});
