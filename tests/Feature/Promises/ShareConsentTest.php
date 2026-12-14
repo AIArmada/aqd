@@ -127,7 +127,9 @@ test('share page exposes confirmed history and terms without private evidence na
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
 
     $response = $this->get(route('shares.show', ['token' => $share['token']]));
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $response->assertOk()
+        ->assertHeader('Referrer-Policy', 'no-referrer')
         ->assertSee('Shared terms')
         ->assertSee('Recording profile owes the counterparty')
         ->assertDontSee('You owe them')
