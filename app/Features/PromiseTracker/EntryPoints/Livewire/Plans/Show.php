@@ -60,6 +60,7 @@ final class Show extends Component
         }
         $generatePlan->handle($user, $this->period, $strategy);
         $this->period->refresh();
+        session()->flash('plan-generated', true);
     }
 
     public function render(PlanProgress $planProgress, RecordVisibilityQuery $recordVisibilityQuery, PromiseFreeProjection $promiseFreeProjection): View

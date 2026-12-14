@@ -27,6 +27,18 @@ const variants = [
         saveNote: 'Save private note',
         noteSaved: 'Private note saved.',
         statement: 'Download CSV statement',
+        plans: 'Plans',
+        plansTitle: 'Budgets and plans',
+        income: 'Income',
+        essentials: 'Essentials',
+        reserve: 'Reserve',
+        starts: 'Starts',
+        ends: 'Ends',
+        createPeriod: 'Create period',
+        generate: 'Generate plan',
+        generatePrompt: 'Generate a plan to see suggested allocations.',
+        planTitle: 'Repayment plan',
+        planSaved: 'Plan generated. Promise balances are unchanged.',
     },
     {
         locale: 'ms',
@@ -53,6 +65,18 @@ const variants = [
         saveNote: 'Simpan nota peribadi',
         noteSaved: 'Nota peribadi disimpan.',
         statement: 'Muat turun penyata CSV',
+        plans: 'Pelan',
+        plansTitle: 'Belanjawan dan pelan',
+        income: 'Pendapatan',
+        essentials: 'Keperluan asas',
+        reserve: 'Simpanan',
+        starts: 'Bermula',
+        ends: 'Berakhir',
+        createPeriod: 'Cipta tempoh',
+        generate: 'Jana pelan',
+        generatePrompt: 'Jana pelan untuk melihat agihan yang dicadangkan.',
+        planTitle: 'Pelan pembayaran balik',
+        planSaved: 'Pelan dijana. Baki janji tidak berubah.',
     },
 ];
 
@@ -150,6 +174,7 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             console.log(variant.locale + ' ' + variant.name + ' capture submission: ' + (Date.now() - captureStarted) + 'ms');
             await expectNoOverflow(page);
 
+            const promiseUrl = page.url();
             const summary = main.locator('#promise-summary');
             await summary.getByLabel(variant.payment, { exact: true }).fill('5.00');
             await summary.locator('form[wire\\:submit="recordPartial"]').getByRole('button', { name: variant.record, exact: true }).click();
@@ -189,6 +214,29 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             expect(csv).toContain(party);
             expect(csv).toMatch(/current_balance,,,,to_pay,,,MYR,2000,/);
             expect(csv).not.toContain(note);
+            const plansLink = navigation.getByRole('link', { name: variant.plans, exact: true }).first();
+            await plansLink.focus();
+            await plansLink.press('Enter');
+            await expect(page).toHaveURL(/\/plans$/);
+            await expect(main.getByText(variant.plansTitle, { exact: true }).first()).toBeVisible();
+            const year = 2031 + (variant.locale === 'ms' ? 2 : 0) + (variant.mobile ? 1 : 0);
+            await main.getByLabel(variant.starts, { exact: true }).fill(year + '-01-01');
+            await main.getByLabel(variant.ends, { exact: true }).fill(year + '-01-31');
+            await main.getByLabel(variant.income, { exact: true }).fill('100000.00');
+            await main.getByLabel(variant.essentials, { exact: true }).fill('0.00');
+            await main.getByLabel(variant.reserve, { exact: true }).fill('0.00');
+            const createPeriod = main.getByRole('button', { name: variant.createPeriod, exact: true });
+            await createPeriod.focus();
+            await createPeriod.press('Enter');
+            await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
+            await expect(main.getByText(variant.planTitle, { exact: true }).first()).toBeVisible();
+            await expect(main.getByText(variant.generatePrompt, { exact: true })).toBeVisible();
+            await main.getByRole('button', { name: variant.generate, exact: true }).click();
+            await expect(main.getByRole('status').filter({ hasText: variant.planSaved })).toBeVisible();
+            await expect(main.getByText(variant.generatePrompt, { exact: true })).toHaveCount(0);
+            await expectNoOverflow(page);
+            await page.goto(promiseUrl);
+            await expect(main.locator('#promise-summary').getByText(/(?:^|[^0-9])20\.00$/).first()).toBeVisible();
             expect(pageErrors).toEqual([]);
         });
     });

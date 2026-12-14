@@ -27,6 +27,10 @@
                 </div>
             @endcan
         </div>
+        @if (session('plan-generated'))
+            <div role="status" class="px-5 py-3 text-sm text-emerald-700 dark:text-emerald-300">{{ __('plans.generated') }}</div>
+        @endif
+        <flux:error name="strategy" />
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             @forelse ($plan?->allocations ?? [] as $allocation)
                 @php($line = $progress[$allocation->id] ?? ['planned_minor' => $allocation->planned_minor, 'paid_minor' => 0])
