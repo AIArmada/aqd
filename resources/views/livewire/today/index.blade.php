@@ -77,7 +77,7 @@
 
     <section class="app-card space-y-5 rounded-2xl p-5">
         <flux:heading size="lg">{{ __('today.attention') }}</flux:heading>
-        @foreach (['overdue' => $overdue, 'due-soon' => $dueSoon, 'disputed' => $disputed] as $filter => $items)
+        @foreach (['overdue' => $overdue, 'due-soon' => $dueSoon, 'disputed' => $disputed, 'proposed' => $proposed, 'returns' => $returns, 'instalments' => $instalments] as $filter => $items)
             <div class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
                     <flux:heading>{{ __('promises.filters.'.$filter) }}</flux:heading>
@@ -90,6 +90,12 @@
                 @endforelse
             </div>
         @endforeach
+        @if ($pendingImports > 0)
+            <div class="space-y-2">
+                <flux:heading>{{ __('today.statement_proposals') }}</flux:heading>
+                <a href="{{ route('imports.index', $profile) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ trans_choice('today.pending_imports', $pendingImports) }}</a>
+            </div>
+        @endif
     </section>
 
     <div class="flex flex-wrap gap-3">

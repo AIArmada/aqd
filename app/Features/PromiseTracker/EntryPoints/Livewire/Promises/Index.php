@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
 use App\Features\PromiseTracker\Domain\Queries\DueDateQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
+use App\Features\PromiseTracker\Domain\Queries\RecordAttentionQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordStatusQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
@@ -172,6 +173,9 @@ final class Index extends Component
                 ->whereDoesntHave('obligations', fn (Builder $query): Builder => $query->where('status', '!=', ObligationStatus::Settled->value)),
             RecordArchiveFilter::DueSoon => app(DueDateQuery::class)->dueSoon($records),
             RecordArchiveFilter::Overdue => app(DueDateQuery::class)->overdue($records),
+            RecordArchiveFilter::Proposed => app(RecordAttentionQuery::class)->proposedMovements($records),
+            RecordArchiveFilter::Returns => app(RecordAttentionQuery::class)->openReturns($records),
+            RecordArchiveFilter::Instalments => app(RecordAttentionQuery::class)->unpaidInstalments($records),
             RecordArchiveFilter::All => $records,
         };
     }

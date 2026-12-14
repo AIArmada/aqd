@@ -13,6 +13,8 @@ return [
     'no_plan' => 'Tiada tempoh belanjawan semasa. Anda boleh merekod janji tanpa menyediakan pelan.',
     'open_plan' => 'Buka pelan',
     'attention' => 'Memerlukan perhatian anda',
+    'statement_proposals' => 'Cadangan penyata anda',
+    'pending_imports' => 'Semak :count baris penyata yang belum diputuskan',
     'view_all' => 'Lihat semua',
     'nothing_to_review' => 'Tiada perkara untuk disemak.',
     'goals' => 'Apakah yang ingin anda lakukan?',

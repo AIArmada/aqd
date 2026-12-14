@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Today;
 
+use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Queries\DueDateQuery;
 use App\Features\PromiseTracker\Domain\Queries\ProfileTotals;
+use App\Features\PromiseTracker\Domain\Queries\RecordAttentionQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Contracts\View\View;
@@ -28,7 +31,7 @@ final class Index extends Component
         $this->profile = $profile;
     }
 
-    public function render(ProfileAccess $access, RecordVisibilityQuery $visibility, ProfileTotals $totals, DueDateQuery $dates): View
+    public function render(ProfileAccess $access, RecordVisibilityQuery $visibility, ProfileTotals $totals, DueDateQuery $dates, RecordAttentionQuery $attention): View
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
@@ -48,6 +51,12 @@ final class Index extends Component
             'overdue' => $dates->overdue(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
             'dueSoon' => $dates->dueSoon(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
             'disputed' => (clone $records)->whereHas('obligations', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Disputed->value))->oldest('created_at')->oldest('id')->limit(5)->get(),
+            'proposed' => $attention->proposedMovements(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+            'returns' => $attention->openReturns(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+            'instalments' => $attention->unpaidInstalments(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
+            'pendingImports' => ImportRow::query()->where('status', ImportRowStatus::Pending->value)
+                ->whereHas('batch', fn (Builder $batches): Builder => $batches->where('profile_id', $this->profile->getKey())->where('created_by', $user->getKey()))
+                ->count(),
             'period' => $period,
         ])->layout('layouts.app', ['title' => __('today.title')]);
     }

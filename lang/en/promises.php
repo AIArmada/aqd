@@ -176,7 +176,7 @@ return [
     'statuses' => ['open' => 'Open', 'paused' => 'Paused', 'disputed' => 'Disputed', 'settled' => 'Settled'],
     'directions' => ['payable' => 'You owe them', 'receivable' => 'They owe you'],
     'visibility_labels' => ['shared' => 'Shared', 'private' => 'Only me'],
-    'filters' => ['active' => 'Active', 'open' => 'Open', 'paused' => 'Paused', 'disputed' => 'Disputed', 'settled' => 'Settled', 'due-soon' => 'Due soon', 'overdue' => 'Overdue', 'archived' => 'Archived', 'all' => 'All'],
+    'filters' => ['active' => 'Active', 'open' => 'Open', 'paused' => 'Paused', 'disputed' => 'Disputed', 'settled' => 'Settled', 'due-soon' => 'Due soon', 'overdue' => 'Overdue', 'proposed' => 'Proposed movements', 'returns' => 'Open item or time obligations', 'instalments' => 'Unpaid instalments', 'archived' => 'Archived', 'all' => 'All'],
     'reminder' => 'Reminder',
     'subjects' => ['money' => 'Money', 'quantity' => 'Item or time', 'commitment' => 'Commitment'],
     'direction_descriptions' => [

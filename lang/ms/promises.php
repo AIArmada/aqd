@@ -176,7 +176,7 @@ return [
     'statuses' => ['open' => 'Terbuka', 'paused' => 'Dijeda', 'disputed' => 'Dipertikaikan', 'settled' => 'Selesai'],
     'directions' => ['payable' => 'Anda berhutang kepada mereka', 'receivable' => 'Mereka berhutang kepada anda'],
     'visibility_labels' => ['shared' => 'Dikongsi', 'private' => 'Saya sahaja'],
-    'filters' => ['active' => 'Aktif', 'open' => 'Terbuka', 'paused' => 'Dijeda', 'disputed' => 'Dipertikaikan', 'settled' => 'Selesai', 'due-soon' => 'Hampir tiba', 'overdue' => 'Tertunggak', 'archived' => 'Diarkibkan', 'all' => 'Semua'],
+    'filters' => ['active' => 'Aktif', 'open' => 'Terbuka', 'paused' => 'Dijeda', 'disputed' => 'Dipertikaikan', 'settled' => 'Selesai', 'due-soon' => 'Hampir tiba', 'overdue' => 'Tertunggak', 'proposed' => 'Cadangan transaksi', 'returns' => 'Tanggungjawab barang atau masa yang terbuka', 'instalments' => 'Ansuran belum dibayar', 'archived' => 'Diarkibkan', 'all' => 'Semua'],
     'reminder' => 'Peringatan',
     'subjects' => ['money' => 'Wang', 'quantity' => 'Barang atau masa', 'commitment' => 'Komitmen'],
     'direction_descriptions' => [

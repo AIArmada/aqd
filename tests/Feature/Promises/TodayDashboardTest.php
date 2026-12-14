@@ -3,11 +3,21 @@
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\RecordAttentionQuery;
+use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Create;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Today\Index;
+use App\Features\PromiseTracker\Models\ImportBatch;
+use App\Features\PromiseTracker\Models\ImportRow;
+use App\Features\PromiseTracker\Models\Instalment;
+use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\ProfileMember;
+use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -137,4 +147,44 @@ test('invalid capture selector values fail without a ledger write', function () 
     Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])->call('selectDirection', 'invalid')->assertStatus(422);
     Livewire::actingAs($user)->test(Create::class, ['profile' => $profile])->call('selectSubjectType', 'invalid')->assertStatus(422);
     expect($profile->records()->count())->toBe(0);
+});
+
+test('today review categories and list filters preserve private record and statement scope', function () {
+    $owner = User::factory()->create();
+    $member = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    ProfileMember::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey()]);
+
+    $proposed = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'title' => 'Visible proposed movement']);
+    $money = Obligation::factory()->for($proposed)->create();
+    MoneyMovement::factory()->proposed()->for($money)->create(['recorded_by' => $owner->getKey()]);
+    $quantity = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'title' => 'Visible quantity return']);
+    Obligation::factory()->for($quantity)->create(['subject_type' => SubjectType::Quantity]);
+    $repayment = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'title' => 'Visible unpaid instalment']);
+    $instalment = Obligation::factory()->for($repayment)->create();
+    Instalment::factory()->for($instalment)->create();
+
+    $private = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'title' => 'Hidden private movement', 'visibility' => RecordVisibility::Private]);
+    $privateMoney = Obligation::factory()->for($private)->create();
+    MoneyMovement::factory()->proposed()->for($privateMoney)->create(['recorded_by' => $owner->getKey()]);
+    $settled = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey(), 'title' => 'Completed return']);
+    Obligation::factory()->for($settled)->create(['subject_type' => SubjectType::Quantity, 'status' => ObligationStatus::Settled]);
+
+    $ownBatch = ImportBatch::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $member->getKey()]);
+    ImportRow::factory()->for($ownBatch, 'batch')->create();
+    $otherBatch = ImportBatch::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $owner->getKey()]);
+    ImportRow::factory()->count(2)->for($otherBatch, 'batch')->create();
+
+    Livewire::actingAs($member)->test(Index::class, ['profile' => $profile])
+        ->assertSee('Visible proposed movement')
+        ->assertSee('Visible quantity return')
+        ->assertSee('Visible unpaid instalment')
+        ->assertDontSee('Hidden private movement')
+        ->assertDontSee('Completed return')
+        ->assertSee(trans_choice('today.pending_imports', 1))
+        ->assertDontSee(trans_choice('today.pending_imports', 3));
+
+    expect(app(RecordAttentionQuery::class)->proposedMovements(
+        app(RecordVisibilityQuery::class)->forProfile($profile, $member),
+    )->pluck('id')->all())->toBe([$proposed->getKey()]);
 });

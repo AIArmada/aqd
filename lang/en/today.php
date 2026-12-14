@@ -13,6 +13,8 @@ return [
     'no_plan' => 'No current budget period. You can record promises without setting up a plan.',
     'open_plan' => 'Open plan',
     'attention' => 'Needs your attention',
+    'statement_proposals' => 'Your statement proposals',
+    'pending_imports' => '{1} Review :count pending statement row|[2,*] Review :count pending statement rows',
     'view_all' => 'View all',
     'nothing_to_review' => 'Nothing to review.',
     'goals' => 'What would you like to do?',
