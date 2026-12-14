@@ -63,6 +63,6 @@ final readonly class DeleteUserAccount
             if (! $locked->delete()) {
                 throw new RuntimeException('Unable to delete account.');
             }
-        });
+        }, attempts: 3);
     }
 }

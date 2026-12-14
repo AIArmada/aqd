@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportBatch;
 use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyContact;
@@ -39,6 +40,12 @@ final class AccountDeletionReadiness
             $ownedProfilesQuery->lockForUpdate();
         }
         $ownedProfiles = $ownedProfilesQuery->pluck('id');
+        if ($lockOwnedProfiles) {
+            $records = Record::query()->whereIn('profile_id', $ownedProfiles);
+            (clone $records)->orderBy('id')->lockForUpdate()->pluck('id');
+            Party::query()->whereIn('profile_id', $ownedProfiles)->orderBy('id')->lockForUpdate()->pluck('id');
+            Obligation::query()->whereIn('record_id', $records->select('id'))->orderBy('id')->lockForUpdate()->pluck('id');
+        }
 
         $ownedWorkspaceRecords = Record::query()->whereIn('profile_id', $ownedProfiles)
             ->where(fn (Builder $records): Builder => $records
