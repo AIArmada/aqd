@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Services\StaffMfaSession;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Filament\Panel;
@@ -35,6 +36,12 @@ class StaffMfaChallengeController extends Controller
         $panel = Filament::getPanel('admin');
         abort_unless($user instanceof User && $panel instanceof Panel && $user->canAccessPanel($panel), 403);
 
+        if (blank($user->getAppAuthenticationSecret())) {
+            StaffMfaSession::clear($request->session());
+
+            return redirect()->to('/admin/multi-factor-authentication/set-up');
+        }
+
         $validated = $request->validate([
             'code' => ['nullable', 'string', 'max:128'],
             'recovery_code' => ['nullable', 'string', 'max:128'],
@@ -62,10 +69,7 @@ class StaffMfaChallengeController extends Controller
         }
 
         RateLimiter::clear($limiterKey);
-        $request->session()->put([
-            'staff_mfa_verified_user_id' => (string) $user->getAuthIdentifier(),
-            'staff_mfa_verified_at' => now()->timestamp,
-        ]);
+        StaffMfaSession::mark($user, $request->session());
 
         $intended = $request->session()->pull('staff_mfa_intended', '/admin');
 

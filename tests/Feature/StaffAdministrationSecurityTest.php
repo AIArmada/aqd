@@ -152,6 +152,7 @@ test('audit entries cannot be updated or deleted and have no write routes', func
 
     $this->actingAs($lead, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $lead->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $lead->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get("/admin/support-audit-entries/{$entry->getKey()}/edit")->assertNotFound();
 
@@ -186,6 +187,7 @@ test('staff pages render no password, two factor, token, payment, or terms secre
 
     $this->actingAs($admin, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $admin->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $admin->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->get('/admin/staff-users')->assertOk()
         ->assertDontSee('password-marker')
