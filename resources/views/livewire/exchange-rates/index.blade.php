@@ -15,7 +15,7 @@
         <div class="grid gap-4 sm:grid-cols-2">
             @foreach (['to_pay', 'to_receive'] as $bucket)
                 <div class="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
-                    <flux:heading>{{ __('app.fx_'.$bucket) }}</flux:heading>
+                    <flux:heading>{{ $bucket === 'to_pay' ? __('app.fx_to_pay') : __('app.fx_to_receive') }}</flux:heading>
                     <div class="text-2xl font-semibold">
                         @if ($converted[$bucket]['amount_minor'] !== null)
                             {{ \App\Features\PromiseTracker\Domain\Money\Money::display($converted[$bucket]['amount_minor'], $converted['target_currency']) }}

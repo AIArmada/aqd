@@ -566,11 +566,11 @@ test('exchange rates are isolated per profile and the interest-free preference i
         'to_currency' => 'CAD',
     ]);
 
-    expect(app(ConvertedView::class)->forProfile($firstProfile, 'USD', $user)['to_pay']['USD']['amount_minor'])->toBe(2000)
+    expect(app(ConvertedView::class)->forProfile($firstProfile, 'USD', $user)['to_pay']['amount_minor'])->toBe(2000)
         ->and($factoryRate->profile_id)->toBe($secondProfile->getKey())
         ->and($secondProfile->exchangeRates()->count())->toBe(1)
         ->and($firstProfile->interest_free_mode)->toBeTrue();
-    expect(fn () => app(ConvertedView::class)->forProfile($secondProfile, 'USD', $user))->toThrow(ValidationException::class);
+    expect(app(ConvertedView::class)->forProfile($secondProfile, 'USD', $user)['to_pay']['amount_minor'])->toBeNull();
     Livewire::actingAs($user)
         ->test(ExchangeRatesIndex::class, ['profile' => $firstProfile])
         ->assertSee('Saved exchange rates')

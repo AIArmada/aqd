@@ -67,7 +67,7 @@ test('FX display conversion uses decimal arithmetic', function () {
         'source' => 'test',
     ]));
 
-    expect(app(ConvertedView::class)->forProfile($profile, 'USD', $user)['to_pay']['USD']['amount_minor'])
+    expect(app(ConvertedView::class)->forProfile($profile, 'USD', $user)['to_pay']['amount_minor'])
         ->toBe(101);
 });
 
