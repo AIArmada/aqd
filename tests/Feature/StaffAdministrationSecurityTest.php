@@ -251,9 +251,10 @@ test('staff dashboard widgets respect each underlying resource permission', func
     $response = $this->get('/admin')->assertOk();
 
     if ($support) {
-        $response->assertSee('Open cases');
+        Livewire::withoutLazyLoading()->test(SupportOverview::class)->assertSee('Open cases');
     } else {
         $response->assertDontSee('Open cases')->assertDontSee('Pending access requests');
+        Livewire::withoutLazyLoading()->test(SupportOverview::class)->assertForbidden();
     }
 })->with([
     ['support_agent', true, false],

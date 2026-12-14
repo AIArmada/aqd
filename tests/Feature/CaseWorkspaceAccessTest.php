@@ -469,7 +469,7 @@ test('staff directory permission never authorizes ordinary customer workspace ex
     $this->actingAs($staff, 'web');
 
     foreach (['csv', 'json', 'zip'] as $format) {
-        $this->get(route('profile.exports.'.$format, ['profile' => $profile]))->assertForbidden();
+        $this->get(route('profile.exports.'.$format, ['profile' => $profile]))->assertNotFound();
     }
 });
 
