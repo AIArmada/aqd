@@ -1,13 +1,16 @@
 <?php
 
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Data\ScheduleReminderData;
+use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Profiles\RemoveMember;
 use App\Features\PromiseTracker\Actions\Profiles\SetNotificationPreference;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Reminders\ScheduleReminder;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
@@ -76,8 +79,8 @@ test('due delivery uses Laravel database notifications, expands recipients, and 
         'reminder_id' => $reminder->getKey(),
         'profile_id' => $profile->getKey(),
         'title' => $record->title,
-        'amount_snapshot' => ['MYR' => 1000],
-        'direction_snapshot' => Direction::Payable->value,
+        'positions_snapshot' => ['MYR' => ['amount_minor' => 1000, 'direction' => Direction::Payable->value]],
+        'direction_snapshot' => null,
         'due_on_snapshot' => $obligation->due_on->toDateString(),
     ]);
 });
@@ -197,7 +200,7 @@ test('reminder email never includes financial details or a record-specific link'
     app()->setLocale($locale);
     $notification = new ReminderDue([
         'title' => 'Confidential counterparty',
-        'amount_snapshot' => ['MYR' => 123456],
+        'positions_snapshot' => ['MYR' => ['amount_minor' => 123456, 'direction' => Direction::Payable->value]],
         'due_on_snapshot' => '2026-10-23',
         'action_url' => 'https://example.com/private-record',
     ], ReminderChannel::Mail);
@@ -243,4 +246,33 @@ test('private reminders remain pending during departure and deliver only to thei
     expect($reminder->fresh()->status)->toBe(ReminderStatus::Sent)
         ->and($owner->notifications()->count())->toBe(0)
         ->and($creator->notifications()->count())->toBe(1);
+});
+
+test('archived records do not deliver reminders and restored records use effective money directions', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Effective balance',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $obligation = $record->obligations->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(1500, 'MYR', MoneyEntry::Payment, $date));
+    $reminder = app(ScheduleReminder::class)->handle($user, $obligation->fresh(), ScheduleReminderData::fromInput([
+        'remindOn' => $date,
+    ]));
+
+    $record->forceFill(['is_archived' => true])->save();
+    $this->artisan('reminders:send-due')->assertExitCode(0);
+    expect($reminder->fresh()->status)->toBe(ReminderStatus::Pending)
+        ->and($user->notifications()->count())->toBe(0);
+
+    $record->forceFill(['is_archived' => false])->save();
+    $this->artisan('reminders:send-due')->assertExitCode(0);
+    expect($reminder->fresh()->status)->toBe(ReminderStatus::Sent)
+        ->and($user->notifications()->firstOrFail()->data)->toMatchArray([
+            'positions_snapshot' => ['MYR' => ['amount_minor' => 500, 'direction' => Direction::Receivable->value]],
+            'direction_snapshot' => null,
+        ]);
 });

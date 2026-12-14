@@ -43,8 +43,8 @@ $makeReminderNotification = function (User $user, string $title = 'Inbox reminde
         'profile_name' => $profile->name,
         'record_id' => $record->getKey(),
         'title' => $title,
-        'amount_snapshot' => ['MYR' => 1234],
-        'direction_snapshot' => Direction::Payable->value,
+        'positions_snapshot' => ['MYR' => ['amount_minor' => 1234, 'direction' => Direction::Payable->value]],
+        'direction_snapshot' => null,
         'due_on_snapshot' => '2026-09-10',
     ]));
 
@@ -125,7 +125,7 @@ test('inbox dismiss and snooze reuse reminder actions', function () use ($makeRe
     Livewire::actingAs($user)->test(NotificationCenter::class)
         ->call('snooze', $snoozed['notification']->getKey());
     expect($snoozed['reminder']->fresh()->status)->toBe(ReminderStatus::Snoozed)
-        ->and($snoozed['reminder']->fresh()->snoozed_until->toDateString())->toBe(today()->addDay()->toDateString())
+        ->and($snoozed['reminder']->fresh()->snoozed_until->toDateString())->toBe(today($user->financialProfiles()->firstOrFail()->timezone)->addDay()->toDateString())
         ->and($snoozed['notification']->fresh()->read_at)->not->toBeNull();
 });
 

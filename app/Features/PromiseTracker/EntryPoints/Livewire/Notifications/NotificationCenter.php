@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Actions\Reminders\DismissReminder;
 use App\Features\PromiseTracker\Actions\Reminders\SnoozeReminder;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
@@ -119,12 +120,21 @@ final class NotificationCenter extends Component
 
             $amounts = [];
             if ($type === NotificationType::ReminderDue) {
-                foreach ((array) ($data['amount_snapshot'] ?? []) as $currency => $amount) {
-                    $amounts[] = Money::display((int) $amount, (string) $currency);
+                foreach ((array) ($data['positions_snapshot'] ?? []) as $currency => $position) {
+                    if (! is_string($currency) || ! Currency::isSupported($currency) || ! is_array($position)
+                        || ! is_int($position['amount_minor'] ?? null) || $position['amount_minor'] <= 0
+                        || ! is_string($position['direction'] ?? null)) {
+                        continue;
+                    }
+
+                    $positionDirection = Direction::tryFrom($position['direction']);
+                    if ($positionDirection !== null) {
+                        $amounts[] = Money::display($position['amount_minor'], $currency).' · '.__('promises.directions.'.$positionDirection->value);
+                    }
                 }
             }
 
-            $direction = Direction::tryFrom((string) ($data['direction_snapshot'] ?? ''));
+            $direction = is_string($data['direction_snapshot'] ?? null) ? Direction::tryFrom($data['direction_snapshot']) : null;
             $title = match ($type) {
                 NotificationType::ReminderDue => (string) ($data['title'] ?? $record->title),
                 NotificationType::ShareAcknowledged => __('app.share_acknowledged_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),

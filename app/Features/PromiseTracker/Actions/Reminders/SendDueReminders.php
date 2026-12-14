@@ -11,7 +11,8 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
@@ -27,11 +28,11 @@ use Illuminate\Support\Facades\Notification;
 
 final readonly class SendDueReminders
 {
-    public function __construct(private readonly OutstandingBalance $outstandingBalance) {}
+    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery) {}
 
     public function handle(): int
     {
-        $outstandingBalance = $this->outstandingBalance;
+        $moneyBalanceQuery = $this->outstandingBalance;
         $count = 0;
         $this->dismissInactiveReminders();
 
@@ -46,8 +47,8 @@ final readonly class SendDueReminders
                     $query->where('timezone', $timezone);
                 })
                 ->whereHas('obligation', fn (Builder $query): Builder => $query->where('status', ObligationStatus::Open->value))
-                ->eachById(function (Reminder $reminder) use (&$count, $outstandingBalance): void {
-                    DB::transaction(function () use ($reminder, &$count, $outstandingBalance): void {
+                ->eachById(function (Reminder $reminder) use (&$count, $moneyBalanceQuery): void {
+                    DB::transaction(function () use ($reminder, &$count, $moneyBalanceQuery): void {
                         $locked = Reminder::query()->whereKey($reminder->getKey())->lockForUpdate()->first();
                         if ($locked === null || ! in_array($locked->status, [ReminderStatus::Pending, ReminderStatus::Snoozed], true)) {
                             return;
@@ -57,6 +58,11 @@ final readonly class SendDueReminders
                         $obligation = $locked->obligation;
                         $record = $obligation->record;
                         $profile = $record->profile;
+                        if ($profile->is_archived || $record->is_archived || $obligation->status !== ObligationStatus::Open
+                            || ($locked->snoozed_until ?? $locked->remind_on)->toDateString() > today($profile->timezone)->toDateString()) {
+                            return;
+                        }
+
                         if ($record->visibility === RecordVisibility::Private
                             && $record->created_by !== $profile->owner_user_id
                             && ! $profile->members->contains(fn (ProfileMember $member): bool => $member->user_id === $record->created_by
@@ -70,7 +76,7 @@ final readonly class SendDueReminders
 
                         if ($recipients->isNotEmpty()) {
                             Notification::send($recipients, new ReminderDue(
-                                $this->payload($locked, $outstandingBalance),
+                                $this->payload($locked, $moneyBalanceQuery),
                                 $locked->channel,
                             ));
                             $count += $recipients->count();
@@ -137,15 +143,18 @@ final readonly class SendDueReminders
     }
 
     /** @return array<string, mixed> */
-    private function payload(Reminder $reminder, OutstandingBalance $outstandingBalance): array
+    private function payload(Reminder $reminder, MoneyBalanceQuery $moneyBalanceQuery): array
     {
         $obligation = $reminder->obligation;
         $record = $obligation->record;
-        $amountSnapshot = [];
+        $positionsSnapshot = [];
 
-        foreach ($outstandingBalance->forObligation($obligation) as $currency => $amount) {
+        foreach ($moneyBalanceQuery->forObligation($obligation) as $currency => $amount) {
             if ($amount !== 0) {
-                $amountSnapshot[$currency] = abs($amount);
+                $positionsSnapshot[$currency] = [
+                    'amount_minor' => abs($amount),
+                    'direction' => $obligation->direction->forBalance($amount)->value,
+                ];
             }
         }
 
@@ -163,8 +172,8 @@ final readonly class SendDueReminders
             'profile_name' => $record->profile->name,
             'record_id' => $record->getKey(),
             'title' => $record->title,
-            'amount_snapshot' => $amountSnapshot,
-            'direction_snapshot' => $obligation->direction->value,
+            'positions_snapshot' => $positionsSnapshot,
+            'direction_snapshot' => $obligation->subject_type === SubjectType::Money ? null : $obligation->direction->value,
             'due_on_snapshot' => $hasInstalments ? $nextInstalmentDate : $obligation->due_on?->toDateString(),
             'action_url' => route('promises.show', ['profile' => $record->profile, 'record' => $record]),
         ];
