@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
@@ -22,6 +24,7 @@ final readonly class RecordMovementData
         public bool $clampToOutstanding = false,
         public ?array $calculation = null,
         public string $activityAction = 'money_movement_recorded',
+        public ?string $sourceReference = null,
     ) {}
 
     /** @return array<string, array<int, string>> */
@@ -38,23 +41,25 @@ final readonly class RecordMovementData
      */
     public static function settlementFromInput(array $input, string $currency, string $occurredOn): self
     {
-        /** @var array{amount:string, note:string|null} $validated */
-        $validated = Validator::make($input, self::settlementRules())->validate();
+        /** @var array{amount:string, note?:string|null, occurredOn?:string} $validated */
+        $validated = Validator::make($input, self::settlementRules() + [
+            'occurredOn' => ['sometimes', 'required', 'date_format:Y-m-d', 'before_or_equal:'.$occurredOn],
+        ])->validate();
 
         try {
             $money = Money::parseMajor($validated['amount'], $currency);
         } catch (\InvalidArgumentException $exception) {
-            throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+            throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
         }
 
         if ($money->amountMinor <= 0) {
-            throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+            throw ValidationException::withMessages(['amount' => __('Enter a positive amount.')]);
         }
 
         return self::settlement(
             $money->amountMinor,
             $money->currency,
-            $occurredOn,
+            $validated['occurredOn'] ?? $occurredOn,
             StringNormalizer::optionalTrimmed($validated['note'] ?? null),
         );
     }
@@ -73,8 +78,9 @@ final readonly class RecordMovementData
         ?string $note = null,
         ?array $calculation = null,
         string $activityAction = 'money_movement_recorded',
+        ?string $sourceReference = null,
     ): self {
-        return new self($amountMinor, $currency, $entry, $occurredOn, $note, false, $calculation, $activityAction);
+        return new self($amountMinor, $currency, $entry, $occurredOn, $note, false, $calculation, $activityAction, $sourceReference);
     }
 
     public static function settlement(

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class FinancialProfileFactory extends Factory
 {
+    #[\Override]
     protected $model = FinancialProfile::class;
 
     /**
@@ -24,6 +27,7 @@ class FinancialProfileFactory extends Factory
             'owner_user_id' => User::factory(),
             'name' => fake()->company().' financial profile',
             'base_currency' => 'MYR',
+            'country_code' => 'MY',
             'timezone' => 'Asia/Kuala_Lumpur',
             'is_archived' => false,
             'interest_free_mode' => true,

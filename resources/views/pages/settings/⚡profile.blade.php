@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Concerns\ProfileValidationRules;
+use App\Features\PromiseTracker\Actions\Profiles\UpdateUserProfile;
 use App\Features\PromiseTracker\Actions\Data\UpdateUserLocaleData;
 use App\Features\PromiseTracker\Actions\Profiles\UpdateUserLocale;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
@@ -15,14 +15,16 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Profile settings')] class extends Component {
-    use ProfileValidationRules;
-
     public string $name = '';
     public string $email = '';
     public string $locale = 'en';
     public bool $reminderNotificationsEnabled = true;
-    public bool $shareAcceptedNotificationsEnabled = true;
+    public bool $shareAcknowledgedNotificationsEnabled = true;
     public bool $shareDisputedNotificationsEnabled = true;
+    public bool $proposalNotificationsEnabled = true;
+    public bool $sharePaymentReportedNotificationsEnabled = true;
+    public string $trustedName = '';
+    public string $trustedEmail = '';
 
     /**
      * Mount the component.
@@ -36,26 +38,141 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         $preferences = app(SetNotificationPreference::class);
         $this->reminderNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ReminderDue);
-        $this->shareAcceptedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareAccepted);
+        $this->shareAcknowledgedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareAcknowledged);
         $this->shareDisputedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareDisputed);
+        $this->proposalNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ProposalSent);
+        $this->sharePaymentReportedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::SharePaymentReported);
+    }
+
+    #[Computed]
+    public function trustedContacts(): array
+    {
+        $profile = $this->legacyProfile();
+
+        return $profile === null ? [] : \App\Features\PromiseTracker\Models\TrustedContact::query()
+            ->where('financial_profile_id', $profile->getKey())
+            ->latest('created_at')
+            ->get()
+            ->map(fn ($contact): array => [
+                'id' => (string) $contact->getKey(),
+                'name' => $contact->name,
+                'email' => $contact->email,
+                'status' => $contact->status->value,
+                'review_due_at' => $contact->review_due_at?->format('d M Y'),
+                'can_request_url' => $contact->reviewIsCurrent() ? route('legacy.request.form', ['contact' => $contact->getKey()]) : null,
+            ])->all();
+    }
+
+    #[Computed]
+    public function legacyRequests(): array
+    {
+        $profile = $this->legacyProfile();
+
+        return $profile === null ? [] : \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()
+            ->where('financial_profile_id', $profile->getKey())
+            ->with('trustedContact')
+            ->latest('created_at')
+            ->get()
+            ->map(fn ($request): array => [
+                'id' => (string) $request->getKey(),
+                'contact_name' => $request->trustedContact->name,
+                'status' => $request->effectiveStatus()->value,
+                'proof_reference' => $request->proof_reference,
+                'created_at' => $request->created_at->format('d M Y'),
+            ])->all();
+    }
+
+    private function legacyProfile(): ?\App\Features\PromiseTracker\Models\FinancialProfile
+    {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return null;
+        }
+        $owned = $user->financialProfiles()->where('owner_user_id', $user->getKey())->first();
+        if ($owned !== null) {
+            return $owned;
+        }
+
+        return $user->financialProfiles()
+            ->whereHas('members', fn ($query): mixed => $query->where('user_id', $user->getKey())->where('role', \App\Features\PromiseTracker\Domain\Enums\MemberRole::Editor->value)->whereNotNull('accepted_at')->whereNull('revoked_at'))
+            ->first();
+    }
+
+    public function nominateTrustedContact(): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $profile = $this->legacyProfile();
+        abort_unless($profile !== null, 404);
+        app(\App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact::class)->handle(
+            $user,
+            $profile,
+            \App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData::fromInput([
+                'name' => $this->trustedName,
+                'email' => $this->trustedEmail,
+            ]),
+        );
+        $this->reset(['trustedName', 'trustedEmail']);
+        unset($this->trustedContacts);
+    }
+
+    public function revokeTrustedContact(string $contactId): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\PromiseTracker\Actions\Continuity\RevokeTrustedContact::class)->handle($user, $contact);
+        unset($this->trustedContacts);
+    }
+
+    public function reviewTrustedContact(string $contactId): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\PromiseTracker\Actions\Continuity\ReviewTrustedContact::class)->handle($user, $contact);
+        unset($this->trustedContacts);
+    }
+
+    public function approveLegacyRequest(string $requestId): void
+    {
+        $this->reviewLegacyRequest($requestId, 'approve');
+    }
+
+    public function denyLegacyRequest(string $requestId): void
+    {
+        $this->reviewLegacyRequest($requestId, 'deny');
+    }
+
+    public function revokeLegacyRequest(string $requestId): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $request = \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
+        app(\App\Features\PromiseTracker\Actions\Continuity\RevokeLegacyAccessRequest::class)->handle($user, $request);
+        unset($this->legacyRequests);
+    }
+
+    private function reviewLegacyRequest(string $requestId, string $decision): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $request = \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
+        app(\App\Features\PromiseTracker\Actions\Continuity\ReviewLegacyAccessRequest::class)->handle($user, $request, $decision);
+        unset($this->legacyRequests);
     }
 
     /**
      * Update the profile information for the currently authenticated user.
      */
-    public function updateProfileInformation(): void
+    public function updateProfileInformation(UpdateUserProfile $updateUserProfile): void
     {
         $user = Auth::user();
+        abort_unless($user instanceof User, 401);
 
-        $validated = $this->validate($this->profileRules($user->id));
-
-        $user->fill($validated);
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
-
-        $user->save();
+        $updated = $updateUserProfile->handle($user, ['name' => $this->name, 'email' => $this->email]);
+        $this->name = $updated->name;
+        $this->email = $updated->email;
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }
@@ -76,26 +193,41 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, NotificationType::ReminderDue, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? __('Reminder notifications enabled.') : __('Reminder notifications disabled.'));
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
     }
 
-    public function updatedShareAcceptedNotificationsEnabled(bool $enabled): void
+    public function updatedShareAcknowledgedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareAccepted, $enabled, 'Share acceptance notifications');
+        $this->updateNotificationPreference(NotificationType::ShareAcknowledged, $enabled);
     }
 
     public function updatedShareDisputedNotificationsEnabled(bool $enabled): void
     {
-        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled, 'Share dispute notifications');
+        $this->updateNotificationPreference(NotificationType::ShareDisputed, $enabled);
     }
 
-    private function updateNotificationPreference(NotificationType $type, bool $enabled, string $label): void
+    public function updatedProposalNotificationsEnabled(bool $enabled): void
+    {
+        foreach ([NotificationType::ProposalSent, NotificationType::ProposalAccepted, NotificationType::ProposalDeclined, NotificationType::ProposalCountered, NotificationType::ProposalExpired] as $type) {
+            $this->updateNotificationPreference($type, $enabled, false);
+        }
+        Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+    }
+
+    public function updatedSharePaymentReportedNotificationsEnabled(bool $enabled): void
+    {
+        $this->updateNotificationPreference(NotificationType::SharePaymentReported, $enabled);
+    }
+
+    private function updateNotificationPreference(NotificationType $type, bool $enabled, bool $toast = true): void
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         app(SetNotificationPreference::class)->handle($user, $type, $enabled);
 
-        Flux::toast(variant: 'success', text: $enabled ? $label.' enabled.' : $label.' disabled.');
+        if ($toast) {
+            Flux::toast(variant: 'success', text: $enabled ? __('app.notification_preference_enabled') : __('app.notification_preference_disabled'));
+        }
     }
 
     /**
@@ -181,21 +313,95 @@ new #[Title('Profile settings')] class extends Component {
         </form>
 
         <div class="border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
-            <flux:heading size="sm">Notifications</flux:heading>
-            <flux:text class="mt-1 text-sm">Choose whether due reminder notifications appear in your inbox and bell.</flux:text>
+            <flux:heading size="sm">{{ __('app.notifications_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('app.notification_settings_intro') }}</flux:text>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="reminderNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Due reminders</span><span class="block text-zinc-500">Notify me when a reminder reaches its due date.</span></span>
+                <span><span class="font-medium">{{ __('app.reminder_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.reminder_notifications_help') }}</span></span>
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
-                <input wire:model.live="shareAcceptedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Share accepted</span><span class="block text-zinc-500">Notify me when someone accepts shared terms.</span></span>
+                <input wire:model.live="shareAcknowledgedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.share_acknowledged_label') }}</span><span class="block text-zinc-500">{{ __('app.share_acknowledged_help') }}</span></span>
             </label>
             <label class="mt-4 flex items-start gap-3 text-sm">
                 <input wire:model.live="shareDisputedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
-                <span><span class="font-medium">Share disputed</span><span class="block text-zinc-500">Notify me when someone disputes a shared promise.</span></span>
+                <span><span class="font-medium">{{ __('app.share_disputed_label') }}</span><span class="block text-zinc-500">{{ __('app.share_disputed_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="proposalNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.proposal_notifications_label') }}</span><span class="block text-zinc-500">{{ __('app.proposal_notifications_help') }}</span></span>
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+                <input wire:model.live="sharePaymentReportedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                <span><span class="font-medium">{{ __('app.share_payment_reported_label') }}</span><span class="block text-zinc-500">{{ __('app.share_payment_reported_help') }}</span></span>
             </label>
         </div>
+
+        <div class="border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
+            <flux:heading size="sm">{{ __('legacy.nominate_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('legacy.nominate_intro') }} {{ __('legacy.legal_note') }}</flux:text>
+            @if ($this->legacyProfile()?->owner_user_id === auth()->id())
+            <form wire:submit="nominateTrustedContact" class="mt-4 grid gap-3 sm:grid-cols-3">
+                <flux:input wire:model="trustedName" :label="__('legacy.nominate_name')" required />
+                <flux:input wire:model="trustedEmail" :label="__('legacy.nominate_email')" type="email" required />
+                <div class="flex items-end"><flux:button type="submit" variant="primary">{{ __('legacy.nominate') }}</flux:button></div>
+            </form>
+            @endif
+            @error('email')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+            @error('name')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+
+            <div class="mt-4 space-y-2">
+                @foreach ($this->trustedContacts as $contact)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900" wire:key="trusted-{{ $contact['id'] }}">
+                        <span>{{ $contact['name'] }} · {{ $contact['email'] }} · {{ $contact['status'] }}@if ($contact['review_due_at']) · {{ __('legacy.review_due', ['date' => $contact['review_due_at']]) }} @endif</span>
+                        <span class="flex gap-2">
+                            @if ($contact['can_request_url'])
+                                <a class="underline" href="{{ $contact['can_request_url'] }}">{{ __('legacy.request_title') }}</a>
+                            @endif
+                            @if ($contact['status'] === 'verified')
+                                <button type="button" wire:click="reviewTrustedContact('{{ $contact['id'] }}')" class="underline">{{ __('legacy.review') }}</button>
+                            @endif
+                            @if ($contact['status'] !== 'revoked')
+                                <button type="button" wire:click="revokeTrustedContact('{{ $contact['id'] }}')" wire:confirm="{{ __('legacy.revoke') }}?" class="underline">{{ __('legacy.revoke') }}</button>
+                            @endif
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+
+            <flux:heading size="sm" class="mt-6">{{ __('legacy.access_requests') }}</flux:heading>
+            <div class="mt-3 space-y-2">
+                @foreach ($this->legacyRequests as $legacyRequest)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900" wire:key="legacy-request-{{ $legacyRequest['id'] }}">
+                        <span>{{ $legacyRequest['contact_name'] }} · {{ __('legacy.statuses.'.$legacyRequest['status']) }} · {{ $legacyRequest['created_at'] }} · {{ $legacyRequest['proof_reference'] }}</span>
+                        <span class="flex gap-2">
+                            @if ($legacyRequest['status'] === 'under_review')
+                                <button type="button" wire:click="approveLegacyRequest('{{ $legacyRequest['id'] }}')" class="underline">{{ __('legacy.approve') }}</button>
+                                <button type="button" wire:click="denyLegacyRequest('{{ $legacyRequest['id'] }}')" class="underline">{{ __('legacy.deny') }}</button>
+                            @endif
+                            @if (in_array($legacyRequest['status'], ['requested', 'under_review', 'approved']))
+                                <button type="button" wire:click="revokeLegacyRequest('{{ $legacyRequest['id'] }}')" wire:confirm="{{ __('legacy.revoke') }}?" class="underline">{{ __('legacy.revoke') }}</button>
+                            @endif
+                        </span>
+                    </div>
+                @endforeach
+            </div>
+            @error('decision')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+        </div>
+
+        @if ($this->showDeleteUser)
+            <div class="my-6 space-y-2 border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">
+                <flux:heading size="sm">{{ __('app.private_recovery_title') }}</flux:heading>
+                <flux:button :href="route('workspaces.index')">{{ __('app.workspace_memberships') }}</flux:button>
+                <flux:text>{{ __('app.private_recovery_intro') }}</flux:text>
+                <flux:button :href="route('private-recovery.index')">{{ __('app.private_recovery_title') }}</flux:button>
+                <flux:button :href="route('private-notes.index')">{{ __('app.manage_private_notes') }}</flux:button>
+                <flux:button :href="route('private-notes.export')">{{ __('app.export_private_notes') }}</flux:button>
+                <flux:text>{{ __('app.export_private_notes_intro') }}</flux:text>
+                <flux:button :href="route('private-statements.export')">{{ __('app.export_private_statements') }}</flux:button>
+                <flux:text>{{ __('app.export_private_statements_intro') }}</flux:text>
+            </div>
+        @endif
 
         @if ($this->showDeleteUser)
             <livewire:pages::settings.delete-user-form />

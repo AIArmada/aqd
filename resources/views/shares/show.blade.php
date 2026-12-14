@@ -13,12 +13,45 @@
                 <div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('share-message') }}</div>
             @endif
 
-            @if ($share['disputed_at'])
+            @if ($share['disputed_at'] && !$share['disputed_resolved_at'])
                 <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ __('share.disputed_by', ['name' => $share['disputed_name']]) }}</div>
-            @elseif ($share['acknowledged_at'] && (! $has_terms || $all_terms_accepted))
+            @elseif ($share['disputed_resolved_at'])
+                <div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{{ __('share.dispute_resolved_banner') }}</div>
+            @endif
+            @if ($share['acknowledged_at'] && $acknowledgement_current)
                 <div class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{{ __('share.acknowledged_by', ['name' => $share['acknowledged_name']]) }}</div>
+            @elseif ($share['acknowledged_at'])
+                <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ __('share.agreement_changed') }}</div>
+            @endif
+            @if ($recipient['name'])
+                <p class="mt-3 text-sm text-zinc-500">{{ __('share.addressed_to', ['name' => $recipient['name']]) }}</p>
+            @endif
+            @if ($share['verification_level']->value === 'verified')
+                <p class="mt-1 text-sm text-zinc-500">{{ __('share.identity_email_confirmed', ['name' => $recipient['name'] ?? '']) }}</p>
+            @else
+                <p class="mt-1 text-sm text-zinc-500">{{ __('share.identity_claimed', ['name' => $recipient['name'] ?? '']) }} · {{ __('share.identity_unverified') }}</p>
             @endif
         </div>
+
+        <section class="app-card rounded-2xl p-6 sm:p-8">
+            <h2 class="text-lg font-semibold">{{ __('share.agreement_details') }}</h2>
+            <p class="mt-2 text-sm">{{ __('share.recording_profile') }}: {{ $agreement['profile_name'] }}</p>
+            @foreach ($agreement['parties'] as $participant)
+                <p class="mt-1 text-sm">{{ $participant['name'] }} · {{ __('share.party_roles.'.$participant['role']) }}</p>
+            @endforeach
+            @foreach ($agreement['obligations'] as $part)
+                <div class="mt-4 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700">
+                    <div class="font-semibold">{{ $part['title'] }}</div>
+                    <p>{{ $part['direction'] === 'payable' ? __('share.recorded_payable') : __('share.recorded_receivable') }} · {{ __('promises.subjects.'.$part['subject_type']) }}</p>
+                    @if ($part['due_on'])<p>{{ __('share.agreement_due', ['date' => $part['due_on']]) }}</p>@endif
+                    @if ($part['quantity'])<p>{{ $part['quantity']['name'] }} · {{ $part['quantity']['total'] }} {{ $part['quantity']['unit'] }}</p>@endif
+                    @if ($part['done_criteria'])<p>{{ $part['done_criteria'] }}</p>@endif
+                    @foreach ($part['shares'] as $allocation)
+                        <p>{{ $allocation['name'] }} · {{ $allocation['share_bps'] / 100 }}%</p>
+                    @endforeach
+                </div>
+            @endforeach
+        </section>
 
         <section class="app-card rounded-2xl p-6 sm:p-8">
             <h2 class="text-lg font-semibold">{{ __('share.balance') }}</h2>
@@ -32,6 +65,22 @@
                     <p class="text-sm text-zinc-500">{{ __('share.no_balance') }}</p>
                 @endforelse
             </div>
+            @if ($disputed_balances !== [])
+                <h3 class="mt-5 text-sm font-semibold">{{ __('share.disputed_balances_title') }}</h3>
+                <div class="mt-2 space-y-2">
+                    @foreach ($disputed_balances as $balance)
+                        <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900 dark:text-amber-200">
+                            <span>{{ $balance['obligation_title'] }} · {{ $balance['direction'] }}</span>
+                            <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($balance['amount_minor'], $balance['currency']) }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+            @foreach ($record['obligations'] as $obligationRow)
+                @if ($obligationRow['last_confirmed_on'])
+                    <p class="mt-2 text-xs text-zinc-500">{{ __('share.last_confirmed_on', ['date' => $obligationRow['last_confirmed_on']]) }}@if ($obligationRow['balance_stale']) · {{ __('share.balance_may_be_stale') }} @endif</p>
+                @endif
+            @endforeach
         </section>
 
         <section class="app-card rounded-2xl p-6 sm:p-8">
@@ -43,7 +92,7 @@
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">
                             {{ __('share.borrowed') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['borrowed_minor'], $breakdown['currency']) }}
                             · {{ __('share.charges') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['charges_minor'], $breakdown['currency']) }}
-                            · {{ __('share.paid') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['paid_minor'], $breakdown['currency']) }}
+                            · {{ __('share.net_settled') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['net_settled_minor'], $breakdown['currency']) }}
                         </div>
                         <div class="mt-1 text-zinc-500 dark:text-zinc-400">
                             {{ __('share.unpaid_principal') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_principal_minor'], $breakdown['currency']) }}
@@ -94,9 +143,6 @@
                                 <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.percentage_penalty', ['percent' => number_format($term['penalty_value'] / 100, 2)]) }}</div>
                             @endif
                         @endif
-                        @if ($term['auto_apply_on_acceptance'])
-                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.automatic_after_acceptance') }}</div>
-                        @endif
                         @if ($term['is_formal'])
                             <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.formal_promise') }}</div>
                         @endif
@@ -131,17 +177,6 @@
         </section>
 
         <section class="app-card rounded-2xl p-6 sm:p-8">
-            <h2 class="text-lg font-semibold">{{ __('share.evidence') }}</h2>
-            <ul class="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
-                @forelse ($evidence_names as $name)
-                    <li>{{ $name }}</li>
-                @empty
-                    <li>{{ __('share.no_evidence') }}</li>
-                @endforelse
-            </ul>
-        </section>
-
-        <section class="app-card rounded-2xl p-6 sm:p-8">
             <h2 class="text-lg font-semibold">{{ __('share.guarantors') }}</h2>
             <ul class="mt-3 space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
                 @forelse ($guarantors as $guarantor)
@@ -152,6 +187,164 @@
             </ul>
         </section>
 
+        @if ($share['verification_level']->value !== 'verified')
+            <section class="app-card rounded-2xl p-6 sm:p-8">
+                <h2 class="text-lg font-semibold">{{ __('share.verification_request') }}</h2>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{{ __('share.verification_explain') }}</p>
+                <form method="POST" action="{{ route('shares.verification.request', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4">
+                    @csrf
+                    <button type="submit" class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold">{{ __('share.verification_request') }}</button>
+                    @error('share')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                </form>
+                <form method="POST" action="{{ route('shares.verification.verify', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4 flex flex-wrap items-end gap-3">
+                    @csrf
+                    <label class="block text-sm font-medium">{{ __('share.verification_code_label') }}
+                        <input name="code" required inputmode="numeric" maxlength="6" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <button type="submit" class="app-primary-link rounded-lg px-4 py-2.5 text-sm font-semibold">{{ __('share.verification_verify') }}</button>
+                    @error('code')<p class="w-full text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                </form>
+            </section>
+        @endif
+
+        <section class="app-card rounded-2xl p-6 sm:p-8">
+            <h2 class="text-lg font-semibold">{{ __('share.proposals_title') }}</h2>
+            <div class="mt-4 space-y-4">
+                @forelse ($proposals as $proposal)
+                    <div class="rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900">
+                        <div class="font-medium">
+                            {{ __('proposals.kinds.'.$proposal['kind']->value) }} · {{ __('proposals.statuses.'.$proposal['status']->value) }} · {{ __('proposals.version', ['version' => $proposal['version']]) }}
+                            @if ($proposal['obligation_title']) · {{ $proposal['obligation_title'] }} @endif
+                        </div>
+                        <div class="mt-1 text-zinc-600 dark:text-zinc-300">
+                            {{ __('proposals.from', ['name' => $proposal['originator_name']]) }} · {{ __('proposals.expires', ['date' => $proposal['expires_at']]) }}
+                            @if ($proposal['rationale']) · {{ $proposal['rationale'] }} @endif
+                        </div>
+                        <div class="mt-1 text-zinc-600 dark:text-zinc-300">
+                            @if ($proposal['kind']->value === 'due_date_extension')
+                                {{ __('proposals.terms.due_date_on', ['date' => \Illuminate\Support\Carbon::parse($proposal['terms']['due_on'])->format('d M Y')]) }}
+                            @elseif ($proposal['kind']->value === 'pause')
+                                {{ ($proposal['terms']['until_on'] ?? null) ? __('proposals.terms.pause_until', ['date' => \Illuminate\Support\Carbon::parse($proposal['terms']['until_on'])->format('d M Y')]) : __('proposals.terms.pause_open') }}
+                            @elseif ($proposal['kind']->value === 'partial_forgiveness')
+                                {{ __('proposals.terms.forgive', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
+                            @elseif ($proposal['kind']->value === 'revised_instalments')
+                                {{ __('proposals.terms.instalments', ['count' => $proposal['terms']['count'], 'frequency' => __('proposals.terms.'.$proposal['terms']['frequency'])]) }}
+                            @endif
+                        </div>
+                        @if ($proposal['actionable'])
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                <form method="POST" action="{{ route('shares.proposals.respond', ['token' => request()->route('token'), 'proposal' => $proposal['id'], 'lang' => app()->getLocale()]) }}" class="flex flex-wrap items-end gap-2">
+                                    @csrf
+                                    <input type="hidden" name="response" value="accept" />
+                                    <label class="block text-sm font-medium">{{ __('share.your_name') }}
+                                        <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <button type="submit" class="app-primary-link rounded-lg px-4 py-2.5 text-sm font-semibold">{{ __('share.accept_proposal') }}</button>
+                                </form>
+                                <form method="POST" action="{{ route('shares.proposals.respond', ['token' => request()->route('token'), 'proposal' => $proposal['id'], 'lang' => app()->getLocale()]) }}" class="flex flex-wrap items-end gap-2">
+                                    @csrf
+                                    <input type="hidden" name="response" value="decline" />
+                                    <label class="block text-sm font-medium">{{ __('share.your_name') }}
+                                        <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <button type="submit" class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold">{{ __('share.decline_proposal') }}</button>
+                                </form>
+                                <form method="POST" action="{{ route('shares.proposals.counter', ['token' => request()->route('token'), 'proposal' => $proposal['id'], 'lang' => app()->getLocale()]) }}" class="grid gap-2 sm:col-span-2">
+                                    @csrf
+                                    <label class="block text-sm font-medium">{{ __('share.your_name') }}
+                                        <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('proposals.kind') }}
+                                        <select name="kind" required class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                                            <option value="due_date_extension">{{ __('proposals.kinds.due_date_extension') }}</option>
+                                            <option value="pause">{{ __('proposals.kinds.pause') }}</option>
+                                            <option value="partial_forgiveness">{{ __('proposals.kinds.partial_forgiveness') }}</option>
+                                            <option value="revised_instalments">{{ __('proposals.kinds.revised_instalments') }}</option>
+                                        </select>
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('share.new_due_date') }}
+                                        <input type="date" name="dueOn" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('share.pause_until') }}
+                                        <input type="date" name="untilOn" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('share.forgive_amount') }}
+                                        <input name="amount" inputmode="decimal" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <input type="hidden" name="currency" value="{{ $proposal['terms']['currency'] ?? '' }}" />
+                                    <label class="block text-sm font-medium">{{ __('share.instalment_count') }}
+                                        <input name="count" inputmode="numeric" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('share.first_due_date') }}
+                                        <input type="date" name="firstDueOn" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                    </label>
+                                    <input type="hidden" name="frequency" value="monthly" />
+                                    <button type="submit" class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold">{{ __('share.counter_proposal') }}</button>
+                                </form>
+                            </div>
+                            @error('proposal')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                            @error('share')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                            @error('name')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                        @endif
+                    </div>
+                @empty
+                    <p class="text-sm text-zinc-500">{{ __('share.no_proposals') }}</p>
+                @endforelse
+            </div>
+            <p class="mt-3 text-xs text-zinc-500">{{ __('proposals.legal_note') }}</p>
+        </section>
+
+        @if ($payment_options !== [])
+            <section class="app-card rounded-2xl p-6 sm:p-8" x-data="{ financialHash: '' }">
+                <h2 class="text-lg font-semibold">{{ __('share.report_payment_title') }}</h2>
+                <form method="POST" action="{{ route('shares.payments.report', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4 space-y-4">
+                    @csrf
+                    <label class="block text-sm font-medium">{{ __('share.your_name') }}
+                        <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.payment_obligation') }}
+                        <select name="obligationId" required x-on:change="financialHash = $event.target.selectedOptions[0].dataset.hash" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                            <option value="">{{ __('share.disputed_obligation') }}</option>
+                            @foreach ($payment_options as $option)
+                                <option value="{{ $option['id'] }}" data-hash="{{ $option['financial_hash'] }}">{{ $option['title'] }} · {{ $option['currency'] }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.payment_amount') }}
+                        <input name="amount" required inputmode="decimal" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.payment_date') }}
+                        <input type="date" name="occurredOn" required value="{{ now()->toDateString() }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.payment_reference') }}
+                        <input name="reference" maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.note_optional') }}
+                        <textarea name="note" maxlength="2000" rows="2" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900"></textarea>
+                    </label>
+                    <input type="hidden" name="financialHash" :value="financialHash" required />
+                    <button type="submit" class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold">{{ __('share.report_payment') }}</button>
+                    @error('amount')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('reference')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('financialHash')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                </form>
+            </section>
+        @endif
+
+        <section class="app-card rounded-2xl p-6 sm:p-8">
+            <h2 class="text-lg font-semibold">{{ __('share.shared_evidence_title') }}</h2>
+            <div class="mt-3 space-y-2 text-sm">
+                @forelse ($shared_evidence as $evidence)
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <span>{{ __('promises.attachment_categories.'.$evidence['category']->value) }} · {{ $evidence['created_at'] }}</span>
+                        <a class="underline" href="{{ route('shares.evidence.download', ['token' => request()->route('token'), 'attachment' => $evidence['id'], 'lang' => app()->getLocale()]) }}">{{ __('share.evidence_download') }}</a>
+                    </div>
+                @empty
+                    <p class="text-zinc-500">{{ __('share.no_shared_evidence') }}</p>
+                @endforelse
+            </div>
+        </section>
+
         @if ($show_acknowledge_form)
             <section class="app-card rounded-2xl p-6 sm:p-8">
                 <form method="POST" action="{{ route('shares.acknowledge', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="space-y-4">
@@ -159,22 +352,51 @@
                     <label class="block text-sm font-medium">{{ __('share.your_name') }}
                         <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
                     </label>
-                    @foreach ($terms_hashes as $obligationId => $hash)
-                        <input type="hidden" name="termsHashes[{{ $obligationId }}]" value="{{ $hash }}" />
-                    @endforeach
-                    <button type="submit" class="app-primary-link rounded-lg px-4 py-2.5 text-sm font-semibold">{{ $has_terms ? __('share.accept_terms') : __('share.acknowledge') }}</button>
-                    @error('termsHashes')<p class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    <p class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('share.acknowledgement_evidence_only') }}</p>
+                    <input type="hidden" name="agreementHash" value="{{ $agreement_hash }}" />
+                    <button type="submit" class="app-primary-link rounded-lg px-4 py-2.5 text-sm font-semibold">{{ __('share.acknowledge') }}</button>
+                    @error('share')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('agreementHash')<p class="text-sm text-red-700">{{ $message }}</p>@enderror
                 </form>
             </section>
         @endif
 
-        @if ($show_dispute_form)
-            <section class="app-card rounded-2xl p-6 sm:p-8">
+        @if ($dispute_options !== [])
+            <section class="app-card rounded-2xl p-6 sm:p-8" x-data="{ disputeHash: '', aspect: 'obligation' }">
                 <form method="POST" action="{{ route('shares.dispute', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="space-y-4">
                     @csrf
                     <label class="block text-sm font-medium">{{ __('share.your_name') }}
                         <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
                     </label>
+                    <label class="block text-sm font-medium">{{ __('share.disputed_obligation') }}
+                        <select name="obligationId" required x-on:change="disputeHash = $event.target.selectedOptions[0].dataset.hash" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                            <option value="">{{ __('share.disputed_obligation') }}</option>
+                            @foreach ($dispute_options as $option)
+                                <option value="{{ $option['id'] }}" data-hash="{{ $option['dispute_hash'] }}">{{ $option['title'] }} · {{ $option['direction'] }} · {{ $option['subject'] }}{{ $option['due_on'] ? ' · '.$option['due_on'] : '' }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block text-sm font-medium">{{ __('share.dispute_aspect') }}
+                        <select name="aspect" required x-model="aspect" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                            <option value="obligation">{{ __('share.dispute_aspect_obligation') }}</option>
+                            <option value="amount">{{ __('share.dispute_aspect_amount') }}</option>
+                            <option value="date">{{ __('share.dispute_aspect_date') }}</option>
+                            <option value="terms">{{ __('share.dispute_aspect_terms') }}</option>
+                        </select>
+                    </label>
+                    <label class="block text-sm font-medium" x-show="aspect === 'amount'">{{ __('share.claimed_amount') }}
+                        <input name="claimedAmount" inputmode="decimal" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <label class="block text-sm font-medium" x-show="aspect === 'date'">{{ __('share.claimed_date') }}
+                        <input type="date" name="claimedOn" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    </label>
+                    <input type="hidden" name="disputeHash" :value="disputeHash" required />
+                    @error('disputeHash')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('obligationId')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('aspect')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('claimedAmount')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('claimedOn')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    @error('share')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                     <label class="block text-sm font-medium">{{ __('share.note_optional') }}
                         <textarea name="note" maxlength="2000" rows="3" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900"></textarea>
                     </label>

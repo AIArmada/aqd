@@ -15,7 +15,10 @@ public boundary is worth introducing.
 | Quantity returns and corrections | `Actions/Quantities` |
 | Budget periods and repayment plans | `Actions/Plans` |
 | CSV and profile-export imports | `Actions/Imports` |
-| Record shares and disputes | `Actions/Shares` |
+| Consistent export snapshots | `Actions/Exports` |
+| Record shares, disputes and guest responses | `Actions/Shares` |
+| Structured proposals and counters | `Actions/Proposals`, `Persistence/ProposalLifecycle` |
+| Trusted contacts and legacy handover | `Actions/Continuity` |
 | Evidence attachments | `Actions/Evidence` |
 | Parties, contacts, payment destinations | `Actions/Parties` |
 | Profiles, members, invites, tokens, exchange rates | `Actions/Profiles` |
@@ -31,24 +34,15 @@ public boundary is worth introducing.
 Entrypoints adapt transport; concrete Actions implement local use cases.
 Add Api contracts/values only when another feature needs a public boundary.
 Read feature.json for durable resource ownership before changing writes.
-Keep Models internal. Named Actions/Persistence classes listed in feature.json may write owned state.
-If you add a write path, add its class to the matching resource in feature.json.
-If overriding FeatureServiceProvider::boot(), call parent::boot().
+Keep Models internal unless a real public boundary requires an explicit class-file export. The owning feature may mutate its declared resources using native Laravel behavior; resource ownership is not a per-class writer allowlist.
+Register the native feature provider in bootstrap/providers.php. Load its route files through Laravel's loadRoutesFrom and register console commands when running in console. Dune metadata is not read at runtime. If overriding FeatureServiceProvider::boot(), call parent::boot().
 
 Framework-managed tables (`sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`,
-`failed_jobs`, `password_reset_tokens`, `passkeys`) are intentionally not owned here.
+`failed_jobs`, `password_reset_tokens`) are intentionally not owned here.
+The native Laravel Passkeys model extension owns UUID-backed `passkeys` and retains the vendor authentication and credential lifecycle.
 Spatie/Authz package tables are vendor-managed: staff role changes go through the
 package `RoleAdministrationApi`, so `model_has_roles` has no application writer.
 
 ## Verification
 
-Tests need the phpunit drivers from `phpunit.xml`; only export the DB/Redis values
-from `.env`, then override the test database and schema:
-
-```sh
-set -a; eval "$(grep -E '^(DB_|REDIS_)' .env)"; set +a
-DB_DATABASE=promise_staging DB_SEARCH_PATH=promise_test php artisan test --compact
-composer architecture:test
-composer types:check
-vendor/bin/pint --test --format agent
-```
+Run `vendor/bin/pint && vendor/bin/rector process && vendor/bin/pint && vendor/bin/dune sync && vendor/bin/dune doctor && composer ci` in a disposable PostgreSQL 19 environment. Use canonical Dune verification, not the removed local architecture or type-check commands.

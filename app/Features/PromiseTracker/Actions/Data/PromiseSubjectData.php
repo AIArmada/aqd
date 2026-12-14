@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
@@ -49,17 +51,17 @@ final readonly class PromiseSubjectData
 
         if ($type === SubjectType::Money) {
             if (! filled($validated['amount'] ?? null)) {
-                throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+                throw ValidationException::withMessages(['amount' => __('Enter a positive amount.')]);
             }
 
             try {
                 $money = Money::parseMajor((string) $validated['amount'], $currency);
             } catch (\InvalidArgumentException $exception) {
-                throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+                throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
             }
 
             if ($money->amountMinor <= 0) {
-                throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+                throw ValidationException::withMessages(['amount' => __('Enter a positive amount.')]);
             }
 
             $amountMinor = $money->amountMinor;
@@ -71,16 +73,16 @@ final readonly class PromiseSubjectData
         $quantityUnit = StringNormalizer::optionalTrimmed($validated['quantityUnit'] ?? null);
         $doneCriteria = StringNormalizer::optionalTrimmed($validated['doneCriteria'] ?? null);
 
-        if ($type === SubjectType::Quantity && ($quantityName === '' || $quantityTotal === null || $quantityUnit === '')) {
-            throw ValidationException::withMessages(['subjectType' => 'Complete the quantity details.']);
+        if ($type === SubjectType::Quantity && ($quantityName === null || $quantityName === '' || $quantityTotal === null || $quantityUnit === null || $quantityUnit === '')) {
+            throw ValidationException::withMessages(['subjectType' => __('Complete the quantity details.')]);
         }
 
-        if ($type === SubjectType::Quantity && QuantityValidator::isZero($quantityTotal)) {
-            throw ValidationException::withMessages(['quantityTotal' => 'Enter a positive quantity.']);
+        if ($type === SubjectType::Quantity) {
+            $quantityTotal = QuantityValidator::positive($quantityTotal, 'quantityTotal', (bool) ($validated['isFractionable'] ?? false));
         }
 
-        if ($type === SubjectType::Commitment && $doneCriteria === '') {
-            throw ValidationException::withMessages(['doneCriteria' => 'Describe what completion means.']);
+        if ($type === SubjectType::Commitment && ($doneCriteria === null || $doneCriteria === '')) {
+            throw ValidationException::withMessages(['doneCriteria' => __('Describe what completion means.')]);
         }
 
         return new self(

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -31,7 +33,6 @@ final class InstalmentAllocator
             ->lockForUpdate()
             ->get();
 
-        // Instalments track combined principal and charges; BalanceBreakdown separately applies allocation_order.
         foreach ($instalments as $instalment) {
             if ($remaining <= 0) {
                 break;

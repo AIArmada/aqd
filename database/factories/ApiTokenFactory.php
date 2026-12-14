@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\ApiTokenAbility;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<ApiToken> */
 class ApiTokenFactory extends Factory
 {
+    #[\Override]
     protected $model = ApiToken::class;
 
     public function definition(): array
@@ -21,6 +24,7 @@ class ApiTokenFactory extends Factory
             'name' => 'Test token',
             'token_hash' => hash('sha256', fake()->unique()->sha256()),
             'abilities' => [ApiTokenAbility::Read->value, ApiTokenAbility::Write->value],
+            'expires_at' => now()->addDays(ApiToken::LIFETIME_DAYS),
             'last_used_at' => null,
         ];
     }

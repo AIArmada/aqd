@@ -1,17 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-final class RevokeRecordShare
+final readonly class RevokeRecordShare
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
 
     public function handle(User $user, RecordShare $share): RecordShare
     {
@@ -19,7 +22,8 @@ final class RevokeRecordShare
         Gate::forUser($user)->authorize('createShare', $share->record);
 
         return DB::transaction(function () use ($user, $share): RecordShare {
-            $locked = RecordShare::query()->whereKey($share->getKey())->lockForUpdate()->firstOrFail();
+            $record = $this->writeLock->record((string) $share->record_id);
+            $locked = RecordShare::query()->where('record_id', $record->getKey())->whereKey($share->getKey())->lockForUpdate()->firstOrFail();
             $locked->loadMissing('record.profile');
             Gate::forUser($user)->authorize('createShare', $locked->record);
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
@@ -10,17 +12,19 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
-final class ChangeObligationStatus
+final readonly class ChangeObligationStatus
 {
     public function __construct(
         private readonly OutstandingBalance $outstandingBalance,
         private readonly OutstandingQuantity $outstandingQuantity,
         private readonly ObligationStatusMachine $statusMachine,
         private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Obligation $obligation, string $operation): Obligation
@@ -29,7 +33,7 @@ final class ChangeObligationStatus
         Gate::forUser($user)->authorize('recordMovement', $obligation);
 
         return DB::transaction(function () use ($user, $obligation, $operation): Obligation {
-            $locked = Obligation::query()->whereKey($obligation->getKey())->lockForUpdate()->firstOrFail();
+            $locked = $this->writeLock->obligation($obligation);
             $locked->loadMissing('record.profile', 'moneySubject', 'quantitySubject', 'commitmentSubject');
             Gate::forUser($user)->authorize('recordMovement', $locked);
 

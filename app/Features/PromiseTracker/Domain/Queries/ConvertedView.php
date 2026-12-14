@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Queries;
 
-use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Money\Currency;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\ExchangeRate;
 use App\Features\PromiseTracker\Models\FinancialProfile;
@@ -12,80 +14,67 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Validation\ValidationException;
 
-final class ConvertedView
+final readonly class ConvertedView
 {
-    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery) {}
+    public function __construct(private MoneyBalanceQuery $moneyBalanceQuery) {}
 
     /**
-     * @return array{target_currency: string, to_pay: array<string, array{amount_minor: int, rate: string, rated_on: string, stale: bool}>, to_receive: array<string, array{amount_minor: int, rate: string, rated_on: string, stale: bool}>}
+     * @return array{target_currency: string, to_pay: array{amount_minor: int|null, sources: array<string, array{native_amount_minor: int, amount_minor: int|null, rate: string|null, rated_on: string|null, stale: bool}>}, to_receive: array{amount_minor: int|null, sources: array<string, array{native_amount_minor: int, amount_minor: int|null, rate: string|null, rated_on: string|null, stale: bool}>}}
      */
-    public function forProfile(FinancialProfile $profile, string $target, User $viewer, ?string $rateId = null): array
+    public function forProfile(FinancialProfile $profile, string $target, User $viewer): array
     {
         $target = StringNormalizer::uppercase($target);
         if (! Currency::isSupported($target)) {
-            throw ValidationException::withMessages(['target' => 'Choose a supported target currency.']);
+            throw ValidationException::withMessages(['target' => __('app.fx_target_invalid')]);
         }
 
-        /** @var array{target_currency: string, to_pay: array<string, array{amount_minor: int, rate: string, rated_on: string, stale: bool}>, to_receive: array<string, array{amount_minor: int, rate: string, rated_on: string, stale: bool}>} $converted */
-        $converted = ['target_currency' => $target, 'to_pay' => [], 'to_receive' => []];
-        /** @var array<string, ExchangeRate|null> $rates */
+        $today = today($profile->timezone);
+        $converted = ['target_currency' => $target, 'to_pay' => ['amount_minor' => 0, 'sources' => []], 'to_receive' => ['amount_minor' => 0, 'sources' => []]];
         $rates = [];
-        foreach ($this->moneyBalanceQuery->forProfile($profile, $viewer) as $row) {
-            $balance = (int) $row->balance;
-            if ($balance === 0) {
-                continue;
+        foreach ($this->moneyBalanceQuery->totalsForProfile($profile, $viewer) as $row) {
+            $source = StringNormalizer::uppercase((string) $row->currency);
+            $bucket = (string) $row->bucket === 'to_pay' ? 'to_pay' : 'to_receive';
+            $native = Money::checkedMinor((string) $row->total);
+            if (! array_key_exists($source, $rates)) {
+                $rates[$source] = $source === $target ? null : $this->rate($profile, $source, $target, $today->toDateString());
             }
-            $bucket = Direction::from((string) $row->direction)->bucketForBalance($balance);
-            $sourceCurrency = StringNormalizer::uppercase((string) $row->currency);
-            if (! array_key_exists($sourceCurrency, $rates)) {
-                $rates[$sourceCurrency] = $this->rate($profile, $sourceCurrency, $target, $rateId);
-            }
-            $rate = $rates[$sourceCurrency];
-            if ($rate === null && StringNormalizer::uppercase((string) $row->currency) !== $target) {
-                throw ValidationException::withMessages(['rate' => "No saved rate exists for {$row->currency} to {$target}."]);
-            }
-            $rateValue = '1.00000000';
-            $ratedOn = today()->toDateString();
-            $stale = false;
-            if ($rate !== null) {
-                $rateValue = $rate->rate;
-                $ratedOn = $rate->rated_on->toDateString();
-                $stale = $rate->rated_on->lt(today()->subDays(30));
-            }
-            $amount = $this->convert(abs($balance), $rateValue);
-            $key = $target;
-            $converted[$bucket][$key] = [
-                'amount_minor' => ($converted[$bucket][$key]['amount_minor'] ?? 0) + $amount,
-                'rate' => $rateValue,
+            $rate = $rates[$source];
+            $value = $source === $target ? '1.00000000' : $rate?->rate;
+            $ratedOn = $source === $target ? $today->toDateString() : $rate?->rated_on->toDateString();
+            $amount = $value === null ? null : $this->convert($native, $source, $target, $value);
+
+            $converted[$bucket]['sources'][$source] = [
+                'native_amount_minor' => $native,
+                'amount_minor' => $amount,
+                'rate' => $value,
                 'rated_on' => $ratedOn,
-                'stale' => $stale,
+                'stale' => $rate !== null && $rate->rated_on->toDateString() < $today->copy()->subDays(30)->toDateString(),
             ];
+            $total = $converted[$bucket]['amount_minor'];
+            $converted[$bucket]['amount_minor'] = $total === null || $amount === null ? null : Money::addMinor($total, $amount);
         }
+
+        ksort($converted['to_pay']['sources']);
+        ksort($converted['to_receive']['sources']);
 
         return $converted;
     }
 
-    private function rate(FinancialProfile $profile, string $from, string $to, ?string $rateId): ?ExchangeRate
+    private function rate(FinancialProfile $profile, string $from, string $to, string $today): ?ExchangeRate
     {
-        if (StringNormalizer::uppercase($from) === $to) {
-            return null;
-        }
-
-        $query = $profile->exchangeRates()
-            ->where('from_currency', StringNormalizer::uppercase($from))
-            ->where('to_currency', $to);
-        if ($rateId !== null) {
-            return $query->whereKey($rateId)->first();
-        }
-
-        return $query->latest('rated_on')->first();
+        return $profile->exchangeRates()
+            ->where('from_currency', $from)
+            ->where('to_currency', $to)
+            ->where('rated_on', '<=', $today)
+            ->latest('rated_on')
+            ->first();
     }
 
-    private function convert(int $minor, string $rate): int
+    private function convert(int $minor, string $source, string $target, string $rate): int
     {
-        return BigDecimal::of($minor)
+        return Money::checkedMinor((string) BigDecimal::of($minor)
             ->multipliedBy($rate)
-            ->toScale(0, RoundingMode::HalfUp)
-            ->toInt();
+            ->multipliedBy(10 ** Money::precisionFor($target))
+            ->dividedBy(10 ** Money::precisionFor($source), 0, RoundingMode::HalfUp));
     }
 }

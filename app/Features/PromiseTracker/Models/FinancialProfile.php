@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Services\ProfileAccess;
@@ -12,8 +14,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 
-class FinancialProfile extends Model
+/**
+ * @property-read User $owner
+ */
+final class FinancialProfile extends Model
 {
+    #[\Override]
     protected $table = 'financial_profiles';
 
     /** @use HasFactory<FinancialProfileFactory> */
@@ -36,7 +42,8 @@ class FinancialProfile extends Model
         return app(ProfileAccess::class)->accessibleProfiles($user)->whereKey($value);
     }
 
-    protected $fillable = ['name', 'base_currency', 'timezone', 'is_archived', 'interest_free_mode', 'show_hijri'];
+    #[\Override]
+    protected $fillable = ['name', 'base_currency', 'timezone', 'country_code', 'is_archived', 'interest_free_mode', 'show_hijri'];
 
     protected function casts(): array
     {

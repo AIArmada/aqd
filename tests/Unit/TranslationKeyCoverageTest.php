@@ -2,11 +2,11 @@
 
 namespace Tests\Unit;
 
-use App\Features\PromiseTracker\Domain\Communication\MessageTemplates;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
+use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
@@ -80,6 +80,7 @@ class TranslationKeyCoverageTest extends TestCase
             'promises.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
             'share.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
             'promises.statuses' => array_map(static fn (ObligationStatus $status): string => $status->value, ObligationStatus::cases()),
+            'legacy.statuses' => array_map(static fn (LegacyAccessStatus $status): string => $status->value, LegacyAccessStatus::cases()),
             'promises.filters' => array_map(static fn (RecordArchiveFilter $filter): string => $filter->value, RecordArchiveFilter::cases()),
             'promises.directions' => array_map(static fn (Direction $direction): string => $direction->value, Direction::cases()),
             'promises.direction_descriptions.payable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
@@ -95,8 +96,8 @@ class TranslationKeyCoverageTest extends TestCase
             'app.destination_kinds' => array_map(static fn (PaymentDestinationKind $kind): string => $kind->value, PaymentDestinationKind::cases()),
             'app.relationship_kinds' => array_map(static fn (PartyRelationshipKind $kind): string => $kind->value, PartyRelationshipKind::cases()),
             'plans.strategies' => array_map(static fn (PlanStrategy $strategy): string => $strategy->value, PlanStrategy::cases()),
-            'templates' => MessageTemplates::KEYS,
-            'templates.labels' => MessageTemplates::KEYS,
+            'templates' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
+            'templates.labels' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
             'promises.allocation_values' => ['charges_first', 'principal_first'],
             'promises.charge_mode_values' => ['none', 'manual', 'auto_propose', 'auto_apply'],
             'promises.charge_kind_values' => ['none', 'interest', 'profit'],

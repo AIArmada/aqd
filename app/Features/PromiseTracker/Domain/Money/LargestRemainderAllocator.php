@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Money;
 
 final class LargestRemainderAllocator
@@ -12,6 +14,11 @@ final class LargestRemainderAllocator
     {
         if ($shares === []) {
             return [];
+        }
+
+        if (count(array_unique(array_column($shares, 'party_id'))) !== count($shares)
+            || ! array_all($shares, static fn (array $share): bool => $share['share_bps'] > 0 && $share['share_bps'] <= 10000)) {
+            throw new \InvalidArgumentException('Shares require unique parties and positive basis points.');
         }
 
         $totalShareBps = array_sum(array_column($shares, 'share_bps'));

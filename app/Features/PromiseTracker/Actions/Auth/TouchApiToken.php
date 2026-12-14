@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Auth;
 
 use App\Features\PromiseTracker\Models\ApiToken;
 
-final class TouchApiToken
+final readonly class TouchApiToken
 {
     public function handle(ApiToken $token): void
     {

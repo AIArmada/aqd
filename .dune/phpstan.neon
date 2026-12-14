@@ -1,0 +1,29 @@
+includes:
+    - "../vendor/larastan/larastan/extension.neon"
+
+parameters:
+    customRulesetUsed: true
+    level: 8
+    ignoreErrors:
+        -
+            identifier: 'missingType.generics'
+            reportUnmatched: false
+    configDirectories:
+        - "%currentWorkingDirectory%/config"
+
+services:
+    -
+        class: AIArmada\Dune\OwnershipRule
+        arguments:
+            projectRoot: %currentWorkingDirectory%
+        tags:
+            - phpstan.rules.rule
+    -
+        class: AIArmada\Dune\OwnershipCacheMeta
+        arguments:
+            projectRoot: %currentWorkingDirectory%
+            contextMembers: ["."]
+        tags:
+            - phpstan.resultCacheMetaExtension
+    errorFormatter.dune:
+        class: AIArmada\Dune\AnalysisErrorFormatter

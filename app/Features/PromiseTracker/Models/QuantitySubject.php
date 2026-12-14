@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use Database\Factories\QuantitySubjectFactory;
@@ -15,21 +17,27 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $unit
  * @property bool $is_fractionable
  */
-class QuantitySubject extends Model
+final class QuantitySubject extends Model
 {
+    #[\Override]
     protected $table = 'quantity_subjects';
 
     /** @use HasFactory<QuantitySubjectFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     public $incrementing = false;
 
+    #[\Override]
     protected $primaryKey = 'obligation_id';
 
+    #[\Override]
     protected $keyType = 'string';
 
+    #[\Override]
     public $timestamps = false;
 
+    #[\Override]
     protected $fillable = ['obligation_id', 'name', 'total', 'unit', 'is_fractionable'];
 
     protected function casts(): array

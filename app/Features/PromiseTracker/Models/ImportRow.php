@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
@@ -13,20 +15,34 @@ use Illuminate\Support\Carbon;
 /**
  * @property ImportRowStatus $status
  * @property string|null $suggested_entry
- * @property Carbon $occurred_on
+ * @property Carbon|null $occurred_on
+ * @property array<int, string> $unknown_fields
+ * @property-read ImportBatch $batch
  */
-class ImportRow extends Model
+final class ImportRow extends Model
 {
+    #[\Override]
     protected $table = 'import_rows';
 
     /** @use HasFactory<ImportRowFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['import_batch_id', 'occurred_on', 'amount_minor', 'currency', 'description', 'status', 'suggested_obligation_id', 'suggested_entry', 'matched_movement_id'];
+    #[\Override]
+    protected $fillable = [
+        'import_batch_id', 'occurred_on', 'amount_minor', 'currency', 'description', 'status',
+        'source', 'external_reference', 'row_hash', 'confidence_bps', 'unknown_fields', 'party_name', 'direction', 'locale',
+        'suggested_obligation_id', 'suggested_entry', 'matched_movement_id',
+    ];
 
     protected function casts(): array
     {
-        return ['occurred_on' => 'date', 'amount_minor' => 'integer', 'status' => ImportRowStatus::class];
+        return [
+            'occurred_on' => 'date',
+            'amount_minor' => 'integer',
+            'confidence_bps' => 'integer',
+            'unknown_fields' => 'array',
+            'status' => ImportRowStatus::class,
+        ];
     }
 
     /** @return BelongsTo<ImportBatch, $this> */

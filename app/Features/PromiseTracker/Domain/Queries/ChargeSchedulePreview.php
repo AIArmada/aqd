@@ -1,23 +1,83 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
 use App\Features\PromiseTracker\Domain\Charges\ChargeAnniversary;
 use App\Features\PromiseTracker\Domain\Charges\ChargeCalculator;
+use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
+use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Validation\ValidationException;
 
-final class ChargeSchedulePreview
+final readonly class ChargeSchedulePreview
 {
     public function __construct(
-        private readonly ChargeCalculator $calculator,
-        private readonly BalanceBreakdown $balanceBreakdown,
+        private ChargeCalculator $calculator,
+        private BalanceBreakdown $balanceBreakdown,
+        private ChargeBudget $chargeBudget,
+        private ChargeGuard $chargeGuard,
+        private ChargeEligibility $eligibility,
+        private OutstandingBalance $outstandingBalance,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return list<array{period_start: string, period_end: string, amount_minor: int, currency: string, basis: string, estimated: bool}>
+     */
+    public function forDraft(Obligation $obligation, array $input, CarbonInterface $fromDate): array
+    {
+        if (! in_array($input['mode'] ?? null, ['auto_propose', 'auto_apply'], true)) {
+            return [];
+        }
+
+        try {
+            $data = SaveChargeTermsData::fromInput($input);
+            $this->chargeGuard->assertTermsAllowed(
+                $obligation->record->profile,
+                $data->kind,
+                $data->basis,
+                $data->penaltyKind,
+                $data->fixedTotalAgreedUpfront,
+            );
+        } catch (ValidationException) {
+            return [];
+        }
+
+        if ($data->currency !== $obligation->moneySubject?->currency || $data->kind === 'none'
+            || $data->basis === null || $data->period === null
+            || ($data->basis === 'fixed_total' && $data->kind !== 'profit')) {
+            return [];
+        }
+
+        $stored = $obligation->chargeTerms;
+        $terms = new ObligationChargeTerm([
+            'obligation_id' => $obligation->getKey(),
+            'mode' => $data->mode,
+            'kind' => $data->kind,
+            'rate' => $data->rate,
+            'basis' => $data->basis,
+            'period' => $data->period,
+            'grace_days' => $data->graceDays,
+            'cap_minor' => $data->capMinor,
+            'total_payable_minor' => $data->totalPayableMinor,
+            'allocation_order' => $data->allocationOrder,
+            'fixed_total_posted_at' => $stored?->fixed_total_posted_at,
+            'last_charge_on' => $stored?->last_charge_on,
+            'next_charge_on' => $stored?->next_charge_on,
+        ]);
+
+        return $this->forTerms($obligation, $terms, $data->currency, $fromDate);
+    }
 
     /**
      * @return list<array{
@@ -35,14 +95,17 @@ final class ChargeSchedulePreview
         string $currency,
         ?CarbonInterface $fromDate = null,
     ): array {
+        if (! $this->eligibility->allows($obligation, $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0)) {
+            return [];
+        }
+
         $today = CarbonImmutable::parse(($fromDate ?? today())->toDateString());
         $principalMinor = $this->principalTotal($obligation, $currency);
-        $originalTerms = $obligation->chargeTerms;
-        $obligation->setRelation('chargeTerms', $terms);
-        $balance = $this->balanceBreakdown->forCurrency($obligation, $currency);
-        $obligation->setRelation('chargeTerms', $originalTerms);
+        $previewObligation = clone $obligation;
+        $previewObligation->setRelation('chargeTerms', $terms);
+        $balance = $this->balanceBreakdown->forCurrency($previewObligation, $currency);
         $alreadyCharged = $balance['charges_in'];
-        $reservedProposed = $this->proposedChargesTotal($obligation, $currency);
+        $reservedProposed = $this->chargeBudget->proposed($obligation, $currency);
 
         if ($terms->basis === 'fixed_total') {
             if ($terms->fixed_total_posted_at !== null || $terms->total_payable_minor === null) {
@@ -50,7 +113,8 @@ final class ChargeSchedulePreview
             }
 
             $profitMinor = (int) $terms->total_payable_minor - $principalMinor;
-            if ($profitMinor <= 0) {
+            $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency);
+            if ($profitMinor <= 0 || ($remaining !== null && $profitMinor > $remaining)) {
                 return [];
             }
 
@@ -69,6 +133,7 @@ final class ChargeSchedulePreview
             || ! in_array($terms->period, ['daily', 'monthly', 'yearly'], true)
             || $rate === null
             || ! is_numeric($rate)
+            || preg_match('/^\d{1,4}(?:\.\d{1,8})?$/D', $rate) !== 1
             || bccomp($rate, '0', 8) <= 0) {
             return [];
         }
@@ -121,7 +186,7 @@ final class ChargeSchedulePreview
                 'basis' => (string) $terms->basis,
                 'estimated' => true,
             ];
-            $reservedProposed += $calculation['amount_minor'];
+            $reservedProposed = Money::addMinor($reservedProposed, $calculation['amount_minor']);
             $start = $next;
             $next = $this->nextPeriod($calculationAnchor, $start, (string) $terms->period);
         }
@@ -131,12 +196,12 @@ final class ChargeSchedulePreview
 
     private function principalTotal(Obligation $obligation, string $currency): int
     {
-        return (int) MoneyMovement::query()
+        return Money::checkedMinor((string) MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::OpeningBalance->value, MoneyEntry::Advance->value])
-            ->sum('amount_minor');
+            ->sum('amount_minor'));
     }
 
     private function openingDate(Obligation $obligation, string $currency): ?CarbonImmutable
@@ -150,22 +215,6 @@ final class ChargeSchedulePreview
             ->value('occurred_on');
 
         return $date === null ? null : CarbonImmutable::parse((string) $date);
-    }
-
-    private function proposedChargesTotal(Obligation $obligation, string $currency): int
-    {
-        return (int) MoneyMovement::query()
-            ->where('obligation_id', $obligation->getKey())
-            ->where('currency', $currency)
-            ->where('status', MovementStatus::Proposed->value)
-            ->whereIn('entry', [
-                MoneyEntry::Charge->value,
-                MoneyEntry::InterestCharge->value,
-                MoneyEntry::ProfitCharge->value,
-                MoneyEntry::Fee->value,
-                MoneyEntry::Penalty->value,
-            ])
-            ->sum('amount_minor');
     }
 
     private function nextPeriod(CarbonImmutable $anchor, CarbonImmutable $date, string $period): CarbonImmutable

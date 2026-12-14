@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Models\Party;
@@ -10,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<PartyContact> */
 class PartyContactFactory extends Factory
 {
+    #[\Override]
     protected $model = PartyContact::class;
 
     /** @return array<string, mixed> */

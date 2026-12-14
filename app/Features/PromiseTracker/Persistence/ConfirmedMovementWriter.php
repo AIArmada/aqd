@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Features\PromiseTracker\Persistence;
+
+use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
+use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
+use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
+use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
+use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
+use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
+use App\Features\PromiseTracker\Domain\StringNormalizer;
+use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\RecordParty;
+use App\Features\PromiseTracker\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use LogicException;
+
+final readonly class ConfirmedMovementWriter
+{
+    public function __construct(
+        private OutstandingBalance $outstandingBalance,
+        private ObligationStatusMachine $statusMachine,
+        private ActivityLogger $activityLogger,
+        private ChargeGuard $chargeGuard,
+        private ChargeBudget $chargeBudget,
+        private ChargePrincipalChange $chargePrincipalChange,
+        private InstalmentAllocator $instalmentAllocator,
+        private RecordWriteLock $writeLock,
+    ) {}
+
+    public function handle(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
+    {
+        if ($data->entry === MoneyEntry::Offset) {
+            throw ValidationException::withMessages(['movement' => 'Use the paired offset workflow to record an agreed offset.']);
+        }
+
+        return $this->write($user, $obligation, $data);
+    }
+
+    /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
+    public function offset(User $user, OffsetObligationsData $data): array
+    {
+        $this->requireTransaction();
+
+        $ids = [$data->payableObligationId, $data->receivableObligationId];
+        $recordIds = Obligation::query()->whereIn('id', $ids)->pluck('record_id')->map(static fn (mixed $id): string => (string) $id)->unique()->values()->all();
+        $this->writeLock->records(array_values($recordIds));
+        $locked = Obligation::query()
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->with(['record.profile', 'moneySubject'])
+            ->get()
+            ->keyBy(fn (Obligation $obligation): string => (string) $obligation->getKey());
+        $payable = $locked->get($data->payableObligationId);
+        $receivable = $locked->get($data->receivableObligationId);
+
+        if (! $payable instanceof Obligation || ! $receivable instanceof Obligation) {
+            throw ValidationException::withMessages(['obligations' => 'Choose two available promises.']);
+        }
+
+        Gate::forUser($user)->authorize('recordMovement', $payable);
+        Gate::forUser($user)->authorize('recordMovement', $receivable);
+
+        if ($payable->record->profile_id !== $receivable->record->profile_id
+            || $payable->record->is_archived
+            || $receivable->record->is_archived
+            || $payable->shares()->exists()
+            || $receivable->shares()->exists()
+            || $payable->subject_type !== SubjectType::Money
+            || $receivable->subject_type !== SubjectType::Money
+            || $payable->moneySubject?->currency !== $data->currency
+            || $receivable->moneySubject?->currency !== $data->currency) {
+            throw ValidationException::withMessages(['obligations' => 'Offsets require unarchived, unsplit money promises in the same profile and currency.']);
+        }
+
+        $payablePartyId = $this->primaryCounterpartyId($payable);
+        $receivablePartyId = $this->primaryCounterpartyId($receivable);
+        if ($payablePartyId === null || $payablePartyId !== $receivablePartyId) {
+            throw ValidationException::withMessages(['obligations' => 'Offsets must be between promises with the same primary party.']);
+        }
+
+        $this->outstandingBalance->forget($payable);
+        $this->outstandingBalance->forget($receivable);
+        $payableBalance = $this->outstandingBalance->forObligation($payable)[$data->currency] ?? 0;
+        $receivableBalance = $this->outstandingBalance->forObligation($receivable)[$data->currency] ?? 0;
+        if ($payable->status !== ObligationStatus::Open || $receivable->status !== ObligationStatus::Open
+            || $payableBalance === 0 || $receivableBalance === 0
+            || $payable->direction->forBalance($payableBalance) !== Direction::Payable
+            || $receivable->direction->forBalance($receivableBalance) !== Direction::Receivable) {
+            throw ValidationException::withMessages(['obligations' => 'Offsets require open promises with opposite current balance directions.']);
+        }
+
+        if ($data->amountMinor > min(abs($payableBalance), abs($receivableBalance))) {
+            throw ValidationException::withMessages(['amount' => 'The offset cannot exceed either outstanding balance.']);
+        }
+
+        if ($data->occurredOn > today($payable->record->profile->timezone)->toDateString()) {
+            throw ValidationException::withMessages(['occurredOn' => 'An offset cannot be recorded in the future.']);
+        }
+
+        $payableMovement = $this->write(
+            $user,
+            $payable,
+            RecordMovementData::confirmed(
+                $data->amountMinor,
+                $data->currency,
+                MoneyEntry::Offset,
+                $data->occurredOn,
+                calculation: ['counterparty_agreement_attested' => true],
+                activityAction: 'offset_applied',
+            ),
+        );
+        $receivableMovement = $this->write(
+            $user,
+            $receivable,
+            RecordMovementData::confirmed(
+                $data->amountMinor,
+                $data->currency,
+                MoneyEntry::Offset,
+                $data->occurredOn,
+                calculation: ['counterparty_agreement_attested' => true],
+                activityAction: 'offset_applied',
+            ),
+        );
+
+        $payableMovement->forceFill(['linked_movement_id' => $receivableMovement->getKey()])->save();
+        $receivableMovement->forceFill(['linked_movement_id' => $payableMovement->getKey()])->save();
+
+        return ['payable' => $payableMovement->refresh(), 'receivable' => $receivableMovement->refresh()];
+    }
+
+    private function primaryCounterpartyId(Obligation $obligation): ?string
+    {
+        return RecordParty::query()
+            ->where('record_id', $obligation->record_id)
+            ->where('role', PartyRole::Counterparty->value)
+            ->where('is_primary', true)
+            ->value('party_id');
+    }
+
+    private function write(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
+    {
+        $obligation->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
+        Gate::forUser($user)->authorize('recordMovement', $obligation);
+
+        $this->requireTransaction();
+
+        $lockedObligation = $this->writeLock->obligation($obligation);
+        $lockedObligation->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
+        Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
+
+        if ($lockedObligation->record->is_archived) {
+            throw ValidationException::withMessages(['movement' => __('promises.restore_before_recording')]);
+        }
+
+        if ($data->occurredOn > today($lockedObligation->record->profile->timezone)->toDateString()) {
+            throw ValidationException::withMessages(['occurredOn' => __('promises.history_date_future')]);
+        }
+
+        if ($lockedObligation->subject_type !== SubjectType::Money) {
+            throw ValidationException::withMessages(['movement' => 'Only money promises can record money movements.']);
+        }
+
+        if ($data->amountMinor <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+        }
+
+        $currency = StringNormalizer::uppercase($data->currency);
+        $this->outstandingBalance->forget($lockedObligation);
+        $balances = $this->outstandingBalance->forObligation($lockedObligation);
+        $currentBalance = $balances[$currency] ?? 0;
+        $entry = $data->entry ?? MoneyEntry::settlementFor($lockedObligation->direction, $currentBalance);
+        $amountMinor = $data->amountMinor;
+
+        if ($entry->isCharge() || $entry === MoneyEntry::Charge) {
+            $this->chargeGuard->assertManualEntryAllowed(
+                $lockedObligation->record->profile,
+                $entry,
+                $lockedObligation->chargeTerms,
+            );
+            $this->chargeBudget->assertAvailable($lockedObligation, $lockedObligation->chargeTerms, $currency, $amountMinor);
+        }
+
+        if (in_array($entry, [MoneyEntry::Forgiveness, MoneyEntry::WriteOff, MoneyEntry::Offset], true)
+            && $amountMinor > abs($currentBalance)) {
+            throw ValidationException::withMessages(['amount' => 'The amount cannot exceed the outstanding balance.']);
+        }
+
+        if ($data->clampToOutstanding && $entry->isSettlement()) {
+            $amountMinor = min($amountMinor, abs($currentBalance));
+        }
+
+        if ($amountMinor <= 0) {
+            throw ValidationException::withMessages(['amount' => 'This promise is already settled in this currency.']);
+        }
+
+        $calculation = $data->calculation;
+        if (in_array($entry, [MoneyEntry::Forgiveness, MoneyEntry::WriteOff, MoneyEntry::Offset], true)) {
+            $calculation = array_merge($calculation ?? [], [
+                'signed_effect' => $entry->signedEffectForBalance($lockedObligation->direction, $currentBalance),
+            ]);
+        }
+
+        $verificationLevel = VerificationLevel::tryFrom(is_string($calculation['verification_level'] ?? null) ? $calculation['verification_level'] : '') ?? VerificationLevel::Unverified;
+        if ($verificationLevel === VerificationLevel::ExternalVerified) {
+            $verificationLevel = VerificationLevel::Unverified;
+        }
+
+        $movement = $lockedObligation->moneyMovements()->create([
+            'entry' => $entry,
+            'amount_minor' => $amountMinor,
+            'currency' => $currency,
+            'occurred_on' => $data->occurredOn,
+            'status' => MovementStatus::Confirmed,
+            'verification_level' => $verificationLevel,
+            'source_reference' => $data->sourceReference,
+            'note' => $data->note,
+            'calculation' => $calculation,
+            'recorded_by' => $user->getKey(),
+        ]);
+
+        $this->instalmentAllocator->allocateConfirmedReduction($movement, $currentBalance);
+
+        if (in_array($entry, [MoneyEntry::OpeningBalance, MoneyEntry::Advance], true)) {
+            $this->chargePrincipalChange->handle($lockedObligation, $user);
+        }
+
+        $this->outstandingBalance->forget($lockedObligation);
+        $updatedBalances = $this->outstandingBalance->forObligation($lockedObligation);
+        $previousStatus = $lockedObligation->status;
+        $nextStatus = $this->statusMachine->afterConfirmedMovement($previousStatus, $updatedBalances);
+        $closureReason = $nextStatus === ObligationStatus::Settled
+            ? $this->statusMachine->closureReasonForMovement($entry) ?? $lockedObligation->closure_reason
+            : null;
+        $lockedObligation->forceFill([
+            'status' => $nextStatus,
+            'closure_reason' => $closureReason,
+        ])->save();
+
+        $this->activityLogger->record(
+            $lockedObligation->record->profile,
+            $user,
+            $movement,
+            $data->activityAction,
+            before: ['obligation_status' => $previousStatus->value, 'balances' => $balances],
+            after: [
+                'entry' => $entry->value,
+                'amount_minor' => $amountMinor,
+                'currency' => $currency,
+                'obligation_status' => $lockedObligation->status->value,
+                'balances' => $updatedBalances,
+            ],
+        );
+
+        return $movement;
+    }
+
+    private function requireTransaction(): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Confirmed movement writes require an owning action transaction.');
+        }
+    }
+}

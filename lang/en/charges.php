@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'cap_exceeded' => 'This charge exceeds the remaining lifetime charge cap.',
     'guard' => [
         'label' => 'Avoid interest (riba) and percentage penalties',
         'disclaimer' => 'Labels here are not Shariah certification.',

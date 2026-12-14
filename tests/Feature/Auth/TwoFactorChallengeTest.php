@@ -7,7 +7,7 @@ use Laravel\Fortify\Features;
 pest()->use(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+    $this->requireFortifyFeature(Features::twoFactorAuthentication());
 });
 
 test('two factor challenge redirects to login when not authenticated', function () {

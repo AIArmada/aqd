@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use Database\Factories\ExchangeRateFactory;
@@ -13,13 +15,15 @@ use Illuminate\Support\Carbon;
  * @property string $rate
  * @property Carbon $rated_on
  */
-class ExchangeRate extends Model
+final class ExchangeRate extends Model
 {
+    #[\Override]
     protected $table = 'exchange_rates';
 
     /** @use HasFactory<ExchangeRateFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['profile_id', 'from_currency', 'to_currency', 'rate', 'rated_on', 'source'];
 
     protected function casts(): array

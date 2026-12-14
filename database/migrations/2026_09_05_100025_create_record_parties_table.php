@@ -1,7 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -19,6 +23,7 @@ return new class extends Migration
             $table->index(['record_id', 'role']);
             $table->index('party_id');
         });
+        DB::statement("ALTER TABLE record_parties ADD CONSTRAINT record_parties_role_valid CHECK (role IN ('".implode("','", array_column(PartyRole::cases(), 'value'))."'))");
     }
 
     public function down(): void

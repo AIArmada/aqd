@@ -1,37 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
+use App\Features\PromiseTracker\Actions\Auth\SeedDemoAccount;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $user = User::query()->firstOrCreate(
-            ['email' => 'test@example.com'],
-            ['name' => 'Test User', 'password' => Hash::make('password'), 'email_verified_at' => now()],
-        );
-        $user->forceFill(['name' => 'Test User', 'password' => Hash::make('password'), 'email_verified_at' => now()])->save();
+        $this->call(ReferenceDataSeeder::class);
 
-        $profile = $user->financialProfiles()->firstOrCreate([
-            'name' => 'Personal',
-        ], [
-            'base_currency' => 'MYR',
-            'timezone' => 'Asia/Kuala_Lumpur',
-        ]);
-        $profile->members()->firstOrCreate([
-            'user_id' => $user->getKey(),
-        ], [
-            'role' => MemberRole::Owner,
-            'accepted_at' => now(),
-        ]);
+        if (! app()->environment('local', 'testing')) {
+            $this->call(StaffRolesAndPermissionsSeeder::class);
+
+            return;
+        }
+
+        [$user, $profile] = app(SeedDemoAccount::class)->handle();
 
         $this->call(StaffRolesAndPermissionsSeeder::class);
 

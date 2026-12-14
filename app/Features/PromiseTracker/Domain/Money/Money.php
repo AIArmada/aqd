@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Domain\Money;
 
 use AIArmada\CommerceSupport\Support\MoneyFormatter;
 use Akaunting\Money\Currency as AkauntingCurrency;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
+use Brick\Math\BigInteger;
 use InvalidArgumentException;
 
 final readonly class Money
@@ -52,22 +55,67 @@ final readonly class Money
 
         $minor = ltrim($whole.str_pad(mb_substr($fraction, 0, $precision), $precision, '0'), '0');
 
-        return new self((int) ($minor === '' ? 0 : $minor), $currency);
+        $maximum = (string) PHP_INT_MAX;
+
+        if (strlen($minor) > strlen($maximum) || (strlen($minor) === strlen($maximum) && strcmp($minor, $maximum) > 0)) {
+            throw new InvalidArgumentException('Money amount exceeds the supported range.');
+        }
+
+        return new self((int) $minor, $currency);
     }
 
     public function add(self $other): self
     {
         $this->ensureSameCurrency($other);
 
+        if ($other->amountMinor > PHP_INT_MAX - $this->amountMinor) {
+            throw new InvalidArgumentException('Money amount exceeds the supported range.');
+        }
+
         return new self($this->amountMinor + $other->amountMinor, $this->currency);
     }
 
-    /**
-     * Format minor units for display without validating them as a Money value.
-     */
+    public static function checkedMinor(int|string $amount): int
+    {
+        $integer = BigInteger::of($amount);
+        if ($integer->abs()->isGreaterThan(PHP_INT_MAX)) {
+            throw new MoneyRangeException('Money amount exceeds the supported range.');
+        }
+
+        return $integer->toInt();
+    }
+
+    public static function addMinor(int $left, int $right): int
+    {
+        return self::checkedMinor((string) BigInteger::of($left)->plus($right));
+    }
+
+    /** @param iterable<int> $amounts */
+    public static function sumMinor(iterable $amounts): int
+    {
+        $total = BigInteger::zero();
+        foreach ($amounts as $amount) {
+            $total = $total->plus($amount);
+        }
+
+        return self::checkedMinor((string) $total);
+    }
+
     public static function display(int $amountMinor, string $currency): string
     {
         return MoneyFormatter::formatMinor($amountMinor, StringNormalizer::uppercase($currency));
+    }
+
+    public static function majorString(int $amountMinor, string $currency): string
+    {
+        $precision = self::precisionFor($currency);
+        $digits = (string) $amountMinor;
+        if ($precision === 0) {
+            return $digits;
+        }
+        $digits = str_pad($digits, $precision + 1, '0', STR_PAD_LEFT);
+
+        return substr($digits, 0, -$precision).'.'.substr($digits, -$precision);
     }
 
     public function format(): string
@@ -82,7 +130,7 @@ final readonly class Money
 
     public static function precisionFor(string $currency): int
     {
-        return (new AkauntingCurrency(StringNormalizer::uppercaseTrimmed($currency)))->getPrecision();
+        return new AkauntingCurrency(StringNormalizer::uppercaseTrimmed($currency))->getPrecision();
     }
 
     private function ensureSameCurrency(self $other): void

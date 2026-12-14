@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
@@ -29,14 +31,17 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Reminder> $reminders
  * @property-read Collection<int, Instalment> $instalments
  * @property-read Collection<int, ObligationShare> $shares
+ * @property-read Record $record
  */
-class Obligation extends Model
+final class Obligation extends Model
 {
+    #[\Override]
     protected $table = 'obligations';
 
     /** @use HasFactory<ObligationFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['record_id', 'direction', 'title', 'status', 'closure_reason', 'due_on', 'subject_type'];
 
     protected function casts(): array
@@ -60,6 +65,16 @@ class Obligation extends Model
     public function moneySubject(): HasOne
     {
         return $this->hasOne(MoneySubject::class);
+    }
+
+    public function requireMoneySubject(): MoneySubject
+    {
+        $subject = $this->moneySubject;
+        if (! $subject instanceof MoneySubject) {
+            throw new \LogicException('The monetary obligation has no money subject.');
+        }
+
+        return $subject;
     }
 
     /** @return HasOne<QuantitySubject, $this> */

@@ -1,17 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Parties;
 
-use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final class SetPrimaryContact
+final readonly class SetPrimaryContact
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
     public function handle(User $user, PartyContact $contact): PartyContact
     {
@@ -19,7 +21,8 @@ final class SetPrimaryContact
         Gate::forUser($user)->authorize('manageContacts', $contact->party);
 
         return DB::transaction(function () use ($user, $contact): PartyContact {
-            $party = Party::query()->whereKey($contact->party_id)->lockForUpdate()->firstOrFail();
+            $party = $this->partyWriteLock->party($contact->party);
+            Gate::forUser($user)->authorize('manageContacts', $party);
             $locked = PartyContact::query()
                 ->whereKey($contact->getKey())
                 ->where('party_id', $party->getKey())

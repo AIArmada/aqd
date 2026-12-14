@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
@@ -15,14 +17,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $starts_at
  * @property CarbonInterface|null $expires_at
  * @property CarbonInterface|null $revoked_at
+ * @property-read SupportCase $supportCase
  */
-class SupportAccessGrant extends Model
+final class SupportAccessGrant extends Model
 {
+    #[\Override]
     protected $table = 'support_access_grants';
 
     /** @use HasFactory<SupportAccessGrantFactory> */
     use HasFactory, HasUuids;
 
+    #[\Override]
     protected $fillable = ['case_id', 'requested_by', 'approved_by', 'status', 'starts_at', 'expires_at', 'revoked_at', 'revoked_by'];
 
     protected function casts(): array

@@ -1,8 +1,13 @@
 <?php
 
 use App\Features\PromiseTracker\Actions\Data\AcknowledgeShareData;
+use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
+use App\Features\PromiseTracker\Actions\Money\GenerateCharges;
+use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
+use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
@@ -14,7 +19,8 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
+use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Notifications\NotificationCenter;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -22,8 +28,9 @@ use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ShareAccepted;
+use App\Features\PromiseTracker\Notifications\ShareAcknowledged;
 use App\Features\PromiseTracker\Notifications\ShareDisputed;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -43,7 +50,7 @@ test('public share routes are throttled and do not require authentication', func
         ->toContain('throttle:10,1');
 });
 
-test('share page exposes confirmed history, terms, and evidence names without record notes or downloads', function () {
+test('share page exposes confirmed history and terms without private evidence names or record notes', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
@@ -123,12 +130,16 @@ test('share page exposes confirmed history, terms, and evidence names without re
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
 
     $response = $this->get(route('shares.show', ['token' => $share['token']]));
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
     $response->assertOk()
+        ->assertHeader('Referrer-Policy', 'no-referrer')
         ->assertSee('Shared terms')
+        ->assertSee('owes you')
+        ->assertDontSee('You owe them')
         ->assertSee('Balance breakdown')
         ->assertSee('Borrowed')
         ->assertSee('Charges')
-        ->assertSee('Paid')
+        ->assertSee('Net settled')
         ->assertSee('Unpaid principal')
         ->assertSee('Unpaid charges')
         ->assertSee('Instalments')
@@ -139,8 +150,9 @@ test('share page exposes confirmed history, terms, and evidence names without re
         ->assertSee('Grace period: 5 days')
         ->assertSee('Lifetime cap:')
         ->assertSee('Percentage penalty on overdue amount: 2.50%')
-        ->assertSee('agreement.pdf')
-        ->assertSee('I accept these terms')
+        ->assertDontSee('agreement.pdf')
+        ->assertSee('Acknowledge this promise')
+        ->assertSee('It does not authorize or post any charge or payment.')
         ->assertDontSee('Private internal note')
         ->assertDontSee('Unrelated promise')
         ->assertDontSee('Proposed charge must stay hidden')
@@ -185,7 +197,7 @@ test('share pages translate stored flat and reducing-simple charge bases', funct
         ->assertDontSee('share.charge_bases.reducing_simple');
 });
 
-test('versioned matching terms acceptance promotes auto-apply without posting a charge', function () {
+test('unverified guest acknowledgement preserves evidence without authorizing or posting charges', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
@@ -201,33 +213,32 @@ test('versioned matching terms acceptance promotes auto-apply without posting a 
         'basis' => 'fixed_total',
         'period' => 'monthly',
         'total_payable_minor' => 6000,
-        'auto_apply_on_acceptance' => true,
         'fixed_total_agreed_upfront_at' => now(),
         'fixed_total_agreed_upfront_by' => $owner->getKey(),
         'fixed_total_posted_at' => null,
     ]);
     $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
-    $hash = app(ChargeTermsHash::class)->forObligation($obligation->fresh());
+    $hash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
 
     $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), [
-        'name' => 'Amina',
-        'termsHashes' => [$obligation->getKey() => $hash],
+        'name' => 'Accepted terms',
+        'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record)),
     ])->assertRedirect(route('shares.show', ['token' => $shareResult['token']]));
 
     $term = $term->fresh();
-    expect($term->accepted_terms_hash)->toBe($hash)
-        ->and($term->terms_hash)->toBe($hash)
-        ->and($term->accepted_name)->toBe('Amina')
-        ->and($term->accepted_at)->not->toBeNull()
-        ->and($term->mode)->toBe('auto_apply')
-        ->and($term->fixed_total_posted_at)->not->toBeNull()
-        ->and($obligation->moneyMovements()->count())->toBe(2)
-        ->and($obligation->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->where('status', MovementStatus::Confirmed->value)->exists())->toBeTrue();
+    expect($shareResult['share']->fresh()->acknowledged_hash)->toBe($hash)
+        ->and($shareResult['share']->fresh()->acknowledged_name)->toBe('Accepted terms')
+        ->and($term->is_formal)->toBeFalse()
+        ->and($term->mode)->toBe('auto_propose')
+        ->and($term->fixed_total_posted_at)->toBeNull()
+        ->and($obligation->moneyMovements()->count())->toBe(1);
+    app(GenerateCharges::class)->forObligation($obligation, CarbonImmutable::now($profile->timezone));
+    expect($obligation->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->where('status', MovementStatus::Confirmed->value)->exists())->toBeFalse();
 
     $this->get(route('shares.show', ['token' => $shareResult['token']]))
         ->assertOk()
-        ->assertDontSee('I accept these terms')
-        ->assertSee('Acknowledged by Amina');
+        ->assertDontSee('Acknowledge this promise')
+        ->assertSee('Acknowledged by Accepted terms');
 });
 
 test('acceptance refuses a stale versioned terms hash', function () {
@@ -248,14 +259,14 @@ test('acceptance refuses a stale versioned terms hash', function () {
         'period' => 'monthly',
     ]);
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
-    $oldHash = app(ChargeTermsHash::class)->forObligation($obligation->fresh());
+    $oldHash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
     $term->forceFill(['rate' => '0.04000000'])->save();
 
     expect(fn () => app(AcknowledgeShare::class)->handle(
         $share['share'],
         AcknowledgeShareData::fromInput([
             'name' => 'Sam',
-            'termsHashes' => [$obligation->getKey() => $oldHash],
+            'agreementHash' => $oldHash,
         ]),
     ))->toThrow(ValidationException::class);
     expect($share['share']->fresh()->acknowledged_at)->toBeNull();
@@ -273,17 +284,19 @@ test('plain acknowledgement works without charge terms and records share notific
 
     $this->get(route('shares.show', ['token' => $shareResult['token']]))
         ->assertSee('Acknowledge this promise')
-        ->assertDontSee('I accept these terms');
-    $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), ['name' => 'Sam'])
+        ->assertSee('You owe')
+        ->assertDontSee('They owe you')
+        ->assertSee('It does not authorize or post any charge or payment.');
+    $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), ['name' => 'Plain acknowledgement', 'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record))])
         ->assertRedirect(route('shares.show', ['token' => $shareResult['token']]));
 
-    expect($shareResult['share']->fresh()->acknowledged_name)->toBe('Sam')
-        ->and($owner->notifications()->where('type', NotificationType::ShareAccepted->value)->exists())->toBeTrue();
-    $this->actingAs($owner)->get(route('notifications.index'))->assertOk()->assertSee('Sam accepted a promise');
+    expect($shareResult['share']->fresh()->acknowledged_name)->toBe('Plain acknowledgement')
+        ->and($owner->notifications()->where('type', NotificationType::ShareAcknowledged->value)->exists())->toBeTrue();
+    $this->actingAs($owner)->get(route('notifications.index'))->assertOk()->assertSee('Plain acknowledgement acknowledged a promise');
     Livewire::actingAs($owner)->test(NotificationCenter::class)->assertSee('Plain acknowledgement');
 });
 
-test('private promise sharing is limited to creator or owner and disputed notices respect record visibility', function () {
+test('private promise sharing is limited to its creator and disputed notices respect record visibility', function () {
     Notification::fake();
     $owner = User::factory()->create();
     $creator = User::factory()->create();
@@ -319,8 +332,7 @@ test('private promise sharing is limited to creator or owner and disputed notice
     ], 'MYR'));
     ProfileMember::query()->where('profile_id', $profile->getKey())->where('user_id', $creator->getKey())
         ->update(['role' => MemberRole::Viewer->value]);
-    $ownerShare = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
-    expect($ownerShare['share']->record_id)->toBe($record->getKey());
+    expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([])))->toThrow(AuthorizationException::class);
     expect(fn () => app(CreateRecordShare::class)->handle(
         $otherEditor,
         $record,
@@ -334,16 +346,21 @@ test('private promise sharing is limited to creator or owner and disputed notice
         CreateRecordShareData::fromInput([]),
     ))->toThrow(AuthorizationException::class);
 
+    $snapshots = app(AgreementSnapshot::class);
     $this->post(route('shares.dispute', ['token' => $share['token']]), [
-        'name' => 'Counterparty',
+        'name' => 'Creator private',
+        'obligationId' => $record->obligations->firstOrFail()->getKey(),
+        'disputeHash' => $snapshots->obligationDisputeHash($record, (string) $record->obligations->firstOrFail()->getKey(), $snapshots->forRecord($record)),
+        'aspect' => 'obligation',
         'note' => 'We disagree about the amount.',
     ])->assertRedirect(route('shares.show', ['token' => $share['token']]));
 
     expect($record->obligations->firstOrFail()->fresh()->status)->toBe(ObligationStatus::Disputed)
-        ->and($share['share']->fresh()->disputed_name)->toBe('Counterparty')
+        ->and($share['share']->fresh()->disputed_obligation_id)->toBe($record->obligations->firstOrFail()->getKey())
+        ->and($share['share']->fresh()->disputed_name)->toBe('Creator private')
         ->and($profile->activityEntries()->where('action', 'record_share_created')->exists())->toBeTrue()
         ->and($profile->activityEntries()->where('action', 'record_share_disputed')->exists())->toBeTrue();
-    Notification::assertSentTo($owner, ShareDisputed::class);
+    Notification::assertNotSentTo($owner, ShareDisputed::class);
     Notification::assertSentTo($creator, ShareDisputed::class);
     Notification::assertNotSentTo($otherEditor, ShareDisputed::class);
     Notification::assertNotSentTo($viewer, ShareDisputed::class);
@@ -416,10 +433,11 @@ test('inbox supports all notification types and blocks private record notificati
     ], 'MYR'));
     $shared = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
         'partyName' => 'Visible notification target',
+        'visibility' => RecordVisibility::Shared->value,
         'direction' => Direction::Payable->value,
         'amount' => '6.00',
     ], 'MYR'));
-    $viewer->notify(new ShareAccepted([
+    $viewer->notify(new ShareAcknowledged([
         'profile_id' => $profile->getKey(),
         'record_id' => $private->getKey(),
         'title' => $private->title,
@@ -437,7 +455,178 @@ test('inbox supports all notification types and blocks private record notificati
     $this->actingAs($viewer)->get(route('notifications.index'))
         ->assertOk()
         ->assertDontSee('Hidden notification target')
-        ->assertDontSee('Counterparty accepted a promise')
+        ->assertDontSee('Counterparty acknowledged a promise')
         ->assertSee('Counterparty disputed a promise')
         ->assertSee('Visible notification target');
+});
+
+test('new share links expire after seven days by default', function () {
+    $this->freezeTime();
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Expiry recipient',
+        'direction' => Direction::Receivable->value,
+        'amount' => '50.00',
+    ], 'MYR'));
+
+    $result = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    expect($result['share']->fresh()->expires_at->toDateTimeString())->toBe(now()->addDays(7)->toDateTimeString());
+    $url = route('shares.show', ['token' => $result['token']]);
+    $this->get($url)->assertOk();
+    $this->travel(7)->days();
+    $this->get($url)->assertNotFound();
+    $this->postJson(route('shares.acknowledge', ['token' => $result['token']]), ['name' => 'Expired guest'])->assertNotFound();
+    $this->postJson(route('shares.dispute', ['token' => $result['token']]), ['name' => 'Expired guest', 'obligationId' => $record->obligations->firstOrFail()->getKey()])->assertNotFound();
+});
+
+test('guest disputes affect only a selected unsettled obligation on the shared record', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Scoped dispute',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $primary = $record->obligations->firstOrFail();
+    $other = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
+        'direction' => Direction::Payable->value,
+        'amount' => '20.00',
+    ], 'MYR'));
+    $settled = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
+        'direction' => Direction::Payable->value,
+        'amount' => '30.00',
+    ], 'MYR'));
+    $settled->forceFill(['status' => ObligationStatus::Settled])->save();
+    $unrelated = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Unrelated promise',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'))->obligations->firstOrFail();
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $url = route('shares.dispute', ['token' => $share['token']]);
+    $snapshots = app(AgreementSnapshot::class);
+    $hash = $snapshots->obligationDisputeHash($record, (string) $other->getKey(), $snapshots->forRecord($record));
+
+    $this->postJson($url, ['name' => 'Scoped dispute'])->assertUnprocessable();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'aspect' => 'obligation'])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $unrelated->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertNotFound();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $settled->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable();
+    $other->forceFill(['due_on' => today()->addDays(3)])->save();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    expect($other->fresh()->status)->toBe(ObligationStatus::Open)
+        ->and($share['share']->fresh()->disputed_at)->toBeNull();
+    $hash = $snapshots->obligationDisputeHash($record, (string) $other->getKey(), $snapshots->forRecord($record));
+    $this->post($url, ['name' => 'Scoped dispute', 'obligationId' => $other->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertRedirect();
+    $this->postJson($url, ['name' => 'Scoped dispute', 'obligationId' => $primary->getKey(), 'disputeHash' => $hash, 'aspect' => 'obligation'])->assertUnprocessable();
+
+    expect($primary->fresh()->status)->toBe(ObligationStatus::Open)
+        ->and($other->fresh()->status)->toBe(ObligationStatus::Disputed)
+        ->and($settled->fresh()->status)->toBe(ObligationStatus::Settled)
+        ->and($unrelated->fresh()->status)->toBe(ObligationStatus::Open)
+        ->and($share['share']->fresh()->disputed_obligation_id)->toBe($other->getKey());
+});
+
+test('agreement acknowledgements are single-use snapshots and due date changes require a new review', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Snapshot person',
+        'direction' => Direction::Payable->value,
+        'amount' => '60.00',
+        'dueOn' => today()->addDay()->toDateString(),
+    ], 'MYR'));
+    $snapshots = app(AgreementSnapshot::class);
+    $original = $snapshots->forRecord($record);
+    $hash = $snapshots->hash($original);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $url = route('shares.acknowledge', ['token' => $share['token']]);
+    $obligation = $record->obligations->firstOrFail();
+    $obligation->forceFill(['due_on' => today()->addDays(2)])->save();
+    $this->postJson($url, ['name' => 'Snapshot person', 'agreementHash' => $hash])->assertUnprocessable();
+    $newHash = $snapshots->hash($snapshots->forRecord($record));
+    $this->post($url, ['name' => 'Snapshot person', 'agreementHash' => $newHash])->assertRedirect();
+    $accepted = $share['share']->fresh();
+    expect($accepted->acknowledged_hash)->toBe($newHash)
+        ->and($snapshots->hash($accepted->acknowledged_snapshot))->toBe($newHash);
+    $this->postJson($url, ['name' => 'Other guest', 'agreementHash' => $newHash])->assertUnprocessable();
+    $obligation->forceFill(['due_on' => today()->addDays(3)])->save();
+    $this->get(route('shares.show', ['token' => $share['token']]))->assertSee('The agreement has changed since this link was acknowledged')->assertDontSee('Acknowledged by Snapshot person');
+    expect($share['share']->fresh()->acknowledged_hash)->toBe($newHash);
+});
+
+test('public share describes reverse settlements as net settled and preserves the current balance direction', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $date = today($profile->timezone)->toDateString();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Refund due to counterparty',
+        'direction' => Direction::Receivable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $writer = app(RecordMoneyMovement::class);
+    $writer->handle($owner, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+    $writer->handle($owner, $obligation, RecordMovementData::settlement(500, 'MYR', $date));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
+        ->assertOk()
+        ->assertSee('owes you')
+        ->assertSee('Net settled')
+        ->assertSee(Money::display(12000, 'MYR'))
+        ->assertSee(Money::display(2000, 'MYR'));
+
+    $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'ms']))
+        ->assertOk()
+        ->assertSee('Penyelesaian bersih');
+});
+
+test('guest dispute state changes after a partial settlement without changing accepted agreement identity', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Dispute balance changed',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $obligation = $record->obligations()->sole();
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $snapshots = app(AgreementSnapshot::class);
+    $agreement = $snapshots->forRecord($record);
+    $agreementHash = $snapshots->hash($agreement);
+    $disputeHash = $snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $agreement);
+    app(AcknowledgeShare::class)->handle($share['share'], AcknowledgeShareData::fromInput([
+        'name' => 'Dispute balance changed',
+        'agreementHash' => $agreementHash,
+    ]));
+    app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(1000, 'MYR', today($profile->timezone)->toDateString()));
+    $current = $snapshots->forRecord($record);
+
+    expect($snapshots->hash($current))->toBe($agreementHash)
+        ->and($snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $current))->not->toBe($disputeHash);
+    $url = route('shares.dispute', ['token' => $share['token']]);
+    $input = ['name' => 'Dispute balance changed', 'obligationId' => $obligation->getKey(), 'disputeHash' => $disputeHash, 'aspect' => 'obligation'];
+    $this->postJson($url, $input)->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
+    expect($obligation->fresh()->status)->toBe(ObligationStatus::Open)
+        ->and($share['share']->fresh()->disputed_at)->toBeNull();
+    $this->post($url, array_replace($input, ['disputeHash' => $snapshots->obligationDisputeHash($record, (string) $obligation->getKey(), $current)]))->assertRedirect();
+    expect($obligation->fresh()->status)->toBe(ObligationStatus::Disputed)
+        ->and($share['share']->fresh()->acknowledged_hash)->toBe($agreementHash);
+});
+
+test('share lifetimes cannot exceed the bounded expiry window or issue expired links', function () {
+    $this->travelTo(now()->startOfSecond());
+    expect(fn () => CreateRecordShareData::fromInput(['expiresAt' => now()->addDays(31)->toIso8601String()]))->toThrow(ValidationException::class);
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Bounded share',
+        'direction' => Direction::Payable->value,
+        'amount' => '10.00',
+    ], 'MYR'));
+    $data = CreateRecordShareData::fromInput(['expiresAt' => now()->addMinute()->toIso8601String()]);
+    $this->travel(2)->minutes();
+    expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, $data))->toThrow(ValidationException::class)
+        ->and($record->shares()->count())->toBe(0);
 });

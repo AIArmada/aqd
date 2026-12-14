@@ -103,6 +103,7 @@ test('staff sessions must pass a fresh native TOTP challenge and enroll before p
 
     $this->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ])->actingAs($staff, 'web')->get('/admin')->assertOk();
 });
@@ -125,6 +126,7 @@ test('stale MFA markers are cleared and sent back to the challenge on full reque
 
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->subSeconds(901)->timestamp,
     ])->get('/admin')
         ->assertRedirect(route('staff.mfa.challenge'))
@@ -176,6 +178,7 @@ test('directly invoked staff MFA middleware passes a fresh marker', function () 
     Filament::setCurrentPanel($panel);
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->timestamp,
     ]);
 
@@ -209,6 +212,7 @@ test('directly invoked staff MFA middleware redirects cleared or stale markers a
 
     $sessionData = $markerState === 'stale' ? [
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->subSeconds(901)->timestamp,
     ] : [];
     $this->actingAs($staff, 'web')->withSession($sessionData);
@@ -254,6 +258,7 @@ test('a stale MFA marker redirects from the workspace before an invite is revoke
 
     $this->actingAs($staff, 'web')->withSession([
         'staff_mfa_verified_user_id' => (string) $staff->getKey(),
+        'staff_mfa_verified_secret_hash' => hash('sha256', (string) $staff->getAppAuthenticationSecret()),
         'staff_mfa_verified_at' => now()->subSeconds(901)->timestamp,
     ])->get("/admin/support-cases/{$case->getKey()}/workspace")
         ->assertRedirect(route('staff.mfa.challenge'))
@@ -261,4 +266,106 @@ test('a stale MFA marker redirects from the workspace before an invite is revoke
         ->assertSessionMissing('staff_mfa_verified_at');
 
     expect($invite->fresh()->revoked_at)->toBeNull();
+});
+
+test('staff verification is invalidated when another session rotates the authenticator secret', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('rotation-recovery-code')]);
+
+    $this->actingAs($staff, 'web')->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'rotation-recovery-code',
+    ])->assertRedirect('/admin')
+        ->assertSessionHas('staff_mfa_verified_secret_hash', hash('sha256', 'JBSWY3DPEHPK3PXP'));
+
+    $this->get('/admin')->assertOk();
+    $rotated = $staff->fresh();
+    $rotated->forceFill(['app_authentication_secret' => 'KRUGS4ZANFZSAYJA'])->save();
+    $this->actingAs($rotated, 'web')->get('/admin')
+        ->assertRedirect(route('staff.mfa.challenge'))
+        ->assertSessionMissing('staff_mfa_verified_user_id')
+        ->assertSessionMissing('staff_mfa_verified_at')
+        ->assertSessionMissing('staff_mfa_verified_secret_hash');
+
+    $this->withSession([
+        'staff_mfa_verified_user_id' => (string) $rotated->getKey(),
+        'staff_mfa_verified_at' => now()->timestamp,
+    ])->get('/admin')->assertRedirect(route('staff.mfa.challenge'));
+});
+
+test('staff MFA challenge cannot validate recovery codes after authenticator removal', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('unused-recovery-code')]);
+
+    $this->actingAs($staff, 'web')->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'unused-recovery-code',
+    ])->assertRedirect('/admin/multi-factor-authentication/set-up')
+        ->assertSessionMissing('staff_mfa_verified_user_id');
+    expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toHaveCount(1);
+});
+
+test('staff challenge is localized and never flashes submitted authentication credentials', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('unused-recovery-code')]);
+
+    $this->actingAs($staff, 'web')->withSession(['locale' => 'ms'])
+        ->get(route('staff.mfa.challenge'))
+        ->assertOk()
+        ->assertSee('Sahkan log masuk kakitangan anda')
+        ->assertSee('Kod pemulihan');
+
+    $this->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'code' => '123456',
+        'recovery_code' => 'invalid-recovery-code',
+    ])->assertRedirect(route('staff.mfa.challenge'))
+        ->assertSessionHasErrors(['recovery_code' => 'Kod tidak sah atau telah digunakan.'])
+        ->assertSessionMissing('_old_input.code')
+        ->assertSessionMissing('_old_input.recovery_code')
+        ->assertSessionMissing('staff_mfa_verified_user_id');
+
+    $this->view('staff.mfa-challenge', ['errors' => session('errors')])
+        ->assertSee('aria-describedby="recovery-code-error"', false)
+        ->assertSee('Kod tidak sah atau telah digunakan.')
+        ->assertDontSee('invalid-recovery-code');
+
+    $this->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'code' => str_repeat('1', 129),
+        'recovery_code' => 'unused-recovery-code',
+    ])->assertSessionHasErrors('code')
+        ->assertSessionMissing('_old_input.code')
+        ->assertSessionMissing('_old_input.recovery_code');
+
+    expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toHaveCount(1);
+});
+
+test('a stale authenticated user cannot replay a consumed recovery code', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('single-use-code')]);
+    $stale = $staff->fresh();
+
+    $this->actingAs($staff, 'web')->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'single-use-code',
+    ])->assertRedirect('/admin');
+
+    $this->actingAs($stale, 'web')->withSession([
+        'staff_mfa_verified_user_id' => null,
+    ])->from(route('staff.mfa.challenge'))->post(route('staff.mfa.verify'), [
+        'recovery_code' => 'single-use-code',
+    ])->assertRedirect(route('staff.mfa.challenge'))
+        ->assertSessionHasErrors('recovery_code');
+
+    expect($staff->fresh()->getAppAuthenticationRecoveryCodes())->toBe([]);
+});
+
+test('staff authenticator secrets and recovery codes are hidden from model serialization', function () {
+    $staff = staffPanelUser('support_agent');
+    $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $staff->saveAppAuthenticationRecoveryCodes([Hash::make('serialization-test-code')]);
+    $fresh = $staff->fresh();
+
+    expect($fresh->getAppAuthenticationSecret())->not->toBeNull()
+        ->and($fresh->getAppAuthenticationRecoveryCodes())->toHaveCount(1)
+        ->and($fresh->toArray())->not->toHaveKeys(['app_authentication_secret', 'app_authentication_recovery_codes']);
 });

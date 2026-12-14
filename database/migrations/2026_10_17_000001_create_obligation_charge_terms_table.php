@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -22,15 +24,11 @@ return new class extends Migration
             $table->unsignedBigInteger('penalty_value')->nullable();
             $table->string('allocation_order', 30)->default('charges_first');
             $table->boolean('is_formal')->default(false);
-            $table->boolean('auto_apply_on_acceptance')->default(false);
             $table->date('next_charge_on')->nullable();
             $table->date('last_charge_on')->nullable();
             $table->char('terms_hash', 64)->nullable();
-            $table->char('accepted_terms_hash', 64)->nullable();
-            $table->timestamp('accepted_at')->nullable();
-            $table->string('accepted_name')->nullable();
             $table->timestamp('fixed_total_agreed_upfront_at')->nullable();
-            $table->foreignUuid('fixed_total_agreed_upfront_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->uuid('fixed_total_agreed_upfront_by')->nullable();
             $table->timestamp('fixed_total_posted_at')->nullable();
             $table->timestamps();
         });

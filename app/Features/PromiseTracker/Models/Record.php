@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -17,20 +19,24 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * @property RecordVisibility $visibility
+ * @property-read FinancialProfile $profile
  */
-class Record extends Model
+final class Record extends Model
 {
+    #[\Override]
     protected $table = 'records';
 
     /** @use HasFactory<RecordFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['title', 'note', 'is_archived', 'created_by', 'visibility'];
+    #[\Override]
+    protected $fillable = ['title', 'note', 'is_archived', 'is_handover_shared', 'created_by', 'visibility'];
 
     protected function casts(): array
     {
         return [
             'is_archived' => 'boolean',
+            'is_handover_shared' => 'boolean',
             'visibility' => RecordVisibility::class,
         ];
     }
@@ -66,6 +72,12 @@ class Record extends Model
         return $this->hasMany(RecordShare::class);
     }
 
+    /** @return HasMany<RecordProposal, $this> */
+    public function proposals(): HasMany
+    {
+        return $this->hasMany(RecordProposal::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
@@ -94,7 +106,16 @@ class Record extends Model
             return false;
         }
 
-        if ($this->obligations()->whereHas('quantityReturns')->exists()) {
+        if ($this->obligations()
+            ->whereHas('moneyMovements', fn (Builder $query): Builder => $query->where('status', MovementStatus::Voided->value))
+            ->exists()
+            || $this->obligations()->whereHas('quantityReturns')->exists()
+            || $this->obligations()->whereHas('commitmentSubject', fn (Builder $query): Builder => $query->whereNotNull('completed_at'))->exists()
+            || ActivityEntry::query()->where('profile_id', $this->profile_id)
+                ->where('subject_type', (new CommitmentSubject)->getMorphClass())
+                ->whereIn('subject_id', $this->obligations()->reorder()->select('id'))
+                ->whereIn('action', ['commitment_completed', 'commitment_reopened'])->exists()
+            || $this->shares()->where(fn (Builder $query): Builder => $query->whereNotNull('acknowledged_at')->orWhereNotNull('disputed_at'))->exists()) {
             return false;
         }
 

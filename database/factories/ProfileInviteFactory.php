@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /** @extends Factory<ProfileInvite> */
 class ProfileInviteFactory extends Factory
 {
+    #[\Override]
     protected $model = ProfileInvite::class;
 
     public function definition(): array

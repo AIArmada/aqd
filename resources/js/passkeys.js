@@ -29,11 +29,11 @@ function registerPasskeyComponents() {
             try {
                 const response = await window.Passkeys.verify({
                     routes: {
-                        options: this.$el.dataset.optionsRoute,
-                        submit: this.$el.dataset.submitRoute,
+                        options: this.$root.dataset.optionsRoute,
+                        submit: this.$root.dataset.submitRoute,
                     },
                 });
-                window.Livewire.navigate(response.redirect || '/');
+                window.location.assign(response.redirect || '/');
             } catch (error) {
                 if (error.constructor?.name !== 'UserCancelledError') {
                     this.error = error.message;
@@ -87,7 +87,7 @@ function registerPasskeyComponents() {
         },
 
         async register() {
-            if (!this.name.trim()) {
+            if (this.loading || !this.name.trim()) {
                 return;
             }
 

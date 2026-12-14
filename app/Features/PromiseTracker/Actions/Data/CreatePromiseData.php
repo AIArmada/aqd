@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -45,13 +47,13 @@ final readonly class CreatePromiseData
     {
         $validated = Validator::make($input + [
             'subjectType' => SubjectType::Money->value,
-            'visibility' => RecordVisibility::Shared->value,
+            'visibility' => RecordVisibility::Private->value,
         ], self::rules())->validate();
         $partyName = StringNormalizer::trimmed((string) $validated['partyName']);
         $purpose = StringNormalizer::optionalTrimmed($validated['purpose'] ?? null);
 
         if ($partyName === '') {
-            throw ValidationException::withMessages(['partyName' => 'Enter a person or organisation.']);
+            throw ValidationException::withMessages(['partyName' => __('Enter a person or organisation.')]);
         }
 
         return new self(

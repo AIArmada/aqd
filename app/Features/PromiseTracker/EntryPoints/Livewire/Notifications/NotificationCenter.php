@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Notifications;
 
 use App\Features\PromiseTracker\Actions\Data\SnoozeReminderData;
@@ -8,7 +10,9 @@ use App\Features\PromiseTracker\Actions\Reminders\DismissReminder;
 use App\Features\PromiseTracker\Actions\Reminders\SnoozeReminder;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Money\Currency;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\Reminder;
@@ -26,7 +30,7 @@ final class NotificationCenter extends Component
 {
     public function markRead(string $notificationId, MarkNotificationsRead $markNotificationsRead): void
     {
-        $markNotificationsRead->one($this->notificationForUser($notificationId));
+        $markNotificationsRead->one($this->user(), $this->notificationForUser($notificationId));
     }
 
     public function markAllRead(MarkNotificationsRead $markNotificationsRead): void
@@ -42,10 +46,10 @@ final class NotificationCenter extends Component
         abort_if($profileId === null || $recordId === null, 404);
         $user = $this->user();
         $profile = $profileAccess->accessibleProfiles($user)->whereKey($profileId)->firstOrFail();
-        $record = $recordVisibilityQuery->forUser($profile->records()->getQuery(), $user)
+        $record = $recordVisibilityQuery->forProfile($profile, $user)
             ->whereKey($recordId)
             ->firstOrFail();
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
         $this->redirectRoute('promises.show', ['profile' => $profile, 'record' => $record], navigate: true);
     }
 
@@ -54,7 +58,7 @@ final class NotificationCenter extends Component
         $notification = $this->notificationForUser($notificationId);
         $reminder = $this->reminderForNotification($notification);
         $dismissReminder->handle($this->user(), $reminder);
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
     }
 
     public function snooze(string $notificationId, SnoozeReminder $snoozeReminder, MarkNotificationsRead $markNotificationsRead): void
@@ -62,15 +66,15 @@ final class NotificationCenter extends Component
         $notification = $this->notificationForUser($notificationId);
         $reminder = $this->reminderForNotification($notification);
         $snoozeReminder->handle($this->user(), $reminder, SnoozeReminderData::fromInput([
-            'until' => today()->addDay()->toDateString(),
+            'until' => today($reminder->obligation->record->profile->timezone)->addDay()->toDateString(),
         ]));
-        $markNotificationsRead->one($notification);
+        $markNotificationsRead->one($this->user(), $notification);
     }
 
     public function render(): View
     {
         $user = $this->user();
-        $notifications = $user->notifications()
+        $notifications = app(NotificationVisibilityQuery::class)->forUser($user)
             ->latest()
             ->get();
 
@@ -116,16 +120,31 @@ final class NotificationCenter extends Component
 
             $amounts = [];
             if ($type === NotificationType::ReminderDue) {
-                foreach ((array) ($data['amount_snapshot'] ?? []) as $currency => $amount) {
-                    $amounts[] = Money::display((int) $amount, (string) $currency);
+                foreach ((array) ($data['positions_snapshot'] ?? []) as $currency => $position) {
+                    if (! is_string($currency) || ! Currency::isSupported($currency) || ! is_array($position)
+                        || ! is_int($position['amount_minor'] ?? null) || $position['amount_minor'] <= 0
+                        || ! is_string($position['direction'] ?? null)) {
+                        continue;
+                    }
+
+                    $positionDirection = Direction::tryFrom($position['direction']);
+                    if ($positionDirection !== null) {
+                        $amounts[] = Money::display($position['amount_minor'], $currency).' · '.__('promises.directions.'.$positionDirection->value);
+                    }
                 }
             }
 
-            $direction = Direction::tryFrom((string) ($data['direction_snapshot'] ?? ''));
+            $direction = is_string($data['direction_snapshot'] ?? null) ? Direction::tryFrom($data['direction_snapshot']) : null;
             $title = match ($type) {
                 NotificationType::ReminderDue => (string) ($data['title'] ?? $record->title),
-                NotificationType::ShareAccepted => (string) ($data['actor_name'] ?? 'Someone').' accepted a promise',
-                NotificationType::ShareDisputed => (string) ($data['actor_name'] ?? 'Someone').' disputed a promise',
+                NotificationType::ShareAcknowledged => __('app.share_acknowledged_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ShareDisputed => __('app.share_disputed_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalSent => __('app.proposal_sent_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalAccepted => __('app.proposal_accepted_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalDeclined => __('app.proposal_declined_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalCountered => __('app.proposal_countered_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalExpired => __('app.proposal_expired_notice'),
+                NotificationType::SharePaymentReported => __('app.share_payment_reported_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
             };
 
             return [
@@ -159,10 +178,8 @@ final class NotificationCenter extends Component
     private function notificationForUser(string $notificationId): DatabaseNotification
     {
         abort_unless(Str::isUuid($notificationId), 404);
-        $notification = $this->user()->notifications()->whereKey($notificationId)->firstOrFail();
-        abort_unless(NotificationType::tryFrom($notification->type) !== null, 404);
 
-        return $notification;
+        return app(NotificationVisibilityQuery::class)->forUser($this->user())->whereKey($notificationId)->firstOrFail();
     }
 
     private function reminderForNotification(DatabaseNotification $notification): Reminder

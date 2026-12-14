@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Plans;
 
 use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
@@ -30,8 +32,9 @@ final class Index extends Component
     public function mount(FinancialProfile $profile): void
     {
         $this->profile = $profile;
-        $this->startsOn = today()->toDateString();
-        $this->endsOn = today()->addDays(30)->toDateString();
+        $today = today($profile->timezone);
+        $this->startsOn = $today->toDateString();
+        $this->endsOn = $today->addDays(30)->toDateString();
         $this->currency = (string) $profile->base_currency;
         Gate::authorize('view', $profile);
     }
@@ -53,6 +56,8 @@ final class Index extends Component
 
     public function render(): View
     {
+        Gate::authorize('view', $this->profile);
+
         return view('livewire.plans.index', [
             'periods' => $this->profile->budgetPeriods()->latest('starts_on')->get(),
         ])->layout('layouts.app', ['title' => __('plans.title')]);

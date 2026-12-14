@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\AddObligationData;
@@ -9,14 +11,16 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\PromiseSubjectWriter;
+use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final class AddObligation
+final readonly class AddObligation
 {
     public function __construct(
         private readonly PromiseSubjectWriter $subjectWriter,
         private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
     ) {}
 
     public function handle(User $user, Record $record, AddObligationData $data): Obligation
@@ -25,7 +29,7 @@ final class AddObligation
         Gate::forUser($user)->authorize('update', $record);
 
         return DB::transaction(function () use ($user, $record, $data): Obligation {
-            $lockedRecord = Record::query()->whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+            $lockedRecord = $this->writeLock->record((string) $record->getKey());
             $lockedRecord->loadMissing('profile');
             Gate::forUser($user)->authorize('update', $lockedRecord);
 

@@ -30,10 +30,11 @@
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{{ session('party-created') }}</div>
     @endif
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="grid gap-6 @can('manageParties', $profile) lg:grid-cols-[minmax(0,1fr)_20rem] @endcan">
         <section class="app-card overflow-hidden rounded-2xl">
             <div class="border-b border-zinc-200/80 px-5 py-5 dark:border-zinc-700/80">
                 <flux:heading size="lg">{{ __('app.your_people') }}</flux:heading>
+                <flux:input class="mt-3" wire:model.live.debounce.250ms="search" :label="__('app.people_search')" />
                 <div class="mt-3 flex gap-2 text-sm">
                     <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Active->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Active->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.active') }}</button>
                     <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Archived->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Archived->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.archived') }}</button>
@@ -44,7 +45,7 @@
                 @forelse ($parties as $party)
                     <a href="{{ route('people.show', [$profile, $party]) }}" wire:navigate class="block px-5 py-4 hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
                         <div class="font-medium">{{ $party->displayName() }}</div>
-                        <div class="mt-1 text-sm text-zinc-500">{{ __('app.party_kinds.'.$party->kind->value) }}</div>
+                        <div class="mt-1 text-sm text-zinc-500">{{ __('app.party_kinds.'.$party->kind->value) }} · {{ $party->private_owner_id === null ? __('app.party_shared') : __('app.party_private') }}</div>
                     </a>
                 @empty
                     <div class="px-5 py-10 text-sm text-zinc-500">{{ __('app.people_empty') }}</div>
@@ -57,6 +58,7 @@
             @endif
         </section>
 
+        @can('manageParties', $profile)
         <section class="app-card rounded-2xl p-5">
             <flux:heading size="lg">{{ __('app.add_someone') }}</flux:heading>
             <form wire:submit="save" class="mt-5 space-y-4">
@@ -66,8 +68,13 @@
                     <flux:select.option value="organization">{{ __('app.party_kinds.organization') }}</flux:select.option>
                     <flux:select.option value="group">{{ __('app.party_kinds.group') }}</flux:select.option>
                 </flux:select>
+                <flux:select wire:model="visibility" :label="__('promises.visibility')">
+                    <flux:select.option value="private">{{ __('app.party_private') }}</flux:select.option>
+                    <flux:select.option value="shared">{{ __('app.party_shared') }}</flux:select.option>
+                </flux:select>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled" class="w-full">{{ __('app.save_person') }}</flux:button>
             </form>
         </section>
+        @endcan
     </div>
 </div>

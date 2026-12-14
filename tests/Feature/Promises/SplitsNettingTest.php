@@ -104,8 +104,8 @@ class SplitsNettingTest extends TestCase
         self::assertSame([], app(NettingSuggestion::class)->forProfile($profile, $outsider));
 
         self::assertSame([
-            ['from_party' => $firstParty->getKey(), 'to_party' => $thirdParty->getKey(), 'amount_minor' => 8000, 'currency' => 'MYR'],
-            ['from_party' => $firstParty->getKey(), 'to_party' => $secondParty->getKey(), 'amount_minor' => 2000, 'currency' => 'MYR'],
+            ['from_party' => $thirdParty->getKey(), 'to_party' => $firstParty->getKey(), 'amount_minor' => 8000, 'currency' => 'MYR'],
+            ['from_party' => $secondParty->getKey(), 'to_party' => $firstParty->getKey(), 'amount_minor' => 2000, 'currency' => 'MYR'],
         ], array_map(static fn (array $suggestion): array => [
             'from_party' => $suggestion['from_party']->getKey(),
             'to_party' => $suggestion['to_party']->getKey(),
@@ -129,6 +129,7 @@ class SplitsNettingTest extends TestCase
         $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
             'partyName' => $party->display_name,
             'partyId' => $party->getKey(),
+            'visibility' => 'shared',
             'purpose' => $title,
             'direction' => $direction->value,
             'amount' => $amount,

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Features\PromiseTracker\Actions\Profiles;
 
 use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-final class InviteMember
+final readonly class InviteMember
 {
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -26,6 +28,8 @@ final class InviteMember
         }
 
         return DB::transaction(function () use ($user, $profile, $data): ProfileInvite {
+            $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            Gate::forUser($user)->authorize('manageMembers', $profile);
             $token = Str::random(64);
             $invite = ProfileInvite::query()->create([
                 'profile_id' => $profile->getKey(),
