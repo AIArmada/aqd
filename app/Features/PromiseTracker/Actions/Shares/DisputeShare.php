@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\Actions\Shares;
 use App\Features\PromiseTracker\Actions\Data\DisputeShareData;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
+use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Notifications\ShareDisputed as ShareDisputedNotification;
@@ -20,6 +21,7 @@ use Illuminate\Validation\ValidationException;
 final readonly class DisputeShare
 {
     public function __construct(
+        private readonly AgreementSnapshot $agreementSnapshot,
         private readonly ActivityLogger $activityLogger,
         private readonly RecordShareNotificationRecipients $recipients,
         private readonly RecordWriteLock $writeLock,
@@ -45,6 +47,11 @@ final readonly class DisputeShare
                 throw ValidationException::withMessages(['obligationId' => 'Only an open or paused obligation can be disputed using this link.']);
             }
 
+            $hash = $this->agreementSnapshot->hash($this->agreementSnapshot->forRecord($record));
+            if (! hash_equals($hash, $data->agreementHash)) {
+                throw ValidationException::withMessages(['agreementHash' => 'The displayed agreement has changed. Reload this page and review it again.']);
+            }
+
             $beforeStatus = $obligation->status->value;
             $obligation->forceFill(['status' => ObligationStatus::Disputed])->save();
 
@@ -66,6 +73,7 @@ final readonly class DisputeShare
                     'disputed_name' => $data->name,
                     'dispute_note' => $data->note,
                     'disputed_obligation_id' => $obligation->getKey(),
+                    'agreement_hash' => $hash,
                 ],
             );
 

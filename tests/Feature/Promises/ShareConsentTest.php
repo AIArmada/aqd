@@ -349,6 +349,7 @@ test('private promise sharing is limited to its creator and disputed notices res
     $this->post(route('shares.dispute', ['token' => $share['token']]), [
         'name' => 'Counterparty',
         'obligationId' => $record->obligations->firstOrFail()->getKey(),
+        'agreementHash' => app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record)),
         'note' => 'We disagree about the amount.',
     ])->assertRedirect(route('shares.show', ['token' => $share['token']]));
 
@@ -502,12 +503,20 @@ test('guest disputes affect only a selected unsettled obligation on the shared r
     ], 'MYR'))->obligations->firstOrFail();
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
     $url = route('shares.dispute', ['token' => $share['token']]);
+    $snapshots = app(AgreementSnapshot::class);
+    $hash = $snapshots->hash($snapshots->forRecord($record));
 
     $this->postJson($url, ['name' => 'Guest'])->assertUnprocessable();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $unrelated->getKey()])->assertNotFound();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $settled->getKey()])->assertUnprocessable();
-    $this->post($url, ['name' => 'Guest', 'obligationId' => $other->getKey()])->assertRedirect();
-    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $primary->getKey()])->assertUnprocessable();
+    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $other->getKey()])->assertUnprocessable()->assertJsonValidationErrors('agreementHash');
+    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $unrelated->getKey(), 'agreementHash' => $hash])->assertNotFound();
+    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $settled->getKey(), 'agreementHash' => $hash])->assertUnprocessable();
+    $other->forceFill(['due_on' => today()->addDays(3)])->save();
+    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $other->getKey(), 'agreementHash' => $hash])->assertUnprocessable()->assertJsonValidationErrors('agreementHash');
+    expect($other->fresh()->status)->toBe(ObligationStatus::Open)
+        ->and($share['share']->fresh()->disputed_at)->toBeNull();
+    $hash = $snapshots->hash($snapshots->forRecord($record));
+    $this->post($url, ['name' => 'Guest', 'obligationId' => $other->getKey(), 'agreementHash' => $hash])->assertRedirect();
+    $this->postJson($url, ['name' => 'Guest', 'obligationId' => $primary->getKey(), 'agreementHash' => $hash])->assertUnprocessable();
 
     expect($primary->fresh()->status)->toBe(ObligationStatus::Open)
         ->and($other->fresh()->status)->toBe(ObligationStatus::Disputed)

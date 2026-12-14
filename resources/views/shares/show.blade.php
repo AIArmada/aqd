@@ -191,6 +191,8 @@
                             @endforeach
                         </select>
                     </label>
+                    <input type="hidden" name="agreementHash" value="{{ $agreement_hash }}" />
+                    @error('agreementHash')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                     @error('obligationId')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                     @error('share')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                     <label class="block text-sm font-medium">{{ __('share.note_optional') }}
