@@ -2,7 +2,9 @@
 
 use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
 use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
+use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -12,6 +14,7 @@ use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show;
 use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -154,4 +157,58 @@ test('malformed detail identifiers and foreign share rows fail closed before per
     }
     Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])->call('addShareRow', $foreignId)->assertNotFound();
     Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])->call('removeShareRow', $foreignId, 0)->assertNotFound();
+});
+
+test('non-money parts cannot acquire financial split shares through direct actions or detail controls', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Non-money shares',
+        'direction' => Direction::Payable->value,
+        'subjectType' => SubjectType::Commitment->value,
+        'doneCriteria' => 'Return the document',
+    ], 'MYR'));
+    $part = $record->obligations()->firstOrFail();
+    $party = $record->partyLinks()->firstOrFail()->party;
+    $data = SetObligationSharesData::fromInput(['shares' => [['partyId' => $party->getKey(), 'shareBps' => 10000]]]);
+
+    expect(fn () => app(SetObligationShares::class)->handle($user, $part, $data))->toThrow(ValidationException::class);
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
+        ->call('addShareRow', $part->getKey())->assertNotFound();
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
+        ->call('saveShares', $part->getKey())->assertNotFound();
+
+    expect($part->shares()->count())->toBe(0);
+});
+
+test('malformed share rows fail validation without removing the existing split', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Existing split',
+        'direction' => Direction::Payable->value,
+        'amount' => '100.00',
+    ], 'MYR'));
+    $part = $record->obligations()->firstOrFail();
+    $party = $record->partyLinks()->firstOrFail()->party;
+    $data = SetObligationSharesData::fromInput(['shares' => [['partyId' => $party->getKey(), 'shareBps' => 10000]]]);
+    app(SetObligationShares::class)->handle($user, $part, $data);
+    $field = 'shareRows.'.$part->getKey().'.0.percentage';
+
+    Livewire::actingAs($user)->test(Show::class, ['profile' => $profile, 'record' => $record])
+        ->set($field, ['100'])
+        ->call('saveShares', $part->getKey())
+        ->assertHasErrors($field);
+
+    expect($part->shares()->count())->toBe(1)
+        ->and($part->shares()->firstOrFail()->share_bps)->toBe(10000);
+});
+
+test('share data rejects case variant duplicate party identifiers', function () {
+    $id = '019a1e50-820a-7a12-a050-0bcf830acf21';
+
+    expect(fn () => SetObligationSharesData::fromInput(['shares' => [
+        ['partyId' => $id, 'shareBps' => 5000],
+        ['partyId' => strtoupper($id), 'shareBps' => 5000],
+    ]]))->toThrow(ValidationException::class);
 });

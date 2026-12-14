@@ -143,6 +143,7 @@ return [
     'add_share' => 'Tambah bahagian pihak',
     'save_shares' => 'Simpan bahagian',
     'share_percent_invalid' => 'Masukkan peratus antara 0.01 hingga 100.00 dengan maksimum dua tempat perpuluhan.',
+    'money_shares_only' => 'Bahagian kewangan hanya tersedia untuk janji wang.',
     'shares_sum_invalid' => 'Jumlah bahagian mestilah tepat 100%.',
     'share_party_invalid' => 'Pilih pihak daripada profil ini.',
     'share_party_duplicate' => 'Setiap pihak hanya boleh disenaraikan sekali.',

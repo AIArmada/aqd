@@ -347,6 +347,10 @@ final readonly class ImportProfileExport
     private function restoreObligationShares(Obligation $obligation, array $obligationData, array $partyIds): void
     {
         $shares = $this->listOfArrays($obligationData['obligation_shares'] ?? null);
+        if ($shares !== [] && $obligation->subject_type !== SubjectType::Money) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+
         $sharePartyIds = [];
         $shareBpsTotal = 0;
         foreach ($shares as $shareData) {

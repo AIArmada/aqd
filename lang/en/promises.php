@@ -143,6 +143,7 @@ return [
     'add_share' => 'Add party share',
     'save_shares' => 'Save shares',
     'share_percent_invalid' => 'Enter a percentage from 0.01 to 100.00 with up to two decimal places.',
+    'money_shares_only' => 'Financial shares are available only for money promises.',
     'shares_sum_invalid' => 'Shares must add up to exactly 100%.',
     'share_party_invalid' => 'Choose parties from this profile.',
     'share_party_duplicate' => 'Each party can only appear once.',

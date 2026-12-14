@@ -10,6 +10,8 @@ use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
 use App\Features\PromiseTracker\Actions\Records\AddRecordGuarantor;
 use App\Features\PromiseTracker\Actions\Records\RemoveRecordGuarantor;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Models\Obligation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +28,7 @@ trait ManagesPromiseParticipants
     public function addShareRow(string $obligationId): void
     {
         Gate::authorize('update', $this->record);
-        $this->obligationForRecord($obligationId);
+        $this->shareObligation($obligationId);
         $this->shareRows[$obligationId] ??= [];
         $this->shareRows[$obligationId][] = ['partyId' => '', 'percentage' => ''];
     }
@@ -34,7 +36,7 @@ trait ManagesPromiseParticipants
     public function removeShareRow(string $obligationId, int $index): void
     {
         Gate::authorize('update', $this->record);
-        $this->obligationForRecord($obligationId);
+        $this->shareObligation($obligationId);
         $rows = [];
         foreach ($this->shareRows[$obligationId] ?? [] as $rowIndex => $row) {
             if ($rowIndex !== $index) {
@@ -46,7 +48,14 @@ trait ManagesPromiseParticipants
 
     public function saveShares(string $obligationId, SetObligationShares $setObligationShares): void
     {
-        $obligation = $this->obligationForRecord($obligationId);
+        Gate::authorize('update', $this->record);
+        $obligation = $this->shareObligation($obligationId);
+        $this->validate([
+            "shareRows.{$obligationId}" => ['sometimes', 'array', 'list'],
+            "shareRows.{$obligationId}.*" => ['array:partyId,percentage', 'required_array_keys:partyId,percentage'],
+            "shareRows.{$obligationId}.*.partyId" => ['present', 'nullable', 'string'],
+            "shareRows.{$obligationId}.*.percentage" => ['present', 'nullable', 'string'],
+        ]);
         $rows = $this->shareRows[$obligationId] ?? [];
         $shares = [];
 
@@ -67,6 +76,14 @@ trait ManagesPromiseParticipants
         $setObligationShares->handle($this->user(), $obligation, SetObligationSharesData::fromInput(['shares' => $shares]));
         $this->record->refresh();
         $this->record->load('partyLinks.party');
+    }
+
+    private function shareObligation(string $obligationId): Obligation
+    {
+        $obligation = $this->obligationForRecord($obligationId);
+        abort_unless($obligation->subject_type === SubjectType::Money, 404);
+
+        return $obligation;
     }
 
     public function addGuarantor(AddRecordGuarantor $addRecordGuarantor): void

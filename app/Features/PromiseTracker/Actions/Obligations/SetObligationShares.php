@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\Record;
@@ -30,8 +31,12 @@ final readonly class SetObligationShares
             $lockedObligation->load('record.profile', 'shares');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
+            if ($lockedObligation->subject_type !== SubjectType::Money) {
+                throw ValidationException::withMessages(['shares' => __('promises.money_shares_only')]);
+            }
+
             if ($data->shares !== [] && array_sum(array_column($data->shares, 'shareBps')) !== 10000) {
-                throw ValidationException::withMessages(['shares' => 'Shares must add up to exactly 100%.']);
+                throw ValidationException::withMessages(['shares' => __('promises.shares_sum_invalid')]);
             }
 
             $partyIds = array_column($data->shares, 'partyId');
@@ -43,7 +48,7 @@ final readonly class SetObligationShares
                 ->all();
 
             if (count($profilePartyIds) !== count($partyIds)) {
-                throw ValidationException::withMessages(['shares' => 'Choose parties from this profile.']);
+                throw ValidationException::withMessages(['shares' => __('promises.share_party_invalid')]);
             }
 
             $before = $lockedObligation->shares->map(static fn ($share): array => [
