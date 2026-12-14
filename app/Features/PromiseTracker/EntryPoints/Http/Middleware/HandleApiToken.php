@@ -6,7 +6,6 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Middleware;
 
 use App\Features\PromiseTracker\Actions\Auth\TouchApiToken;
 use App\Features\PromiseTracker\Domain\Enums\ApiTokenAbility;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Models\ApiToken;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
@@ -31,20 +30,21 @@ final readonly class HandleApiToken
         }
 
         $hash = hash('sha256', $plainToken);
-        $profileId = ApiToken::query()->where('token_hash', $hash)->value('profile_id');
-        if (! is_string($profileId)) {
+        $candidate = ApiToken::query()->where('token_hash', $hash)->first(['profile_id', 'user_id']);
+        if ($candidate === null) {
             return response()->json(['message' => 'Authentication required.'], 401);
         }
 
-        return DB::transaction(function () use ($request, $next, $hash, $profileId): Response {
-            $profile = FinancialProfile::query()->whereKey($profileId)->lockForUpdate()->first();
-            $token = ApiToken::query()->with('user')->where('profile_id', $profileId)->where('token_hash', $hash)->lockForUpdate()->first();
+        return DB::transaction(function () use ($request, $next, $hash, $candidate): Response {
+            $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->first();
+            $profile = FinancialProfile::query()->whereKey($candidate->profile_id)->lockForUpdate()->first();
+            $token = ApiToken::query()->where('profile_id', $candidate->profile_id)->where('user_id', $candidate->user_id)->where('token_hash', $hash)->lockForUpdate()->first();
 
-            if ($profile === null || $token === null || $profile->is_archived) {
+            if ($user === null || $profile === null || $token === null || $profile->is_archived) {
                 return response()->json(['message' => 'Authentication required.'], 401);
             }
 
-            if ($this->profileAccess->role($token->user, $profile) !== MemberRole::Owner) {
+            if ($this->profileAccess->role($user, $profile) === null) {
                 return response()->json(['message' => 'Authentication required.'], 401);
             }
 
@@ -54,7 +54,7 @@ final readonly class HandleApiToken
             }
 
             $this->touchApiToken->handle($token);
-            $request->setUserResolver(fn (): User => $token->user);
+            $request->setUserResolver(fn (): User => $user);
             $request->attributes->set('api_token', $token);
             $request->attributes->set('api_profile', $profile);
 
