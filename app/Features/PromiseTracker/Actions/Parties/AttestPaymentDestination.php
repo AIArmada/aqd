@@ -11,7 +11,7 @@ use App\Features\PromiseTracker\Persistence\PartyWriteLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
-final readonly class VerifyPaymentDestination
+final readonly class AttestPaymentDestination
 {
     public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
 
@@ -27,11 +27,10 @@ final readonly class VerifyPaymentDestination
             $party->loadMissing('profile');
             $locked->setRelation('party', $party);
             $locked->forceFill([
-                'is_verified' => true,
-                'verified_by' => $user->getKey(),
-                'verified_at' => now(),
+                'attested_by' => $user->getKey(),
+                'attested_at' => now(),
             ])->save();
-            $this->activityLogger->record($locked->party->profile, $user, $locked, 'payment_destination_verified');
+            $this->activityLogger->record($locked->party->profile, $user, $locked, 'payment_destination_attested');
 
             return $locked->refresh();
         });

@@ -302,4 +302,7 @@ return [
     'recurrence_start_label' => 'First occurrence',
     'recurrence_end_label' => 'Last occurrence (optional)',
     'recurrence_frequency' => ['weekly' => 'Weekly', 'monthly' => 'Monthly'],
+    'recurrence_adjustment_label' => 'If a due date falls on a weekend',
+    'recurrence_adjustment_description' => 'Weekends only. Public holidays are not adjusted.',
+    'recurrence_adjustments' => ['none' => 'Keep the weekend date', 'following' => 'Next business day (Monday)', 'preceding' => 'Previous business day (Friday)', 'modified_following' => 'Next business day, unless it crosses into the next month'],
 ];

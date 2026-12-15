@@ -132,3 +132,32 @@ test('product metrics expose counts only without amounts or titles', function ()
         ->and($encoded)->not->toContain('42')
         ->and($encoded)->not->toContain($record->getKey());
 });
+
+test('settings show the transparent plan including legacy tier and counts-only metrics', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Settings Counterparty',
+        'direction' => Direction::Payable->value,
+        'amount' => '42.00',
+    ], 'MYR'));
+
+    Artisan::call('promise:set-entitlement', [
+        'profile' => $profile->getKey(),
+        'tier' => 'legacy',
+        '--status' => 'active',
+        '--until' => now()->addDays(30)->toIso8601String(),
+    ]);
+
+    expect(app(Entitlements::class)->effectiveTier($profile))->toBe(EntitlementTier::Legacy)
+        ->and(EntitlementTier::Legacy->isPaid())->toBeTrue();
+
+    $this->actingAs($owner)
+        ->get(route('profile-settings.edit', ['profile' => $profile]))
+        ->assertOk()
+        ->assertSee('Legacy')
+        ->assertSee('keep working on every plan')
+        ->assertSee('not yet available for purchase')
+        ->assertSee('Open obligations')
+        ->assertDontSee('Settings Counterparty');
+});

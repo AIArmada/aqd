@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationRecurrence;
@@ -21,6 +22,7 @@ class ObligationRecurrenceFactory extends Factory
             'obligation_id' => Obligation::factory(),
             'frequency' => RecurrenceFrequency::Monthly,
             'interval_count' => 1,
+            'due_adjustment' => DueAdjustment::None,
             'occurrence_amount_minor' => 50000,
             'currency' => 'MYR',
             'start_on' => today()->toDateString(),

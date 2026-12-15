@@ -56,6 +56,7 @@ final readonly class CreatePromise
                     'recurrence' => $data->recurrence === null ? null : [
                         'frequency' => $data->recurrence->frequency->value,
                         'interval_count' => $data->recurrence->intervalCount,
+                        'due_adjustment' => $data->recurrence->dueAdjustment->value,
                         'occurrence_amount_minor' => $data->recurrence->occurrenceAmountMinor,
                         'currency' => $data->recurrence->currency,
                         'start_on' => $data->recurrence->startOn,
@@ -107,6 +108,7 @@ final readonly class CreatePromise
                         $obligation->recurrence()->create([
                             'frequency' => $data->recurrence->frequency->value,
                             'interval_count' => $data->recurrence->intervalCount,
+                            'due_adjustment' => $data->recurrence->dueAdjustment->value,
                             'occurrence_amount_minor' => $data->recurrence->occurrenceAmountMinor,
                             'currency' => $data->recurrence->currency,
                             'start_on' => $data->recurrence->startOn,

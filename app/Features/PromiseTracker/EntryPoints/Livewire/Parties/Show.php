@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Actions\Parties\AddPartyContact;
 use App\Features\PromiseTracker\Actions\Parties\AddPartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\AddPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\ArchiveParty;
+use App\Features\PromiseTracker\Actions\Parties\AttestPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyContactData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyRelationshipData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PaymentDestinationData;
@@ -20,7 +21,6 @@ use App\Features\PromiseTracker\Actions\Parties\RestoreParty;
 use App\Features\PromiseTracker\Actions\Parties\RevealPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\SavePartyPrivateNote;
 use App\Features\PromiseTracker\Actions\Parties\SetPrimaryContact;
-use App\Features\PromiseTracker\Actions\Parties\VerifyPaymentDestination;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -216,10 +216,10 @@ final class Show extends Component
         $this->refreshParty();
     }
 
-    public function verifyDestination(string $destinationId, VerifyPaymentDestination $verifyPaymentDestination): void
+    public function attestDestination(string $destinationId, AttestPaymentDestination $attestPaymentDestination): void
     {
         $destination = $this->party->paymentDestinations()->whereKey($destinationId)->firstOrFail();
-        $verifyPaymentDestination->handle($this->user(), $destination);
+        $attestPaymentDestination->handle($this->user(), $destination);
         $this->refreshParty();
     }
 
@@ -300,7 +300,7 @@ final class Show extends Component
                 $query->orderByDesc('is_primary')->orderBy('label')->orderBy('id');
             },
             'paymentDestinations' => function (HasMany $query): void {
-                $query->with('verifier')->latest('created_at')->latest('id');
+                $query->with('attester')->latest('created_at')->latest('id');
             },
             'relationshipsFrom.toParty',
             'relationshipsTo.fromParty',
@@ -329,8 +329,8 @@ final class Show extends Component
             'kind' => __('app.destination_kinds.'.$destination->kind->value),
             'label' => $destination->label,
             'masked' => $paymentDestinationPresenter->masked($destination),
-            'is_verified' => $destination->is_verified,
-            'verified_by' => $destination->verifier?->name,
+            'is_attested' => $destination->isAttested(),
+            'attested_by' => $destination->attester?->name,
         ]);
 
         $assists = $this->party->relationshipsFrom->map(fn (PartyRelationship $relationship): array => [

@@ -99,7 +99,7 @@ final class AccountDeletionReadiness
         $externalInvites = ProfileInvite::query()->where('invited_by', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
         $externalContacts = PartyContact::query()->where('created_by', $userId)
             ->whereHas('party', fn (Builder $parties): Builder => $parties->whereNotIn('profile_id', $ownedProfiles))->exists();
-        $externalDestinations = PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', $userId)->orWhere('verified_by', $userId))
+        $externalDestinations = PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', $userId)->orWhere('attested_by', $userId))
             ->whereHas('party', fn (Builder $parties): Builder => $parties->whereNotIn('profile_id', $ownedProfiles))->exists();
         $externalRelationships = PartyRelationship::query()->where('created_by', $userId)->whereNotIn('profile_id', $ownedProfiles)->exists();
         $ownedOtherHistory = ImportBatch::query()->whereIn('profile_id', $ownedProfiles)->where('created_by', '!=', $userId)->exists()
@@ -116,7 +116,7 @@ final class AccountDeletionReadiness
             || ProfileInvite::query()->where('invited_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
             || PartyContact::query()->where('created_by', '!=', $userId)
                 ->whereHas('party', fn (Builder $parties): Builder => $parties->whereIn('profile_id', $ownedProfiles))->exists()
-            || PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', '!=', $userId)->orWhere('verified_by', '!=', $userId))
+            || PaymentDestination::query()->where(fn (Builder $destinations): Builder => $destinations->where('created_by', '!=', $userId)->orWhere('attested_by', '!=', $userId))
                 ->whereHas('party', fn (Builder $parties): Builder => $parties->whereIn('profile_id', $ownedProfiles))->exists()
             || PartyRelationship::query()->where('created_by', '!=', $userId)->whereIn('profile_id', $ownedProfiles)->exists()
             || RecordShare::query()->where('created_by', '!=', $userId)
