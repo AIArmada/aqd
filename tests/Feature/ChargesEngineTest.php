@@ -24,6 +24,7 @@ use App\Features\PromiseTracker\Domain\Queries\ChargeSchedulePreview;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
+use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\ProfileMember;
@@ -1408,4 +1409,127 @@ test('confirmed accrual charges cannot be replaced with fixed total terms', func
 
     expect($obligation->chargeTerms()->sole()->basis)->toBe('flat')
         ->and($obligation->moneyMovements()->count())->toBe(2);
+});
+
+test('manual charge generation stamps the authorized initiator while scheduled generation carries no user recorder', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $editor = User::factory()->create();
+    ProfileMember::forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $editor->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+    $make = function (string $partyName) use ($owner, $profile): Obligation {
+        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+            'partyName' => $partyName,
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+            'dueOn' => today($profile->timezone)->subDays(2)->toDateString(),
+            'visibility' => RecordVisibility::Shared->value,
+        ], 'MYR'));
+        $obligation = $record->obligations->firstOrFail();
+        ObligationChargeTerm::factory()->create([
+            'obligation_id' => $obligation->getKey(),
+            'mode' => 'auto_propose',
+            'kind' => 'interest',
+            'basis' => 'flat',
+            'period' => 'daily',
+            'rate' => '0.01000000',
+            'penalty_kind' => 'fixed',
+            'penalty_value' => 100,
+            'last_charge_on' => today($profile->timezone),
+            'next_charge_on' => today($profile->timezone)->addDay(),
+        ]);
+
+        return $obligation;
+    };
+    $manual = $make('Manual generation');
+    $scheduled = $make('Scheduled generation');
+    $today = CarbonImmutable::now($profile->timezone);
+
+    app(GenerateCharges::class)->forObligation($manual, $today, $editor);
+    app(GenerateCharges::class)->forObligation($scheduled, $today);
+
+    $manualPenalty = $manual->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->firstOrFail();
+    $scheduledPenalty = $scheduled->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->firstOrFail();
+
+    expect($manualPenalty->recorded_by)->toBe($editor->getKey())
+        ->and($manualPenalty->calculation['generated_by'])->toBe('user')
+        ->and($scheduledPenalty->recorded_by)->toBeNull()
+        ->and($scheduledPenalty->calculation['generated_by'])->toBe('scheduler');
+
+    $manualActivity = ActivityEntry::query()
+        ->where('action', 'charge_proposed')->where('subject_id', $manualPenalty->getKey())->firstOrFail();
+    $scheduledActivity = ActivityEntry::query()
+        ->where('action', 'charge_proposed')->where('subject_id', $scheduledPenalty->getKey())->firstOrFail();
+    expect($manualActivity->actor_user_id)->toBe($editor->getKey())
+        ->and($scheduledActivity->actor_user_id)->toBeNull();
+});
+
+test('manual auto-apply stamps the initiator while scheduled auto-apply stays system-attributed', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $editor = User::factory()->create();
+    ProfileMember::forceCreate([
+        'profile_id' => $profile->getKey(),
+        'user_id' => $editor->getKey(),
+        'role' => MemberRole::Editor,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+    $make = function (string $partyName) use ($owner, $profile): Obligation {
+        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+            'partyName' => $partyName,
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+            'visibility' => RecordVisibility::Shared->value,
+        ], 'MYR'));
+        $obligation = $record->obligations->firstOrFail();
+        app(SaveChargeTerms::class)->handle($owner, $obligation, SaveChargeTermsData::fromInput([
+            'currency' => 'MYR',
+            'mode' => 'auto_apply',
+            'kind' => 'profit',
+            'rate' => '',
+            'basis' => 'fixed_total',
+            'period' => 'monthly',
+            'graceDays' => 0,
+            'cap' => '',
+            'totalPayable' => '12.00',
+            'penaltyKind' => 'none',
+            'penaltyValue' => '',
+            'allocationOrder' => 'charges_first',
+            'isFormal' => true,
+            'fixedTotalAgreedUpfront' => true,
+        ]));
+
+        return $obligation;
+    };
+    $manual = $make('Manual auto apply');
+    $scheduled = $make('Scheduled auto apply');
+    $today = CarbonImmutable::now($profile->timezone);
+
+    app(GenerateCharges::class)->forObligation($manual, $today, $editor);
+    app(GenerateCharges::class)->forObligation($scheduled, $today);
+
+    $manualCharge = $manual->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->firstOrFail();
+    $scheduledCharge = $scheduled->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->firstOrFail();
+
+    expect($manualCharge->status)->toBe(MovementStatus::Confirmed)
+        ->and($manualCharge->recorded_by)->toBe($editor->getKey())
+        ->and($manualCharge->calculation['generated_by'])->toBe('user')
+        ->and($scheduledCharge->status)->toBe(MovementStatus::Confirmed)
+        ->and($scheduledCharge->recorded_by)->toBeNull()
+        ->and($scheduledCharge->calculation['generated_by'])->toBe('scheduler');
+
+    $manualActivity = ActivityEntry::query()
+        ->where('action', 'charge_auto_applied')->where('subject_id', $manualCharge->getKey())->firstOrFail();
+    $scheduledActivity = ActivityEntry::query()
+        ->where('action', 'charge_auto_applied')->where('subject_id', $scheduledCharge->getKey())->firstOrFail();
+    expect($manualActivity->actor_user_id)->toBe($editor->getKey())
+        ->and($scheduledActivity->actor_user_id)->toBeNull();
 });
