@@ -154,9 +154,6 @@ final readonly class CashFlowForecast
         $result['undated_shortfall_minor'] = max(0, $result['undated_commitments_minor'] - max(0, $balance));
         $result['feasible'] = $result['shortfall_dates'] === [] && $result['undated_shortfall_minor'] === 0;
         $result['first_shortfall_on'] = $result['shortfall_dates'][0] ?? null;
-        if ($result['undated_shortfall_minor'] > 0 && ! in_array('plans.assumption_undated_in_feasibility', $result['assumptions'], true)) {
-            $result['assumptions'][] = 'plans.assumption_undated_in_feasibility';
-        }
         ksort($result['other_currency_commitments']);
         ksort($result['other_currency_receivables']);
 
@@ -514,10 +511,10 @@ final readonly class CashFlowForecast
         }
 
         if (($result['undated_commitments_minor'] ?? 0) > 0) {
-            $assumptions[] = 'plans.assumption_undated_excluded';
+            $assumptions[] = 'plans.assumption_undated_not_dated';
         }
 
-        if (($result['other_currency_commitments'] ?? []) !== []) {
+        if (($result['other_currency_commitments'] ?? []) !== [] || ($result['other_currency_receivables'] ?? []) !== []) {
             $assumptions[] = 'plans.assumption_other_currencies_excluded';
         }
 

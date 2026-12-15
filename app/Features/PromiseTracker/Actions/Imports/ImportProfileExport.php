@@ -562,9 +562,9 @@ final readonly class ImportProfileExport
             $fixedMinor = $shareData['fixed_minor'] ?? null;
             $baselineMinor = $shareData['baseline_minor'] ?? null;
             if (! $party instanceof Party || $party->private_owner_id !== $obligation->record->visibility->partyOwnerId((string) $obligation->record->created_by) || $shareBps < 1 || $shareBps > 10000 || in_array($party->getKey(), $sharePartyIds, true) || $mode === null
-                || ($mode === ShareMode::Fixed && (! is_int($fixedMinor) || $fixedMinor <= 0))
+                || ($mode === ShareMode::Fixed && (! is_int($fixedMinor) || $fixedMinor <= 0 || $baselineMinor !== $fixedMinor))
                 || ($mode === ShareMode::Percentage && $fixedMinor !== null)
-                || ($baselineMinor !== null && (! is_int($baselineMinor) || $baselineMinor < 0))) {
+                || (! is_int($baselineMinor) || $baselineMinor < 0)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $sharePartyIds[] = $party->getKey();

@@ -156,7 +156,7 @@ class OffsetObligationsTest extends TestCase
         expect(fn () => app(OffsetObligations::class)->handle($user, $data))->toThrow(ValidationException::class);
         $reversed->forceFill(['status' => ObligationStatus::Open])->save();
 
-        $payable->shares()->create(['party_id' => $party->getKey(), 'share_bps' => 10000]);
+        $payable->shares()->create(['party_id' => $party->getKey(), 'share_bps' => 10000, 'baseline_minor' => 2000]);
         self::assertSame([], app(OffsetSuggestions::class)->forParty($party, $user));
         expect(fn () => app(OffsetObligations::class)->handle($user, $data))->toThrow(ValidationException::class);
         $payable->shares()->delete();

@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\BankReferenceDuplicate;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -32,6 +33,7 @@ final readonly class MovementConfirmation
         private ChargeBudget $chargeBudget,
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
+        private BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
     public function confirm(
@@ -97,6 +99,21 @@ final readonly class MovementConfirmation
             $subjectCurrency = $obligation->moneySubject?->currency;
             if ($subjectCurrency === null || strtoupper($movement->currency) !== strtoupper($subjectCurrency)) {
                 throw ValidationException::withMessages(['movement' => 'Movements must use the currency of this promise.']);
+            }
+        }
+
+        if (is_string($movement->source_reference) && trim($movement->source_reference) !== '') {
+            $importRowId = $movement->calculation['import_row_id'] ?? null;
+            if ($this->bankReferenceDuplicate->exists(
+                (string) $obligation->record->profile_id,
+                $movement->source_reference,
+                (int) $movement->amount_minor,
+                $movement->currency,
+                $movement->occurred_on->toDateString(),
+                excludeMovementId: (string) $movement->getKey(),
+                excludeImportRowId: is_string($importRowId) ? $importRowId : null,
+            )) {
+                throw ValidationException::withMessages(['movement' => 'A confirmed movement with this bank reference, amount and date already exists in this workspace.']);
             }
         }
 

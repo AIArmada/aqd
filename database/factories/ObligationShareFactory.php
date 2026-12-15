@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Features\PromiseTracker\Domain\Enums\ShareMode;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationShare;
 use App\Features\PromiseTracker\Models\Party;
@@ -28,6 +29,17 @@ class ObligationShareFactory extends Factory
             'obligation_id' => Obligation::factory(),
             'party_id' => Party::factory(),
             'share_bps' => 10000,
+            'mode' => ShareMode::Percentage,
+            'baseline_minor' => 0,
         ];
+    }
+
+    public function configure(): static
+    {
+        return $this->afterMaking(function (ObligationShare $share): void {
+            if ($share->mode === ShareMode::Fixed) {
+                $share->baseline_minor = (int) $share->fixed_minor;
+            }
+        });
     }
 }

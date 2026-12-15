@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Queries\BankReferenceDuplicate;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
@@ -24,6 +25,7 @@ final readonly class ImportMatcher
     public function __construct(
         private MoneyBalanceQuery $moneyBalanceQuery,
         private RecordVisibilityQuery $recordVisibilityQuery,
+        private BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
     public function suggestForBatch(ImportBatch $batch, User $user): void
@@ -62,7 +64,7 @@ final readonly class ImportMatcher
             }
         }
 
-        $batch->rows()->eachById(function (ImportRow $row) use ($candidates): void {
+        $batch->rows()->eachById(function (ImportRow $row) use ($candidates, $batch): void {
             if ($row->amount_minor === null || $row->currency === null || $row->occurred_on === null) {
                 return;
             }
@@ -107,17 +109,22 @@ final readonly class ImportMatcher
             }
 
             $duplicate = MoneyMovement::query()
-                ->where('obligation_id', $best['obligation']->getKey())
-                ->where('currency', $row->currency)
-                ->where('amount_minor', $row->amount_minor)
-                ->where('occurred_on', $row->occurred_on->toDateString())
-                ->where('status', '!=', MovementStatus::Voided->value)
+                ->join('obligations', 'obligations.id', '=', 'money_movements.obligation_id')
+                ->join('records', 'records.id', '=', 'obligations.record_id')
+                ->where('records.profile_id', $batch->profile_id)
+                ->where('money_movements.currency', $row->currency)
+                ->where('money_movements.amount_minor', $row->amount_minor)
+                ->where('money_movements.occurred_on', $row->occurred_on->toDateString())
+                ->where('money_movements.status', '!=', MovementStatus::Voided->value)
                 ->exists()
-                || ($row->external_reference !== null && MoneyMovement::query()
-                    ->where('obligation_id', $best['obligation']->getKey())
-                    ->where('source_reference', $row->external_reference)
-                    ->where('status', '!=', MovementStatus::Voided->value)
-                    ->exists());
+                || ($row->external_reference !== null && $this->bankReferenceDuplicate->exists(
+                    (string) $batch->profile_id,
+                    $row->external_reference,
+                    $row->amount_minor,
+                    $row->currency,
+                    $row->occurred_on->toDateString(),
+                    includeProposed: true,
+                ));
             if ($duplicate) {
                 $unknowns[] = 'possible_duplicate';
                 $confidence = min($confidence, 4000);

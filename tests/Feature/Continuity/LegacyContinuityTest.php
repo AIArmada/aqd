@@ -257,12 +257,13 @@ test('reconciliation lists reported payments awaiting confirmation and confirms 
     };
 
     $first = $report((string) $obligation->getKey(), 'SHARED-REF-1');
-    $report((string) $second->getKey(), 'SHARED-REF-1');
+
+    expect(fn () => $report((string) $second->getKey(), 'SHARED-REF-1'))->toThrow(ValidationException::class);
     expect($first->verification_level)->toBe(VerificationLevel::Reported);
 
     $reconciliation = app(PaymentReconciliation::class)->forProfile($record->profile, $owner);
-    expect($reconciliation['awaiting_confirmation'])->toHaveCount(2)
-        ->and(collect($reconciliation['duplicate_references'])->firstWhere('source_reference', 'SHARED-REF-1')['count'] ?? null)->toBe(2);
+    expect($reconciliation['awaiting_confirmation'])->toHaveCount(1)
+        ->and($reconciliation['duplicate_references'])->toBe([]);
 
     Livewire::actingAs($owner)
         ->test(ImportsIndex::class, ['profile' => $record->profile])

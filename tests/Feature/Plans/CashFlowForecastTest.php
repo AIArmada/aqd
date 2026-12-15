@@ -152,8 +152,8 @@ test('undated balances stay out of daily requirements', function () {
         ->and($forecast['undated_shortfall_minor'])->toBe(30000)
         ->and($forecast['feasible'])->toBeFalse()
         ->and($forecast['total_required_minor'])->toBe(0)
-        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_excluded')
-        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_in_feasibility');
+        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_not_dated')
+        ->and($forecast['assumptions'])->not->toContain('plans.assumption_undated_excluded');
 });
 
 test('paused and disputed obligations are listed separately and never required', function () {

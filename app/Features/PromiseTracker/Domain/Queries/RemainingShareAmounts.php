@@ -6,9 +6,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ShareMode;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -17,18 +15,13 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 /**
  * Remaining per-party share amounts in each obligation's subject currency.
  *
- * Fixed shares use their stored fixed amount and percentage shares use the
- * immutable baseline allocation recorded when the shares were agreed. Only
+ * Every share carries the immutable baseline allocation recorded when the
+ * shares were agreed (for fixed shares it equals the fixed amount). Only
  * confirmed settlement movements attributed to a party reduce that party's
  * amount; another party's payment never changes these amounts.
  */
 final readonly class RemainingShareAmounts
 {
-    public function __construct(
-        private MoneyBalanceQuery $moneyBalanceQuery,
-        private HouseholdSplit $shareAllocator,
-    ) {}
-
     /**
      * @param  EloquentCollection<int, Obligation>  $obligations
      * @return array<string, array<string, int>> Obligation id, then party id, then remaining minor units.
@@ -42,35 +35,17 @@ final readonly class RemainingShareAmounts
         }
 
         $shared->loadMissing('moneySubject');
-        $ids = array_values($shared->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all());
-        $balances = $this->moneyBalanceQuery->forObligations($ids);
         $reductions = $this->attributedReductions($shared);
 
         $remaining = [];
         foreach ($shared as $obligation) {
-            $currency = $obligation->moneySubject?->currency;
-            if ($currency === null) {
+            if ($obligation->moneySubject === null) {
                 continue;
             }
 
-            $fallback = null;
             $baselines = [];
             foreach ($obligation->shares as $share) {
-                $partyId = (string) $share->party_id;
-                if ($share->mode === ShareMode::Fixed) {
-                    $baselines[$partyId] = (int) $share->fixed_minor;
-                } elseif ($share->baseline_minor !== null) {
-                    $baselines[$partyId] = (int) $share->baseline_minor;
-                } else {
-                    $fallback ??= $this->shareAllocator->custom(
-                        abs($balances[(string) $obligation->getKey()][$currency] ?? 0),
-                        array_values($obligation->shares->map(static fn ($shareRow): array => [
-                            'party_id' => (string) $shareRow->party_id,
-                            'share_bps' => (int) $shareRow->share_bps,
-                        ])->values()->all()),
-                    );
-                    $baselines[$partyId] = $fallback[$partyId] ?? 0;
-                }
+                $baselines[(string) $share->party_id] = (int) $share->baseline_minor;
             }
 
             $amounts = [];

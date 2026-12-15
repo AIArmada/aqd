@@ -17,6 +17,7 @@ use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
+use App\Features\PromiseTracker\Domain\Queries\BankReferenceDuplicate;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
@@ -44,6 +45,7 @@ final readonly class ConfirmedMovementWriter
         private InstalmentAllocator $instalmentAllocator,
         private RecordWriteLock $writeLock,
         private SubmissionKeys $submissions,
+        private BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
     public function handle(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
@@ -310,6 +312,21 @@ final readonly class ConfirmedMovementWriter
         }
         if ($data->allowOverpayment && $reducesBalance && $amountMinor > abs($currentBalance)) {
             $calculation = array_merge($calculation ?? [], ['allow_overpayment' => true]);
+        }
+
+        $sourceReference = $data->sourceReference !== null ? trim($data->sourceReference) : null;
+        if ($sourceReference !== null && $sourceReference !== '') {
+            $importRowId = $calculation['import_row_id'] ?? null;
+            if ($this->bankReferenceDuplicate->exists(
+                (string) $lockedObligation->record->profile_id,
+                $sourceReference,
+                $amountMinor,
+                $currency,
+                $data->occurredOn,
+                excludeImportRowId: is_string($importRowId) ? $importRowId : null,
+            )) {
+                throw ValidationException::withMessages(['sourceReference' => 'A confirmed movement with this bank reference, amount and date already exists in this workspace.']);
+            }
         }
 
         $verificationLevel = VerificationLevel::tryFrom(is_string($calculation['verification_level'] ?? null) ? $calculation['verification_level'] : '') ?? VerificationLevel::Unverified;

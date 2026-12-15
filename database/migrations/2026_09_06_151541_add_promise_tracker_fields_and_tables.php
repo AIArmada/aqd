@@ -68,7 +68,7 @@ return new class extends Migration
         DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_entry_valid CHECK (entry IN ('".implode("','", array_column(MoneyEntry::cases(), 'value'))."'))");
         DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_status_valid CHECK (status IN ('".implode("','", array_column(MovementStatus::cases(), 'value'))."'))");
         DB::statement("ALTER TABLE money_movements ADD CONSTRAINT money_movements_verification_valid CHECK (verification_level IN ('unverified','reported','mutually_confirmed','external_verified'))");
-        DB::statement("CREATE UNIQUE INDEX money_movements_source_reference_unique ON money_movements (obligation_id, source_reference) WHERE source_reference IS NOT NULL AND status <> 'voided'");
+        DB::statement("CREATE UNIQUE INDEX money_movements_source_reference_unique ON money_movements (obligation_id, source_reference, amount_minor, currency, occurred_on) WHERE source_reference IS NOT NULL AND status <> 'voided'");
 
         Schema::create('quantity_returns', function (Blueprint $table): void {
             $table->uuid('id')->primary();

@@ -118,7 +118,7 @@
                 <div class="mt-4 text-sm">
                     <div class="font-medium">{{ __('app.duplicate_references') }}</div>
                     @foreach ($reconciliation['duplicate_references'] as $duplicate)
-                        <div class="mt-1 text-amber-800 dark:text-amber-200">{{ $duplicate['source_reference'] }} · {{ $duplicate['currency'] }} · ×{{ $duplicate['count'] }}</div>
+                        <div class="mt-1 text-amber-800 dark:text-amber-200">{{ $duplicate['source_reference'] }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($duplicate['amount_minor'], $duplicate['currency']) }} · {{ $duplicate['occurred_on'] }} · ×{{ $duplicate['count'] }}</div>
                     @endforeach
                 </div>
             @endif
