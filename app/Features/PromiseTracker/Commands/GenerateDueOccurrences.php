@@ -21,6 +21,6 @@ final class GenerateDueOccurrences extends Command
 
         $this->info("Generated {$result['generated']} recurrence occurrence(s) across {$result['parents']} schedule(s); skipped {$result['skipped']} failed schedule(s).");
 
-        return self::SUCCESS;
+        return $result['skipped'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

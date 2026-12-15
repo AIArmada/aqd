@@ -2,11 +2,13 @@
 
 use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Obligations\GenerateOccurrences;
 use App\Features\PromiseTracker\Actions\Obligations\MaterializeDueOccurrences;
 use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
@@ -16,6 +18,7 @@ use App\Features\PromiseTracker\Models\BudgetPeriod;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\ConfirmedMovementWriter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
@@ -86,7 +89,16 @@ test('scheduler discovery runs due materialization exactly once', function () {
 
     $opening = $occurrences[0]->moneyMovements()->sole();
     expect($opening->calculation['materialized_by'])->toBe('scheduler')
-        ->and($opening->calculation['occurrence_sequence'])->toBe(1);
+        ->and($opening->calculation['occurrence_sequence'])->toBe(1)
+        ->and($opening->recorded_by)->toBeNull()
+        ->and($opening->occurred_on->toDateString())->toBe($occurrences[0]->due_on->toDateString());
+
+    $movementActivity = ActivityEntry::query()
+        ->where('action', 'money_movement_recorded')
+        ->where('subject_type', $opening->getMorphClass())
+        ->where('subject_id', $opening->getKey())
+        ->firstOrFail();
+    expect($movementActivity->actor_user_id)->toBeNull();
 });
 
 test('system materialization is bounded and retries continue catch-up', function () {
@@ -152,6 +164,9 @@ test('a failed schedule rolls back alone and does not block other tenants', func
         ->and($result['generated'])->toBe(1)
         ->and($brokenParent->occurrences()->count())->toBe(0)
         ->and($healthyParent->occurrences()->count())->toBe(1);
+
+    $this->artisan('occurrences:generate-due')->assertExitCode(1);
+    expect($brokenParent->occurrences()->count())->toBe(0);
 });
 
 test('materialization waits for the workspace lock and then runs exactly once', function () {
@@ -182,6 +197,26 @@ test('materialization waits for the workspace lock and then runs exactly once', 
 
     expect(app(GenerateOccurrences::class)->handleSystem($parent->fresh()))->toHaveCount(1)
         ->and(app(GenerateOccurrences::class)->handleSystem($parent->fresh()))->toBe([]);
+});
+
+test('system writer path is narrowly limited to scheduler occurrence openings', function () {
+    $user = User::factory()->create();
+    [$record, $parent] = rmRecurring($user, 'Narrow landlord', rmToday($user)->toDateString(), rmToday($user)->toDateString());
+    $occurrences = app(GenerateOccurrences::class)->handleSystem($parent);
+    $child = $occurrences[0];
+    $writer = app(ConfirmedMovementWriter::class);
+    $data = RecordMovementData::confirmed(
+        100, 'MYR', MoneyEntry::Advance, rmToday($user)->toDateString(), null,
+        ['materialized_by' => 'scheduler'],
+    );
+
+    expect(fn () => DB::transaction(static fn () => $writer->handleSystem($child, $data)))->toThrow(LogicException::class)
+        ->and(fn () => DB::transaction(static fn () => $writer->handleSystem($parent, RecordMovementData::confirmed(
+            100, 'MYR', MoneyEntry::OpeningBalance, rmToday($user)->toDateString(), null,
+            ['materialized_by' => 'scheduler'],
+        ))))->toThrow(LogicException::class)
+        ->and($child->moneyMovements()->count())->toBe(1)
+        ->and($record->obligations()->whereKey($parent->getKey())->firstOrFail()->moneyMovements()->count())->toBe(0);
 });
 
 test('materialized occurrences keep forecast totals without double counting', function () {

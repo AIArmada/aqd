@@ -17,7 +17,7 @@ final readonly class ChargePrincipalChange
         private ChargeProposalInvalidator $proposalInvalidator,
     ) {}
 
-    public function handle(Obligation $obligation, User $user): void
+    public function handle(Obligation $obligation, ?User $user): void
     {
         $terms = ObligationChargeTerm::query()
             ->whereKey($obligation->getKey())
