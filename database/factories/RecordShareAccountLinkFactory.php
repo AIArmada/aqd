@@ -21,7 +21,9 @@ final class RecordShareAccountLinkFactory extends Factory
         return $this->afterMaking(function (RecordShareAccountLink $link): void {
             if ($link->share instanceof RecordShare) {
                 $link->record_id ??= $link->share->record_id;
-                $link->recipient_party_id ??= $link->share->recipient_party_id;
+                if ($link->share->recipient_party_id !== null) {
+                    $link->recipient_party_id ??= $link->share->recipient_party_id;
+                }
             }
         });
     }

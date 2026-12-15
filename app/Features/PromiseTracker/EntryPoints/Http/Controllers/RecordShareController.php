@@ -30,6 +30,7 @@ use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
+use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View as ViewResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
