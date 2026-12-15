@@ -28,7 +28,11 @@
                             <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($position['native_amount_minor'], $source) }} ({{ $source }})</div>
                             @if ($position['amount_minor'] !== null)
                                 <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($position['amount_minor'], $converted['target_currency']) }}</div>
-                                <flux:text>{{ __('app.fx_rate_detail', ['rate' => $position['rate'], 'date' => $position['rated_on']]) }} @if ($position['stale']) · {{ __('app.fx_stale') }} @endif</flux:text>
+                                @if ($position['source'] === null && $position['rated_on'] === null)
+                                    <flux:text>{{ __('app.fx_same_currency') }}</flux:text>
+                                @else
+                                    <flux:text>{{ __('app.fx_rate_detail', ['rate' => $position['rate'], 'source' => $position['source'], 'date' => $position['rated_on']]) }} @if ($position['stale'] === true) · {{ __('app.fx_stale') }} @endif</flux:text>
+                                @endif
                             @else
                                 <flux:text>{{ __('app.fx_missing', ['from' => $source, 'to' => $converted['target_currency']]) }}</flux:text>
                             @endif

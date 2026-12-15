@@ -26,3 +26,14 @@ test('every application English translation catalogue has equivalent Malay keys'
         }
     }
 });
+
+test('only locales with complete catalogues are shipped', function () {
+    $locales = array_values(array_filter(array_map(
+        basename(...),
+        glob(lang_path('*'), GLOB_ONLYDIR) ?: [],
+    )));
+
+    sort($locales);
+
+    expect($locales)->toBe(['en', 'ms']);
+});

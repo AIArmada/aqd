@@ -33,6 +33,7 @@ use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as ShowPromis
 use App\Features\PromiseTracker\EntryPoints\Livewire\Today\Index as TodayIndex;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Route;
 
 Route::post('webhooks/billing', [BillingWebhookController::class, 'store'])
@@ -143,7 +144,12 @@ Route::middleware('web')->prefix('/')->group(function (): void {
             Route::get('notifications', NotificationCenter::class)->name('index');
         });
         Route::name('help.')->group(function (): void {
-            Route::view('help/promise-support', 'help.promise-support')->name('promise-support');
+            Route::get('help/promise-support', static function (): View {
+                $user = auth()->user();
+                $showMalaysiaAssistance = $user instanceof User && $user->financialProfiles()->where('country_code', 'MY')->exists();
+
+                return view('help.promise-support', ['showMalaysiaAssistance' => $showMalaysiaAssistance]);
+            })->name('promise-support');
         });
         Route::name('today.')->group(function (): void {
             Route::get('p/{profile}/today', TodayIndex::class)->name('index');

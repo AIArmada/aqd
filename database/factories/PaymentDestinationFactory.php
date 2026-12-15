@@ -24,9 +24,8 @@ class PaymentDestinationFactory extends Factory
             'kind' => PaymentDestinationKind::BankAccount,
             'label' => 'Main account',
             'details_encrypted' => '1234567894567',
-            'is_verified' => false,
-            'verified_by' => null,
-            'verified_at' => null,
+            'attested_by' => null,
+            'attested_at' => null,
             'created_by' => User::factory(),
         ];
     }

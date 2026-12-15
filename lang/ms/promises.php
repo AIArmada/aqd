@@ -302,4 +302,7 @@ return [
     'recurrence_start_label' => 'Kejadian pertama',
     'recurrence_end_label' => 'Kejadian terakhir (pilihan)',
     'recurrence_frequency' => ['weekly' => 'Mingguan', 'monthly' => 'Bulanan'],
+    'recurrence_adjustment_label' => 'Jika tarikh akhir jatuh pada hujung minggu',
+    'recurrence_adjustment_description' => 'Hujung minggu sahaja. Cuti umum tidak dilaraskan.',
+    'recurrence_adjustments' => ['none' => 'Kekalkan tarikh hujung minggu', 'following' => 'Hari bekerja berikutnya (Isnin)', 'preceding' => 'Hari bekerja sebelumnya (Jumaat)', 'modified_following' => 'Hari bekerja berikutnya, kecuali jika ia melintasi bulan berikutnya'],
 ];

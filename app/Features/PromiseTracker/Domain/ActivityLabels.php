@@ -48,7 +48,7 @@ final class ActivityLabels
         'party_contact_removed' => 'Contact removed',
         'party_contact_primary_set' => 'Primary contact changed',
         'payment_destination_added' => 'Payment destination added',
-        'payment_destination_verified' => 'Payment destination verified',
+        'payment_destination_attested' => 'Payment destination attested',
         'payment_destination_removed' => 'Payment destination removed',
         'payment_destination_revealed' => 'Payment destination revealed',
         'party_relationship_added' => 'Party relationship added',
