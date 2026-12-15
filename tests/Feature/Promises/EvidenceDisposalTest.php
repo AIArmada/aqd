@@ -27,7 +27,7 @@ test('evidence disposal sees only committed requests and retries storage failure
     $attachment = app(AttachEvidence::class)->handle(
         $user,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->createWithContent('receipt.pdf', "%PDF-1.4\nreceipt bytes\n%%EOF")),
     );
     $path = $attachment->disk_path;
     expect($path)->not->toBeNull();
@@ -76,7 +76,7 @@ test('upload reconciliation skips uncommitted writers and removes only rolled-ba
         'created_by' => $user->getKey(),
         'title' => 'Evidence upload journal',
     ]);
-    $upload = fn (string $content = 'committed-receipt-bytes') => app(AttachEvidence::class)->handle(
+    $upload = fn (string $content = "%PDF-1.4\ncommitted receipt bytes\n%%EOF") => app(AttachEvidence::class)->handle(
         $user,
         $record,
         AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->createWithContent('receipt.pdf', $content)),
@@ -90,7 +90,7 @@ test('upload reconciliation skips uncommitted writers and removes only rolled-ba
     $writer->beginTransaction();
 
     try {
-        $rolledBack = $upload('rolled-back-receipt-bytes');
+        $rolledBack = $upload("%PDF-1.4\nrolled back receipt bytes\n%%EOF");
         expect($disk->files(EvidenceUploadIntent::DIRECTORY))->toHaveCount(2);
         DB::setDefaultConnection('upload_reader');
 
@@ -135,7 +135,7 @@ test('failed attachment persistence leaves a durable cleanup intent and no attac
         expect(fn () => app(AttachEvidence::class)->handle(
             $user,
             $record,
-            AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->create('rollback.txt', 1, 'text/plain')),
+            AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->createWithContent('rollback.txt', "rollback text\n")),
         ))->toThrow(RuntimeException::class, 'forced attachment persistence failure');
     } finally {
         DB::getEventDispatcher()->forget(QueryExecuted::class);

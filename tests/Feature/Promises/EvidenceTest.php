@@ -44,7 +44,7 @@ test('evidence can attach to records and movements without crossing parent scope
     $recordAttachment = app(AttachEvidence::class)->handle(
         $user,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Agreement->value], UploadedFile::fake()->create('agreement.pdf', 10, 'application/pdf')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Agreement->value], UploadedFile::fake()->createWithContent('agreement.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF")),
     );
     $movementAttachment = app(AttachEvidence::class)->handle(
         $user,
@@ -108,7 +108,7 @@ test('voiding a movement leaves its evidence reachable and detaching soft delete
     $attachment = app(AttachEvidence::class)->handle(
         $user,
         $movement,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('receipt.pdf', 10, 'application/pdf')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->createWithContent('receipt.pdf', "%PDF-1.4\nreceipt bytes\n%%EOF")),
     );
 
     app(VoidMovement::class)->handle($user, $movement, VoidMovementData::fromInput(['reason' => 'Wrong amount.']));
@@ -132,7 +132,7 @@ test('evidence downloads require the signed profile-scoped route', function () {
     $attachment = app(AttachEvidence::class)->handle(
         $owner,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Photo->value], UploadedFile::fake()->create('photo.jpg', 10, 'image/jpeg')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Photo->value], UploadedFile::fake()->createWithContent('photo.jpg', "\xFF\xD8\xFF\xE0".str_repeat("\0", 32))),
     );
     Storage::disk('private')->assertExists($attachment->disk_path);
     $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), [
@@ -188,7 +188,7 @@ test('a viewer cannot attach evidence', function () {
     expect(fn () => app(AttachEvidence::class)->handle(
         $viewer,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->create('read-only.txt', 1, 'text/plain')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Other->value], UploadedFile::fake()->createWithContent('read-only.txt', "read only receipt\n")),
     ))->toThrow(AuthorizationException::class);
 });
 
@@ -264,7 +264,7 @@ test('rolling back evidence detachment retains the file and leaves no disposal r
     $attachment = app(AttachEvidence::class)->handle(
         $user,
         $record,
-        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->create('retained.pdf', 10, 'application/pdf')),
+        AttachEvidenceData::fromInput(['category' => AttachmentCategory::Receipt->value], UploadedFile::fake()->createWithContent('retained.pdf', "%PDF-1.4\nretained bytes\n%%EOF")),
     );
 
     expect(fn () => DB::transaction(function () use ($user, $attachment): void {
