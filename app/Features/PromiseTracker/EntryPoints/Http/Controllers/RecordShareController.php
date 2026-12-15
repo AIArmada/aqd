@@ -21,6 +21,7 @@ use App\Features\PromiseTracker\Actions\Shares\RequestShareVerification;
 use App\Features\PromiseTracker\Actions\Shares\RespondToShareProposal;
 use App\Features\PromiseTracker\Actions\Shares\UnlinkShareAccount;
 use App\Features\PromiseTracker\Actions\Shares\VerifyShareVerification;
+use App\Features\PromiseTracker\Domain\Attachments\AttachmentDownloadPolicy;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -172,9 +173,10 @@ final class RecordShareController extends Controller
             ->whereKey($attachment)
             ->where('profile_id', $record->profile_id)
             ->where('is_shared', true)
-            ->where('quarantine_status', 'signature_checked')
+            ->whereIn('quarantine_status', ['signature_checked', 'scan_clean'])
             ->firstOrFail();
 
+        abort_unless(app(AttachmentDownloadPolicy::class)->canDownload($file), 404);
         abort_unless($this->attachmentBelongsToRecord($file, $record), 404);
 
         if ($file->link_url !== null) {

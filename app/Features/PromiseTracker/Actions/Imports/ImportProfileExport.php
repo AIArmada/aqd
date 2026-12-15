@@ -55,6 +55,7 @@ use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\TrustedContact;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\PolicyEvidenceScanner;
 use App\Features\PromiseTracker\Persistence\ProposalLifecycle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -75,6 +76,7 @@ final readonly class ImportProfileExport
         private readonly PrepareEvidenceUpload $prepareUpload,
         private readonly MoneyBalanceQuery $moneyBalanceQuery,
         private readonly ProposalLifecycle $proposalLifecycle,
+        private readonly PolicyEvidenceScanner $evidenceScanner,
     ) {}
 
     public function handle(User $user, ImportProfileExportData $data): FinancialProfile
@@ -1271,7 +1273,9 @@ final readonly class ImportProfileExport
                 'content_hash' => $contentHash,
                 'provenance' => $attachment['provenance'],
                 'is_shared' => $attachment['is_shared'],
-                'quarantine_status' => $attachment['quarantine_status'],
+                'quarantine_status' => $attachment['link'] !== null
+                    ? QuarantineStatus::SignatureChecked
+                    : $this->evidenceScanner->scan($disk->path($diskPath), $attachment['mime']),
                 'recorded_by' => $user->getKey(),
                 'created_at' => $attachment['created_at'],
             ]);

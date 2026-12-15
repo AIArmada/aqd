@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Commands\ResumeDuePauses;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
 use App\Features\PromiseTracker\Commands\SetProfileEntitlement;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
 use App\Features\PromiseTracker\Domain\Billing\BillingProvider;
 use App\Features\PromiseTracker\Domain\Billing\HmacBillingProvider;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
@@ -31,6 +32,7 @@ use App\Features\PromiseTracker\Models\SupportAccessGrant;
 use App\Features\PromiseTracker\Models\SupportAuditEntry;
 use App\Features\PromiseTracker\Models\SupportCase;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\ClamAvEvidenceScanner;
 use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
 use App\Features\PromiseTracker\Policies\AccountDeletionReviewPolicy;
 use App\Features\PromiseTracker\Policies\AttachmentPolicy;
@@ -65,6 +67,7 @@ final class FeatureServiceProvider extends ServiceProvider
         Passkeys::usePasskeyModel(Passkey::class);
 
         $this->app->bind(BillingProvider::class, HmacBillingProvider::class);
+        $this->app->bind(EvidenceScanner::class, ClamAvEvidenceScanner::class);
         $this->app->scoped(OutstandingBalance::class);
         $this->app->scoped(SupportAuditLogger::class);
         $this->app->register(FortifyServiceProvider::class);

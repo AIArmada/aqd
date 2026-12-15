@@ -110,7 +110,7 @@ final readonly class ImportCsv
                     $partyName = isset($positions['party_name']) ? StringNormalizer::optionalTrimmed($row[$positions['party_name']] ?? null) : null;
                     $rowHash = hash('sha256', implode('|', [$occurredOn, (string) $amount, $currency, (string) $description, (string) $reference, (string) $partyName]));
                     $duplicate = ImportRow::query()
-                        ->whereHas('batch', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey()))
+                        ->whereHas('batch', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey())->where('created_by', $user->getKey()))
                         ->where('row_hash', $rowHash)
                         ->where('status', '!=', ImportRowStatus::Dismissed->value)
                         ->exists();

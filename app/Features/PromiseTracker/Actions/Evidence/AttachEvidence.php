@@ -11,7 +11,7 @@ use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
-use App\Features\PromiseTracker\Persistence\FileSignatureEvidenceScanner;
+use App\Features\PromiseTracker\Persistence\PolicyEvidenceScanner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,7 +25,7 @@ final readonly class AttachEvidence
     public function __construct(
         private readonly AttachmentParent $attachmentParent,
         private readonly ActivityLogger $activityLogger,
-        private readonly FileSignatureEvidenceScanner $scanner,
+        private readonly PolicyEvidenceScanner $scanner,
         private readonly PrepareEvidenceUpload $prepareUpload,
     ) {}
 
@@ -44,23 +44,28 @@ final readonly class AttachEvidence
 
             $contentHash = null;
             $quarantineStatus = QuarantineStatus::SignatureChecked;
+            $duplicateSource = null;
             if ($data->file !== null) {
                 $path = $data->file->getRealPath();
                 if ($path === false || ! str_starts_with($path, '/')) {
                     throw ValidationException::withMessages(['evidence' => 'The evidence file could not be checked.']);
                 }
                 $quarantineStatus = $this->scanner->scan($path, $data->file->getMimeType());
-                if ($quarantineStatus === QuarantineStatus::Rejected) {
-                    throw ValidationException::withMessages(['evidence' => 'The file signature does not match its type, so it was not stored.']);
+                if ($quarantineStatus === QuarantineStatus::ScanRejected) {
+                    throw ValidationException::withMessages(['evidence' => 'The file failed its signature or malware checks, so it was not stored.']);
                 }
                 $contentHash = hash_file('sha256', $path) ?: null;
                 if ($contentHash !== null) {
-                    $duplicate = Attachment::query()
+                    $duplicateSource = Attachment::query()
                         ->where('profile_id', $profile->getKey())
                         ->where('content_hash', $contentHash)
-                        ->exists();
-                    if ($duplicate) {
-                        throw ValidationException::withMessages(['evidence' => 'This file is already attached in this workspace under the same content. Attach it once and reuse that copy.']);
+                        ->whereNotNull('disk_path')
+                        ->oldest('created_at')
+                        ->first();
+                    if ($duplicateSource !== null
+                        && $duplicateSource->attachable_type === $parent->getMorphClass()
+                        && (string) $duplicateSource->attachable_id === (string) $parent->getKey()) {
+                        return $duplicateSource->refresh();
                     }
                 }
             }
@@ -76,7 +81,16 @@ final readonly class AttachEvidence
                 $extension = $data->file->guessExtension();
                 $storedPath = $directory.'/'.$storedName.($extension ? '.'.$extension : '');
                 $this->prepareUpload->handle($storedPath);
-                if (! Storage::disk('private')->putFileAs($directory, $data->file, basename($storedPath))) {
+                if ($duplicateSource !== null) {
+                    $sourcePath = $duplicateSource->disk_path;
+                    $bytes = $sourcePath === null ? false : Storage::disk('private')->get($sourcePath);
+                    if (! is_string($bytes) || ! Storage::disk('private')->put($storedPath, $bytes)) {
+                        throw ValidationException::withMessages(['evidence' => 'The existing copy of this file could not be reused.']);
+                    }
+                    $quarantineStatus = $duplicateSource->quarantine_status === QuarantineStatus::ScanClean
+                        ? QuarantineStatus::ScanClean
+                        : $quarantineStatus;
+                } elseif (! Storage::disk('private')->putFileAs($directory, $data->file, basename($storedPath))) {
                     throw new RuntimeException('Evidence file could not be stored.');
                 }
                 $diskPath = $storedPath;
@@ -111,6 +125,7 @@ final readonly class AttachEvidence
                     'provenance' => $data->provenance->value,
                     'is_shared' => $data->shared,
                     'quarantine_status' => $quarantineStatus->value,
+                    'reused_existing_content' => $duplicateSource !== null,
                     'parent_type' => $parent->getMorphClass(),
                     'parent_id' => $parent->getKey(),
                 ],

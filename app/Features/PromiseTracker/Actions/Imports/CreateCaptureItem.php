@@ -25,7 +25,7 @@ final readonly class CreateCaptureItem
         private readonly ImportMatcher $importMatcher,
     ) {}
 
-    public function handle(User $user, FinancialProfile $profile, CaptureItemData $data, ?string $originalPath = null): ImportRow
+    public function handle(User $user, FinancialProfile $profile, CaptureItemData $data, ?string $originalPath = null, ?string $originalQuarantineStatus = null): ImportRow
     {
         if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
             throw new AuthorizationException;
@@ -60,7 +60,7 @@ final readonly class CreateCaptureItem
             (string) ($data->partyName ?? ''),
         ]));
 
-        return DB::transaction(function () use ($user, $profile, $data, $amountMinor, $sourceHash, $rowHash, $originalPath): ImportRow {
+        return DB::transaction(function () use ($user, $profile, $data, $amountMinor, $sourceHash, $rowHash, $originalPath, $originalQuarantineStatus): ImportRow {
             $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
             if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
                 throw new AuthorizationException;
@@ -78,6 +78,7 @@ final readonly class CreateCaptureItem
             $row = $batch->rows()->create([
                 'occurred_on' => $data->occurredOn,
                 'amount_minor' => $amountMinor,
+                'amount_major' => $data->amount,
                 'currency' => $data->currency,
                 'description' => $data->description,
                 'status' => ImportRowStatus::Pending,
@@ -90,6 +91,7 @@ final readonly class CreateCaptureItem
                 'locale' => $user->locale,
                 'field_provenance' => $data->fieldProvenance !== [] ? $data->fieldProvenance : $this->defaultProvenance($data),
                 'original_path' => $originalPath,
+                'original_quarantine_status' => $originalQuarantineStatus ?? 'pending',
             ]);
 
             if ($amountMinor !== null && $data->currency !== null && $data->occurredOn !== null) {

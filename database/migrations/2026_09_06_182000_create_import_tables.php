@@ -47,6 +47,8 @@ return new class extends Migration
             $table->jsonb('allocated_movement_ids')->default('[]');
             $table->jsonb('field_provenance')->default('{}');
             $table->string('original_path', 512)->nullable();
+            $table->string('original_quarantine_status', 20)->default('pending');
+            $table->string('amount_major', 32)->nullable();
             $table->timestamps();
             $table->index(['import_batch_id', 'status']);
             $table->index(['row_hash']);

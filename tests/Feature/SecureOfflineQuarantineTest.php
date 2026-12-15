@@ -12,6 +12,7 @@ use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
 use App\Features\PromiseTracker\Actions\Imports\DismissImportRow;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -186,6 +187,15 @@ test('image extraction retains the original for owner-only manual review', funct
     expect($rows[0]->original_path)->not->toBeNull();
     Storage::disk('private')->assertExists($rows[0]->original_path);
 
+    config(['ipromise.av.enabled' => true]);
+    app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
+    {
+        public function scan(string $path, ?string $mime): QuarantineStatus
+        {
+            return QuarantineStatus::ScanClean;
+        }
+    });
+    $rows = app(CreateCaptureFromExtraction::class)->handle($owner, $profile, CaptureSource::Image, $png, 'Secure Counterparty', 'receipt2.png');
     $this->actingAs($owner)->get(route('imports.capture.original', ['profile' => $profile, 'row' => $rows[0]->getKey()]))->assertOk();
     $this->actingAs($other)->get(route('imports.capture.original', ['profile' => $profile, 'row' => $rows[0]->getKey()]))->assertNotFound();
 });
@@ -240,10 +250,18 @@ test('pending evidence release rescans and fails closed for unknown signatures',
         ->toThrow(ValidationException::class);
     expect($unknown->fresh()->quarantine_status)->toBe(QuarantineStatus::Pending);
 
+    config(['ipromise.av.enabled' => true]);
+    app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
+    {
+        public function scan(string $path, ?string $mime): QuarantineStatus
+        {
+            return QuarantineStatus::ScanClean;
+        }
+    });
     $known = $make('attachments/known.pdf');
     $known->forceFill(['mime' => 'application/pdf'])->save();
     app(ReleaseEvidenceFromQuarantine::class)->handle($owner, $known);
-    expect($known->fresh()->quarantine_status)->toBe(QuarantineStatus::SignatureChecked);
+    expect($known->fresh()->quarantine_status)->toBe(QuarantineStatus::ScanClean);
 
     $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), ['profile' => $profile, 'attachment' => $known]);
     $this->actingAs($owner)->get($url)->assertOk();

@@ -201,11 +201,14 @@ final readonly class RecordShareView
             'shared_evidence' => Attachment::query()
                 ->where('profile_id', $record->profile_id)
                 ->where('is_shared', true)
-                ->where('quarantine_status', 'signature_checked')
+                ->whereIn('quarantine_status', ['signature_checked', 'scan_clean'])
                 ->latest('created_at')
                 ->limit(50)
                 ->get()
                 ->filter(function (Attachment $file) use ($record): bool {
+                    if (! $file->quarantine_status->isDownloadableFor($file->mime, $file->link_url !== null)) {
+                        return false;
+                    }
                     $parent = $file->attachable;
 
                     return ($parent instanceof Record && $parent->getKey() === $record->getKey())

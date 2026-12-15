@@ -85,6 +85,7 @@ final readonly class AssignImportRow
                 } catch (\InvalidArgumentException $exception) {
                     throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
                 }
+                $updates['amount_major'] = $data->amount;
                 $unknowns = array_values(array_diff($unknowns, ['amount']));
             }
             if ($data->occurredOn !== null) {
@@ -94,6 +95,14 @@ final readonly class AssignImportRow
             if ($data->currency !== null) {
                 $updates['currency'] = $data->currency;
                 $unknowns = array_values(array_diff($unknowns, ['currency']));
+                if ($data->amount === null && $lockedRow->amount_minor === null && $lockedRow->amount_major !== null) {
+                    try {
+                        $updates['amount_minor'] = Money::parseMajor($lockedRow->amount_major, $data->currency)->amountMinor;
+                    } catch (\InvalidArgumentException $exception) {
+                        throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
+                    }
+                    $unknowns = array_values(array_diff($unknowns, ['amount']));
+                }
             } elseif ($subjectCurrency !== null && $lockedRow->currency === null && $data->obligationId !== null) {
                 $updates['currency'] = $subjectCurrency;
                 $unknowns = array_values(array_diff($unknowns, ['currency']));
