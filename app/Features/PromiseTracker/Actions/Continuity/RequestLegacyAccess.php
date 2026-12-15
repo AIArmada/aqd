@@ -19,6 +19,12 @@ final readonly class RequestLegacyAccess
 {
     public const int CODE_MINUTES = 10;
 
+    public const int MAX_RESENDS = 3;
+
+    public const int WINDOW_MINUTES = 60;
+
+    public const int COOLDOWN_SECONDS = 60;
+
     public function __construct(private readonly ActivityLogger $activityLogger, private readonly OtpCodeHasher $otpHasher) {}
 
     public function handle(TrustedContact $contact, LegacyAccessRequestData $data): LegacyAccessRequest
@@ -43,6 +49,28 @@ final readonly class RequestLegacyAccess
                 throw ValidationException::withMessages(['proofReference' => 'An access request is already open for this trusted contact.']);
             }
 
+            $now = now();
+            $previous = LegacyAccessRequest::query()
+                ->where('trusted_contact_id', $locked->getKey())
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+            $windowStartedAt = $previous?->verification_window_started_at;
+            $windowActive = $windowStartedAt !== null && $windowStartedAt->greaterThan($now->copy()->subMinutes(self::WINDOW_MINUTES));
+            $resends = $windowActive ? (int) $previous->verification_resends : 0;
+            $attempts = $windowActive ? (int) $previous->verification_attempts : 0;
+
+            if ($previous !== null && $previous->created_at !== null && $now->lt($previous->created_at->addSeconds(self::COOLDOWN_SECONDS))) {
+                throw ValidationException::withMessages(['proofReference' => 'Wait before requesting another verification code.']);
+            }
+            if ($resends >= self::MAX_RESENDS) {
+                throw ValidationException::withMessages(['proofReference' => 'Too many verification codes requested for this contact. Wait before trying again.']);
+            }
+            if ($attempts >= VerifyLegacyAccessRequest::MAX_ATTEMPTS) {
+                throw ValidationException::withMessages(['proofReference' => 'Too many incorrect attempts for this contact. Wait before requesting another code.']);
+            }
+
             $request = LegacyAccessRequest::query()->create([
                 'financial_profile_id' => $locked->financial_profile_id,
                 'trusted_contact_id' => $locked->getKey(),
@@ -53,8 +81,10 @@ final readonly class RequestLegacyAccess
 
             $request->forceFill([
                 'verification_code_hash' => $this->otpHasher->hash((string) $request->getKey(), $code),
-                'verification_expires_at' => now()->addMinutes(self::CODE_MINUTES),
-                'verification_attempts' => 0,
+                'verification_expires_at' => $now->addMinutes(self::CODE_MINUTES),
+                'verification_attempts' => $attempts,
+                'verification_resends' => $resends + 1,
+                'verification_window_started_at' => $windowActive ? $windowStartedAt : $now,
             ])->save();
 
             $this->activityLogger->record(
