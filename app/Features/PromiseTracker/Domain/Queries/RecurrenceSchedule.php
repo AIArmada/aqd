@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Models\ObligationRecurrence;
 use Carbon\CarbonImmutable;
@@ -51,9 +52,45 @@ final readonly class RecurrenceSchedule
     public function dueOn(ObligationRecurrence $rule, int $sequence, string $timezone): CarbonImmutable
     {
         $base = CarbonImmutable::instance($rule->start_on)->setTimezone($timezone)->startOfDay();
-
-        return $rule->frequency === RecurrenceFrequency::Weekly
+        $due = $rule->frequency === RecurrenceFrequency::Weekly
             ? $base->addWeeks(($sequence - 1) * $rule->interval_count)
             : $base->addMonthsNoOverflow(($sequence - 1) * $rule->interval_count);
+
+        return $this->adjustForWeekend($due, $rule->due_adjustment);
+    }
+
+    private function adjustForWeekend(CarbonImmutable $due, DueAdjustment $adjustment): CarbonImmutable
+    {
+        if (! $due->isWeekend() || $adjustment === DueAdjustment::None) {
+            return $due;
+        }
+
+        if ($adjustment === DueAdjustment::Preceding) {
+            $adjusted = $due;
+
+            while ($adjusted->isWeekend()) {
+                $adjusted = $adjusted->subDay();
+            }
+
+            return $adjusted;
+        }
+
+        $following = $due;
+
+        while ($following->isWeekend()) {
+            $following = $following->addDay();
+        }
+
+        if ($adjustment === DueAdjustment::ModifiedFollowing && $following->month !== $due->month) {
+            $adjusted = $due;
+
+            while ($adjusted->isWeekend()) {
+                $adjusted = $adjusted->subDay();
+            }
+
+            return $adjusted;
+        }
+
+        return $following;
     }
 }
