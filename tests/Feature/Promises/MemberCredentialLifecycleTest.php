@@ -44,7 +44,7 @@ test('membership changes permanently revoke issued shares and outstanding invita
         'amount' => '10.00',
         'visibility' => RecordVisibility::Private->value,
     ], 'MYR'));
-    $share = app(CreateRecordShare::class)->handle($editor, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($editor, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $token = ApiToken::factory()->create([
         'profile_id' => $profile->getKey(),
         'user_id' => $editor->getKey(),
@@ -60,7 +60,7 @@ test('membership changes permanently revoke issued shares and outstanding invita
     $member = app(ChangeMemberRole::class)->handle($owner, $member, ChangeMemberRoleData::fromInput(['role' => MemberRole::Editor->value]));
     $this->get($url)->assertNotFound();
 
-    $newShare = app(CreateRecordShare::class)->handle($editor, $record, CreateRecordShareData::fromInput([]));
+    $newShare = app(CreateRecordShare::class)->handle($editor, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $staleInvite = $invite();
     app(RemoveMember::class)->handle($owner, $member);
     expect($newShare['share']->fresh()->revoked_at)->not->toBeNull()

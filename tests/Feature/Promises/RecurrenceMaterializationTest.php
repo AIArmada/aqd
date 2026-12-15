@@ -91,14 +91,15 @@ test('scheduler discovery runs due materialization exactly once', function () {
     expect($opening->calculation['materialized_by'])->toBe('scheduler')
         ->and($opening->calculation['occurrence_sequence'])->toBe(1)
         ->and($opening->recorded_by)->toBeNull()
-        ->and($opening->occurred_on->toDateString())->toBe($occurrences[0]->due_on->toDateString());
+        ->and($opening->occurred_on->toDateString())->toBe(rmToday($user)->toDateString());
 
     $movementActivity = ActivityEntry::query()
         ->where('action', 'money_movement_recorded')
         ->where('subject_type', $opening->getMorphClass())
         ->where('subject_id', $opening->getKey())
-        ->firstOrFail();
-    expect($movementActivity->actor_user_id)->toBeNull();
+        ->get();
+    expect($movementActivity)->toHaveCount(1)
+        ->and($movementActivity->every(static fn (ActivityEntry $entry): bool => $entry->actor_user_id === null))->toBeTrue();
 });
 
 test('system materialization is bounded and retries continue catch-up', function () {

@@ -53,7 +53,7 @@ test('two password-confirmed members transfer ownership without transferring pri
     ], 'MYR'));
     $private = $make('Former owner private', RecordVisibility::Private);
     $shared = $make('Shared ledger', RecordVisibility::Shared);
-    $share = app(CreateRecordShare::class)->handle($owner, $shared, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $shared, CreateRecordShareData::fromInput(['recipientPartyId' => $shared->counterparties()->firstOrFail()->getKey()]));
     $oldToken = ApiToken::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $owner->getKey()]);
     $newToken = ApiToken::factory()->create(['profile_id' => $profile->getKey(), 'user_id' => $recipient->getKey()]);
     $invite = app(InviteMember::class)->handle($owner, $profile, InviteMemberData::fromInput([

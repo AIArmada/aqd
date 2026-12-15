@@ -178,7 +178,7 @@ final readonly class GenerateOccurrences
             $rule->occurrence_amount_minor,
             $rule->currency,
             MoneyEntry::OpeningBalance,
-            $dueOn->toDateString(),
+            today($record->profile->timezone)->toDateString(),
             null,
             [
                 'recurrence_occurrence' => true,

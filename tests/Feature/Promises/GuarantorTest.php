@@ -49,7 +49,7 @@ class GuarantorTest extends TestCase
         self::assertSame($existingParty->getKey(), $existingLink->party_id);
         $this->assertDatabaseHas('activity_entries', ['action' => 'record_guarantor_added', 'subject_id' => $newLink->getKey()]);
 
-        $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+        $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
         $this->get(route('shares.show', ['token' => $share['token']]))
             ->assertOk()
             ->assertSee('New guarantor')

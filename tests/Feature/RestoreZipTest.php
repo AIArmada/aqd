@@ -115,7 +115,7 @@ class RestoreZipTest extends TestCase
         $acknowledgedShare = app(CreateRecordShare::class)->handle(
             $user,
             $record,
-            CreateRecordShareData::fromInput([]),
+            CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]),
         )['share'];
         $snapshot = app(AgreementSnapshot::class)->forRecord($record);
         $acknowledgedShare->forceFill([
@@ -127,7 +127,7 @@ class RestoreZipTest extends TestCase
         $disputedShare = app(CreateRecordShare::class)->handle(
             $user,
             $record,
-            CreateRecordShareData::fromInput([]),
+            CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]),
         )['share'];
         $disputedShare->forceFill([
             'disputed_at' => now(),
