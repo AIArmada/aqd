@@ -18,19 +18,19 @@ class SetLocale
             ? $request->session()->get('locale')
             : null;
 
-        if (! in_array($locale, ['en', 'ms'], true)) {
+        if (! in_array($locale, ['en', 'ms', 'ar', 'he', 'fa', 'ur'], true)) {
             $locale = $request->user()?->locale;
         }
 
-        if (! in_array($locale, ['en', 'ms'], true)) {
+        if (! in_array($locale, ['en', 'ms', 'ar', 'he', 'fa', 'ur'], true)) {
             $locale = config('app.locale');
         }
 
-        if (! in_array($locale, ['en', 'ms'], true)) {
+        if (! in_array($locale, ['en', 'ms', 'ar', 'he', 'fa', 'ur'], true)) {
             $locale = config('app.fallback_locale');
         }
 
-        if (! in_array($locale, ['en', 'ms'], true)) {
+        if (! in_array($locale, ['en', 'ms', 'ar', 'he', 'fa', 'ur'], true)) {
             $locale = 'en';
         }
 

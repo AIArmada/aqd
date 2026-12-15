@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Promises;
 use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
 use App\Features\PromiseTracker\Actions\Evidence\DetachEvidence;
+use App\Features\PromiseTracker\Actions\Evidence\ReleaseEvidenceFromQuarantine;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Queries\AttachmentVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\PromiseShowData;
@@ -84,6 +85,16 @@ trait ManagesPromiseEvidence
         $this->showEvidenceForm = false;
         $this->evidenceMovementId = null;
         $this->evidenceReturnId = null;
+        $this->record->refresh();
+    }
+
+    public function releaseEvidence(string $attachmentId, ReleaseEvidenceFromQuarantine $releaseEvidence, AttachmentVisibilityQuery $attachments, RecordVisibilityQuery $records): void
+    {
+        abort_unless(Str::isUuid($attachmentId), 404);
+        $user = $this->user();
+        $recordIds = $records->forProfile($this->profile, $user)->whereKey($this->record->getKey())->select('records.id');
+        $attachment = $attachments->forRecords($this->profile, $recordIds, false)->whereKey($attachmentId)->firstOrFail();
+        $releaseEvidence->handle($user, $attachment);
         $this->record->refresh();
     }
 

@@ -6,10 +6,12 @@ namespace App\Features\PromiseTracker\Actions\Evidence;
 
 use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
 use App\Features\PromiseTracker\Domain\Attachments\AttachmentParent;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\FileSignatureEvidenceScanner;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +25,7 @@ final readonly class AttachEvidence
     public function __construct(
         private readonly AttachmentParent $attachmentParent,
         private readonly ActivityLogger $activityLogger,
+        private readonly FileSignatureEvidenceScanner $scanner,
         private readonly PrepareEvidenceUpload $prepareUpload,
     ) {}
 
@@ -40,9 +43,17 @@ final readonly class AttachEvidence
             Gate::forUser($user)->authorize('create', [Attachment::class, $parent]);
 
             $contentHash = null;
+            $quarantineStatus = QuarantineStatus::Cleared;
             if ($data->file !== null) {
                 $path = $data->file->getRealPath();
-                $contentHash = $path === false ? null : (hash_file('sha256', $path) ?: null);
+                if ($path === false || ! str_starts_with($path, '/')) {
+                    throw ValidationException::withMessages(['evidence' => 'The evidence file could not be checked.']);
+                }
+                $quarantineStatus = $this->scanner->scan($path, $data->file->getMimeType());
+                if ($quarantineStatus === QuarantineStatus::Rejected) {
+                    throw ValidationException::withMessages(['evidence' => 'The file signature does not match its type, so it was not stored.']);
+                }
+                $contentHash = hash_file('sha256', $path) ?: null;
                 if ($contentHash !== null) {
                     $duplicate = Attachment::query()
                         ->where('profile_id', $profile->getKey())
@@ -84,6 +95,7 @@ final readonly class AttachEvidence
                 'content_hash' => $contentHash,
                 'provenance' => $data->provenance,
                 'is_shared' => $data->shared,
+                'quarantine_status' => $quarantineStatus,
                 'recorded_by' => $user->getKey(),
                 'created_at' => now(),
             ]);
@@ -98,6 +110,7 @@ final readonly class AttachEvidence
                     'category' => $data->category->value,
                     'provenance' => $data->provenance->value,
                     'is_shared' => $data->shared,
+                    'quarantine_status' => $quarantineStatus->value,
                     'parent_type' => $parent->getMorphClass(),
                     'parent_id' => $parent->getKey(),
                 ],

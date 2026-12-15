@@ -55,6 +55,11 @@ final readonly class AttachmentPolicy
         ]) && Gate::forUser($user)->allows('view', $this->record($parent));
     }
 
+    public function release(User $user, Attachment $attachment): bool
+    {
+        return $this->delete($user, $attachment);
+    }
+
     public function delete(User $user, Attachment $attachment): bool
     {
         $parent = $attachment->attachable;

@@ -98,6 +98,8 @@ return [
     'created' => 'dicipta :date',
     'confirm_revoke_share' => 'Batalkan pautan perkongsian ini?',
     'revoke' => 'Batalkan',
+    'quarantine_pending' => 'menunggu semakan fail',
+    'quarantine_release' => 'Lepaskan selepas semakan',
     'evidence' => 'Bukti',
     'evidence_file' => 'Fail bukti',
     'current_balance' => 'Baki semasa',

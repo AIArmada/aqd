@@ -98,6 +98,8 @@ return [
     'created' => 'created :date',
     'confirm_revoke_share' => 'Revoke this share link?',
     'revoke' => 'Revoke',
+    'quarantine_pending' => 'awaiting file check',
+    'quarantine_release' => 'Release after check',
     'evidence' => 'Evidence',
     'evidence_file' => 'Evidence file',
     'current_balance' => 'Current balance',

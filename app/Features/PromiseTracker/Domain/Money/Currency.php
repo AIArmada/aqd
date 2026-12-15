@@ -46,6 +46,8 @@ final class Currency
         'ZAR' => 'South African rand',
         'BRL' => 'Brazilian real',
         'MXN' => 'Mexican peso',
+        'BHD' => 'Bahraini dinar',
+        'KWD' => 'Kuwaiti dinar',
     ];
 
     /** @return list<string> */

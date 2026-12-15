@@ -27,6 +27,7 @@ use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
@@ -1001,6 +1002,7 @@ final readonly class ImportProfileExport
                 'provenance' => $provenance,
                 'content_hash' => $this->optionalString($attachmentData, 'content_hash'),
                 'is_shared' => ($attachmentData['is_shared'] ?? false) === true,
+                'quarantine_status' => QuarantineStatus::tryFrom($this->optionalString($attachmentData, 'quarantine_status') ?? 'cleared') ?? throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]),
                 'id' => $this->requiredUuid($attachmentData, 'id'),
                 'name' => basename($this->requiredString($attachmentData, 'original_name')),
                 'link' => $this->optionalString($attachmentData, 'link_url'),
@@ -1050,6 +1052,7 @@ final readonly class ImportProfileExport
                 'content_hash' => $contentHash,
                 'provenance' => $attachment['provenance'],
                 'is_shared' => $attachment['is_shared'],
+                'quarantine_status' => $attachment['quarantine_status'],
                 'recorded_by' => $user->getKey(),
                 'created_at' => $attachment['created_at'],
             ]);
