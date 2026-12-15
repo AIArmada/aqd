@@ -115,7 +115,7 @@ test('split exposure preserves share allocation without disclosing a hidden part
     $privateParty = Party::factory()->create(['profile_id' => $profile->getKey(), 'private_owner_id' => $owner->getKey()]);
     $obligation = $record->obligations()->firstOrFail();
     foreach ([$publicParty, $privateParty] as $party) {
-        ObligationShare::factory()->for($obligation)->create(['party_id' => $party->getKey(), 'share_bps' => 5000]);
+        ObligationShare::factory()->for($obligation)->create(['party_id' => $party->getKey(), 'share_bps' => 5000, 'baseline_minor' => 617]);
     }
     $exposure = app(PartyExposure::class)->forParties(collect([$publicParty, $privateParty]), $member);
     expect($exposure[$publicParty->getKey()]['to_pay'])->toBe(['MYR' => 617])

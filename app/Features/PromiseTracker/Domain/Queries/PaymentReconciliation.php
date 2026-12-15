@@ -43,20 +43,45 @@ final readonly class PaymentReconciliation
                 'reported_by_name' => is_string($movement->calculation['reported_by_name'] ?? null) ? $movement->calculation['reported_by_name'] : null,
             ])->values()->all();
 
-        $duplicateReferences = MoneyMovement::query()
+        $duplicateGroups = MoneyMovement::query()
             ->whereIn('obligation_id', clone $obligationIds)
             ->whereNotNull('source_reference')
             ->where('status', '!=', MovementStatus::Voided->value)
-            ->selectRaw('source_reference, currency, count(*) as aggregate_count')
-            ->groupBy('source_reference', 'currency')
+            ->selectRaw('source_reference, currency, amount_minor, occurred_on, count(*) as aggregate_count')
+            ->groupBy('source_reference', 'currency', 'amount_minor', 'occurred_on')
             ->havingRaw('count(*) > 1')
-            ->limit(20)
-            ->get()
-            ->map(static fn (MoneyMovement $movement): array => [
-                'source_reference' => $movement->source_reference,
-                'currency' => $movement->currency,
-                'count' => (int) $movement->aggregate_count,
-            ])->values()->all();
+            ->limit(50)
+            ->get();
+
+        $duplicateReferences = [];
+        foreach ($duplicateGroups as $group) {
+            $legs = MoneyMovement::query()
+                ->whereIn('obligation_id', clone $obligationIds)
+                ->where('source_reference', $group->source_reference)
+                ->where('currency', $group->currency)
+                ->where('amount_minor', $group->amount_minor)
+                ->whereDate('occurred_on', $group->occurred_on)
+                ->where('status', '!=', MovementStatus::Voided->value)
+                ->select(['calculation'])
+                ->get();
+            $importRowIds = $legs
+                ->map(static fn (MoneyMovement $leg): string => is_string($leg->calculation['import_row_id'] ?? null) ? $leg->calculation['import_row_id'] : '')
+                ->unique()
+                ->all();
+            if ($importRowIds !== [] && $importRowIds !== ['']) {
+                continue;
+            }
+            $duplicateReferences[] = [
+                'source_reference' => $group->source_reference,
+                'currency' => $group->currency,
+                'amount_minor' => (int) $group->amount_minor,
+                'occurred_on' => $group->occurred_on->format('Y-m-d'),
+                'count' => (int) $group->aggregate_count,
+            ];
+            if (count($duplicateReferences) >= 20) {
+                break;
+            }
+        }
 
         $unmatchedImports = ImportRow::query()
             ->whereHas('batch', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey())->where('created_by', $viewer->getKey()))

@@ -11,6 +11,7 @@ Artisan::command('inspire', function (): void {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('charges:generate-due')->dailyAt('08:00');
+Schedule::command('occurrences:generate-due')->hourly();
 Schedule::command('promises:resume-due-pauses')->hourly();
 Schedule::command('reminders:send-due')->dailyAt('08:00');
 Schedule::command('support-access:expire')->everyMinute();

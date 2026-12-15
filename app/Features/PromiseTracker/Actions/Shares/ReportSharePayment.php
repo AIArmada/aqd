@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
+use App\Features\PromiseTracker\Domain\Queries\BankReferenceDuplicate;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -36,6 +37,7 @@ final readonly class ReportSharePayment
         private readonly RecordShareNotificationRecipients $recipients,
         private readonly RecordWriteLock $writeLock,
         private readonly SubmissionKeys $submissions,
+        private readonly BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
     public function handle(RecordShare $share, ReportSharePaymentData $data, ?string $submissionKey = null): MoneyMovement
@@ -108,15 +110,15 @@ final readonly class ReportSharePayment
                         throw ValidationException::withMessages(['amount' => 'The reported amount cannot exceed the outstanding balance. Ask the recording profile to adjust it if you overpaid.']);
                     }
 
-                    if ($data->reference !== null) {
-                        $duplicate = MoneyMovement::query()
-                            ->where('obligation_id', $obligation->getKey())
-                            ->where('source_reference', $data->reference)
-                            ->where('status', '!=', MovementStatus::Voided->value)
-                            ->exists();
-                        if ($duplicate) {
-                            throw ValidationException::withMessages(['reference' => 'A payment with this reference has already been recorded for this promise.']);
-                        }
+                    if ($data->reference !== null && $this->bankReferenceDuplicate->exists(
+                        (string) $record->profile_id,
+                        $data->reference,
+                        $money->amountMinor,
+                        $currency,
+                        $data->occurredOn,
+                        includeProposed: true,
+                    )) {
+                        throw ValidationException::withMessages(['reference' => 'A payment with this reference, amount and date has already been recorded in this workspace.']);
                     }
 
                     $movement = $obligation->moneyMovements()->create([

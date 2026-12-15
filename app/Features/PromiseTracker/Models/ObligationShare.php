@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $share_bps
  * @property ShareMode $mode
  * @property int|null $fixed_minor
- * @property int|null $baseline_minor
+ * @property int $baseline_minor
  * @property-read Obligation $obligation
  * @property-read Party $party
  */

@@ -10,10 +10,10 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\BankReferenceDuplicate;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
@@ -32,6 +32,7 @@ final readonly class AllocateCaptureRow
         private readonly OutstandingBalance $outstandingBalance,
         private readonly ProfileAccess $profileAccess,
         private readonly RecordMoneyMovement $recordMoneyMovement,
+        private readonly BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
     /** @return list<MoneyMovement> */
@@ -109,15 +110,15 @@ final readonly class AllocateCaptureRow
                 throw ValidationException::withMessages(['allocations' => 'Allocations must add up exactly to the capture amount.']);
             }
 
-            if ($lockedRow->external_reference !== null) {
-                $duplicate = MoneyMovement::query()
-                    ->whereIn('obligation_id', $obligationIds)
-                    ->where('source_reference', $lockedRow->external_reference)
-                    ->where('status', '!=', MovementStatus::Voided->value)
-                    ->exists();
-                if ($duplicate) {
-                    throw ValidationException::withMessages(['allocations' => 'A movement with this reference already exists for one of the chosen promises.']);
-                }
+            if ($lockedRow->external_reference !== null && $this->bankReferenceDuplicate->exists(
+                (string) $profile->getKey(),
+                $lockedRow->external_reference,
+                $lockedRow->amount_minor,
+                $lockedRow->currency,
+                $lockedRow->occurred_on->toDateString(),
+                excludeImportRowId: (string) $lockedRow->getKey(),
+            )) {
+                throw ValidationException::withMessages(['allocations' => 'A movement with this bank reference, amount and date already exists in this workspace.']);
             }
 
             $movements = [];
