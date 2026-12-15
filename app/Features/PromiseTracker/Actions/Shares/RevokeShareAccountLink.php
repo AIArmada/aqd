@@ -26,7 +26,11 @@ final readonly class RevokeShareAccountLink
     public function handle(User $user, RecordShareAccountLink $link): RecordShareAccountLink
     {
         $link->loadMissing('share.record.profile');
-        Gate::forUser($user)->authorize('createShare', $link->share->record);
+        $share = $link->share;
+        if ($share === null) {
+            throw ValidationException::withMessages(['share' => 'This linked account no longer exists.']);
+        }
+        Gate::forUser($user)->authorize('createShare', $share->record);
 
         return DB::transaction(function () use ($user, $link): RecordShareAccountLink {
             $record = $this->writeLock->record((string) $link->record_id);
@@ -37,10 +41,14 @@ final readonly class RevokeShareAccountLink
             }
 
             $lockedLink->forceFill(['revoked_at' => now()])->save();
+            $lockedShare = $lockedLink->share;
+            if ($lockedShare === null) {
+                throw ValidationException::withMessages(['share' => 'This linked account no longer exists.']);
+            }
             $this->activityLogger->record(
                 $record->profile,
                 $user,
-                $lockedLink->share,
+                $lockedShare,
                 'record_share_account_revoked_by_owner',
                 after: [
                     'record_id' => $record->getKey(),
