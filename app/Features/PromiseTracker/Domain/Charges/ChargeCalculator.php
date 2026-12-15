@@ -64,7 +64,8 @@ final class ChargeCalculator
         $wholePeriods = 0;
         $remainderDays = 0;
         $periodFactor = '0';
-        $daysInPeriod = 1;
+        $factorNumerator = 0;
+        $factorDenominator = 1;
 
         if ($basis !== 'fixed_total' && $days > 0) {
             if (! in_array($period, ['daily', 'monthly', 'yearly'], true)) {
@@ -74,8 +75,9 @@ final class ChargeCalculator
             if ($period === 'daily') {
                 $periodFactor = (string) $days;
                 $wholePeriods = $days;
+                $factorNumerator = $days;
             } else {
-                [$wholePeriods, $remainderDays, $periodFactor, $daysInPeriod] = $this->periodFactor($start, $end, $period, $anchor);
+                [$wholePeriods, $remainderDays, $periodFactor, $factorNumerator, $factorDenominator] = $this->periodFactor($start, $end, $period, $anchor);
             }
         }
 
@@ -86,11 +88,10 @@ final class ChargeCalculator
             && $rate !== null
             && is_numeric($rate)
             && bccomp($rate, '0', self::SCALE) > 0) {
-            $factorNumerator = bcadd(bcmul((string) $wholePeriods, (string) $daysInPeriod, 0), (string) $remainderDays, 0);
-            $numerator = bcmul(bcmul((string) $basisAmountMinor, $rate, self::SCALE), $factorNumerator, self::SCALE);
+            $numerator = bcmul(bcmul((string) $basisAmountMinor, $rate, self::SCALE), (string) $factorNumerator, self::SCALE);
             $roundedAmount = bcdiv(
-                bcadd(bcmul($numerator, '2', self::SCALE), (string) $daysInPeriod, self::SCALE),
-                (string) (2 * $daysInPeriod),
+                bcadd(bcmul($numerator, '2', self::SCALE), (string) $factorDenominator, self::SCALE),
+                (string) (2 * $factorDenominator),
                 0,
             );
         }
@@ -128,38 +129,34 @@ final class ChargeCalculator
     }
 
     /**
-     * @return array{int, int, numeric-string, int}
+     * @return array{int, int, numeric-string, int, int}
      */
     private function periodFactor(CarbonImmutable $start, CarbonImmutable $end, string $period, CarbonImmutable $anchor): array
     {
-        if (! $end->greaterThan($start)) {
-            return [0, 0, '0', 1];
-        }
-
         $cursor = $start;
         $wholePeriods = 0;
+        $remainderDays = 0;
+        $partialNumerator = 0;
+        $denominator = 1;
 
-        while (true) {
+        while ($cursor->lessThan($end)) {
+            $previous = ChargeAnniversary::atOrBefore($anchor, $cursor, $period);
             $next = ChargeAnniversary::nextAfter($anchor, $cursor, $period);
-            if ($next->greaterThan($end)) {
-                break;
+            $segmentEnd = $next->greaterThan($end) ? $end : $next;
+            $segmentDays = (int) $cursor->diff($segmentEnd)->days;
+            $periodDays = (int) $previous->diff($next)->days;
+            if ($segmentDays === $periodDays) {
+                $wholePeriods++;
+            } else {
+                $remainderDays += $segmentDays;
+                $partialNumerator = $partialNumerator * $periodDays + $segmentDays * $denominator;
+                $denominator *= $periodDays;
             }
-
-            $cursor = $next;
-            $wholePeriods++;
+            $cursor = $segmentEnd;
         }
 
-        $remainderDays = $end->greaterThan($cursor) ? (int) $cursor->diff($end)->days : 0;
-        $factor = (string) $wholePeriods;
-        $daysInPeriod = 1;
+        $numerator = $wholePeriods * $denominator + $partialNumerator;
 
-        if ($remainderDays > 0) {
-            $next = ChargeAnniversary::nextAfter($anchor, $cursor, $period);
-            $daysInPeriod = max(1, (int) $cursor->diff($next)->days);
-            $remainder = bcdiv((string) $remainderDays, (string) $daysInPeriod, self::SCALE);
-            $factor = bcadd($factor, $remainder, self::SCALE);
-        }
-
-        return [$wholePeriods, $remainderDays, $factor, $daysInPeriod];
+        return [$wholePeriods, $remainderDays, bcdiv((string) $numerator, (string) $denominator, self::SCALE), $numerator, $denominator];
     }
 }

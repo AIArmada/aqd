@@ -38,6 +38,7 @@ final readonly class ConfirmedMovementWriter
         private ChargePrincipalChange $chargePrincipalChange,
         private InstalmentAllocator $instalmentAllocator,
         private RecordWriteLock $writeLock,
+        private SubmissionKeys $submissions,
     ) {}
 
     public function handle(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
@@ -50,7 +51,7 @@ final readonly class ConfirmedMovementWriter
     }
 
     /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
-    public function offset(User $user, OffsetObligationsData $data): array
+    public function offset(User $user, OffsetObligationsData $data, ?string $submissionKey = null): array
     {
         $this->requireTransaction();
 
@@ -92,54 +93,87 @@ final readonly class ConfirmedMovementWriter
             throw ValidationException::withMessages(['obligations' => 'Offsets must be between promises with the same primary party.']);
         }
 
-        $this->outstandingBalance->forget($payable);
-        $this->outstandingBalance->forget($receivable);
-        $payableBalance = $this->outstandingBalance->forObligation($payable)[$data->currency] ?? 0;
-        $receivableBalance = $this->outstandingBalance->forObligation($receivable)[$data->currency] ?? 0;
-        if ($payable->status !== ObligationStatus::Open || $receivable->status !== ObligationStatus::Open
-            || $payableBalance === 0 || $receivableBalance === 0
-            || $payable->direction->forBalance($payableBalance) !== Direction::Payable
-            || $receivable->direction->forBalance($receivableBalance) !== Direction::Receivable) {
-            throw ValidationException::withMessages(['obligations' => 'Offsets require open promises with opposite current balance directions.']);
-        }
-
-        if ($data->amountMinor > min(abs($payableBalance), abs($receivableBalance))) {
-            throw ValidationException::withMessages(['amount' => 'The offset cannot exceed either outstanding balance.']);
-        }
-
-        if ($data->occurredOn > today($payable->record->profile->timezone)->toDateString()) {
-            throw ValidationException::withMessages(['occurredOn' => 'An offset cannot be recorded in the future.']);
-        }
-
-        $payableMovement = $this->write(
+        return $this->submissions->run(
             $user,
-            $payable,
-            RecordMovementData::confirmed(
-                $data->amountMinor,
-                $data->currency,
-                MoneyEntry::Offset,
-                $data->occurredOn,
-                calculation: ['counterparty_agreement_attested' => true],
-                activityAction: 'offset_applied',
-            ),
-        );
-        $receivableMovement = $this->write(
-            $user,
-            $receivable,
-            RecordMovementData::confirmed(
-                $data->amountMinor,
-                $data->currency,
-                MoneyEntry::Offset,
-                $data->occurredOn,
-                calculation: ['counterparty_agreement_attested' => true],
-                activityAction: 'offset_applied',
-            ),
-        );
+            $payable->record->profile,
+            'money.offset',
+            $submissionKey,
+            [
+                'payable_obligation_id' => (string) $payable->getKey(),
+                'receivable_obligation_id' => (string) $receivable->getKey(),
+                'amount_minor' => $data->amountMinor,
+                'currency' => $data->currency,
+                'occurred_on' => $data->occurredOn,
+            ],
+            /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
+            function () use ($user, $payable, $receivable, $data): array {
+                $this->outstandingBalance->forget($payable);
+                $this->outstandingBalance->forget($receivable);
+                $payableBalance = $this->outstandingBalance->forObligation($payable)[$data->currency] ?? 0;
+                $receivableBalance = $this->outstandingBalance->forObligation($receivable)[$data->currency] ?? 0;
+                if ($payable->status !== ObligationStatus::Open || $receivable->status !== ObligationStatus::Open
+                    || $payableBalance === 0 || $receivableBalance === 0
+                    || $payable->direction->forBalance($payableBalance) !== Direction::Payable
+                    || $receivable->direction->forBalance($receivableBalance) !== Direction::Receivable) {
+                    throw ValidationException::withMessages(['obligations' => 'Offsets require open promises with opposite current balance directions.']);
+                }
 
-        $payableMovement->forceFill(['linked_movement_id' => $receivableMovement->getKey()])->save();
-        $receivableMovement->forceFill(['linked_movement_id' => $payableMovement->getKey()])->save();
+                if ($data->amountMinor > min(abs($payableBalance), abs($receivableBalance))) {
+                    throw ValidationException::withMessages(['amount' => 'The offset cannot exceed either outstanding balance.']);
+                }
 
-        return ['payable' => $payableMovement->refresh(), 'receivable' => $receivableMovement->refresh()];
+                if ($data->occurredOn > today($payable->record->profile->timezone)->toDateString()) {
+                    throw ValidationException::withMessages(['occurredOn' => 'An offset cannot be recorded in the future.']);
+                }
+
+                $payableMovement = $this->write(
+                    $user,
+                    $payable,
+                    RecordMovementData::confirmed(
+                        $data->amountMinor,
+                        $data->currency,
+                        MoneyEntry::Offset,
+                        $data->occurredOn,
+                        calculation: ['counterparty_agreement_attested' => true],
+                        activityAction: 'offset_applied',
+                    ),
+                );
+                $receivableMovement = $this->write(
+                    $user,
+                    $receivable,
+                    RecordMovementData::confirmed(
+                        $data->amountMinor,
+                        $data->currency,
+                        MoneyEntry::Offset,
+                        $data->occurredOn,
+                        calculation: ['counterparty_agreement_attested' => true],
+                        activityAction: 'offset_applied',
+                    ),
+                );
+
+                $payableMovement->forceFill(['linked_movement_id' => $receivableMovement->getKey()])->save();
+                $receivableMovement->forceFill(['linked_movement_id' => $payableMovement->getKey()])->save();
+
+                return ['payable' => $payableMovement->refresh(), 'receivable' => $receivableMovement->refresh()];
+            },
+            /** @param array{payable: MoneyMovement, receivable: MoneyMovement} $movements */
+            fn (array $movements): array => [
+                'payable_id' => (string) $movements['payable']->getKey(),
+                'receivable_id' => (string) $movements['receivable']->getKey(),
+            ],
+            /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
+            function (array $stored) use ($user, $payable, $receivable): array {
+                $freshPayable = Obligation::query()->whereKey($payable->getKey())->with('record.profile')->firstOrFail();
+                $freshReceivable = Obligation::query()->whereKey($receivable->getKey())->with('record.profile')->firstOrFail();
+                Gate::forUser($user)->authorize('recordMovement', $freshPayable);
+                Gate::forUser($user)->authorize('recordMovement', $freshReceivable);
+
+                return [
+                    'payable' => MoneyMovement::query()->where('obligation_id', $freshPayable->getKey())->whereKey($stored['payable_id'])->firstOrFail(),
+                    'receivable' => MoneyMovement::query()->where('obligation_id', $freshReceivable->getKey())->whereKey($stored['receivable_id'])->firstOrFail(),
+                ];
+            },
+        );
     }
 
     private function primaryCounterpartyId(Obligation $obligation): ?string

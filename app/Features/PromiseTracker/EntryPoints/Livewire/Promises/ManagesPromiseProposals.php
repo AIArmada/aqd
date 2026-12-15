@@ -39,10 +39,13 @@ trait ManagesPromiseProposals
 
     public ?string $counterForId = null;
 
+    public string $proposalSubmissionKey = '';
+
     public function createProposal(CreateRecordProposal $createProposal): void
     {
         $obligation = $this->obligationForRecord($this->selectedObligationId);
-        $createProposal->handle($this->user(), $obligation, $this->proposalData($obligation, $this->proposalSendNow));
+        $createProposal->handle($this->user(), $obligation, $this->proposalData($obligation, $this->proposalSendNow), $this->proposalSubmissionKey !== '' ? $this->proposalSubmissionKey : $this->proposalSubmissionKey = (string) Str::uuid());
+        $this->proposalSubmissionKey = (string) Str::uuid();
         $this->resetProposalForm();
         $this->record->refresh();
     }

@@ -43,6 +43,23 @@ final class ChargeAnniversary
         return $boundary;
     }
 
+    public static function atOrBefore(CarbonImmutable $anchor, CarbonImmutable $date, string $period): CarbonImmutable
+    {
+        if ($date->lessThan($anchor)) {
+            throw new InvalidArgumentException('Charge dates cannot precede their anniversary anchor.');
+        }
+
+        $periods = match ($period) {
+            'monthly' => (($date->year - $anchor->year) * 12) + $date->month - $anchor->month,
+            'yearly' => $date->year - $anchor->year,
+            default => throw new InvalidArgumentException('Only monthly and yearly periods have anniversaries.'),
+        };
+
+        $boundary = self::boundary($anchor, $periods, $period);
+
+        return $boundary->greaterThan($date) ? self::boundary($anchor, $periods - 1, $period) : $boundary;
+    }
+
     private static function monthlyBoundary(CarbonImmutable $anchor, int $periods): CarbonImmutable
     {
         $month = $anchor->startOfMonth()->addMonthsNoOverflow($periods);

@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Persistence\ProfileExportStorage;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use OverflowException;
 use RuntimeException;
 
 final class GenerateProfileExport implements ShouldQueue
@@ -45,7 +46,13 @@ final class GenerateProfileExport implements ShouldQueue
         }
 
         try {
-            $manifest = $export->write($profile, $user, $this->format, $stream);
+            try {
+                $manifest = $export->write($profile, $user, $this->format, $stream);
+            } catch (OverflowException) {
+                $storage->fail($this->profileId, $this->exportId, $this->format, $this->expiresAt);
+
+                return;
+            }
             if (! $export->manifestVisible($profile, $user, $manifest)) {
                 return;
             }

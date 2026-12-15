@@ -74,7 +74,9 @@ test('relationship statement denies another account private party', function () 
     ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
     $party = Party::factory()->create(['profile_id' => $profile->getKey(), 'private_owner_id' => $owner->getKey()]);
 
-    $this->actingAs($member)->get(route('people.statement', [$profile, $party]))->assertForbidden();
+    $this->actingAs($member)->get(route('people.statement', [$profile, $party]))->assertNotFound();
+    $this->get(route('people.show', [$profile, $party]))->assertNotFound();
+    $this->get(route('people.show', [$profile, '00000000-0000-0000-0000-000000000000']))->assertNotFound();
 });
 
 test('relationship exposure excludes another author’s private party even if a shared record references it', function () {

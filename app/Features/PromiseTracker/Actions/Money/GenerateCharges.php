@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
+use App\Features\PromiseTracker\Domain\Queries\ChargeAccrualHistory;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -41,6 +42,7 @@ final readonly class GenerateCharges
         private ChargeGuard $chargeGuard,
         private ChargeEligibility $eligibility,
         private BalanceBreakdown $balanceBreakdown,
+        private ChargeAccrualHistory $accrualHistory,
         private ChargeBudget $chargeBudget,
         private ChargeTermsHash $chargeTermsHash,
         private MovementConfirmation $movementConfirmation,
@@ -247,6 +249,13 @@ final readonly class GenerateCharges
         $start = $terms->last_charge_on === null
             ? $anchor
             : CarbonImmutable::parse($terms->last_charge_on->toDateString());
+        $confirmedThrough = $this->accrualHistory->confirmedThrough($obligation, $currency);
+        if ($start->lessThan($anchor)) {
+            $start = $anchor;
+        }
+        if ($confirmedThrough !== null && $confirmedThrough->greaterThan($start)) {
+            $start = $confirmedThrough;
+        }
         $endOfToday = CarbonImmutable::parse($today->toDateString());
         $next = $this->nextPeriod($anchor, $start, (string) $terms->period);
         $principal = $this->balanceBreakdown->forCurrency($obligation, $currency);
@@ -269,7 +278,20 @@ final readonly class GenerateCharges
                 $anchor,
             );
             if ($calculation['amount_minor'] <= 0) {
-                break;
+                if ($calculation['breakdown']['cap_remaining_before_minor'] === 0
+                    || $calculation['breakdown']['whole_periods'] > 0
+                    || $calculation['breakdown']['remainder_days'] === 0) {
+                    break;
+                }
+
+                $start = $next;
+                $next = $this->nextPeriod($anchor, $start, (string) $terms->period);
+                $terms->forceFill([
+                    'last_charge_on' => $start->toDateString(),
+                    'next_charge_on' => $next->toDateString(),
+                ])->save();
+
+                continue;
             }
 
             $periodKey = $this->periodKey($obligation, $entry, $start->toDateString());

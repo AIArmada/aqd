@@ -15,8 +15,8 @@ final readonly class OffsetObligations
     public function __construct(private ConfirmedMovementWriter $writer) {}
 
     /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
-    public function handle(User $user, OffsetObligationsData $data): array
+    public function handle(User $user, OffsetObligationsData $data, ?string $submissionKey = null): array
     {
-        return DB::transaction(fn (): array => $this->writer->offset($user, $data));
+        return DB::transaction(fn (): array => $this->writer->offset($user, $data, $submissionKey));
     }
 }

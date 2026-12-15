@@ -46,7 +46,7 @@ final readonly class PartyStatementPdf
         $party->loadMissing('profile');
         $recordsQuery = $this->visibility->forParty($party, $viewer);
         $recordIds = array_values((clone $recordsQuery)->pluck('records.id')->map(static fn (mixed $id): string => (string) $id)->all());
-        $records = $this->visibility->withinIds($recordsQuery, $recordIds)->with(['partyLinks.party', 'obligations.moneySubject', 'obligations.chargeTerms'])->get();
+        $records = $this->visibility->withinIds($recordsQuery, $recordIds)->with(['partyLinks.party', 'obligations.moneySubject', 'obligations.chargeTerms'])->limit(self::MAX_LINES)->get();
 
         $lines = [
             'iPromise relationship statement',
@@ -64,22 +64,25 @@ final readonly class PartyStatementPdf
         }
         $lines[] = '';
 
-        $obligations = Obligation::query()->whereIn('record_id', $recordIds)->with(['moneySubject', 'chargeTerms'])->get();
+        $obligations = Obligation::query()->whereIn('record_id', $recordIds)->with(['moneySubject', 'chargeTerms'])->limit(self::MAX_LINES)->get();
         $balances = $this->moneyBalanceQuery->forObligations(array_values($obligations->map(static fn (Obligation $item): string => (string) $item->getKey())->all()));
         $movements = MoneyMovement::query()
             ->whereIn('obligation_id', $obligations->modelKeys())
             ->whereIn('status', [MovementStatus::Confirmed->value, MovementStatus::Voided->value])
             ->orderBy('occurred_on')
             ->orderBy('id')
+            ->limit(self::MAX_LINES)
             ->get()
             ->groupBy('obligation_id');
         $acknowledgements = RecordShare::query()
             ->whereIn('record_id', $recordIds)
             ->whereNotNull('acknowledged_at')
             ->orderBy('acknowledged_at')
+            ->limit(self::MAX_LINES)
             ->get()
             ->groupBy('record_id');
         $evidence = $this->attachments->forRecords($party->profile, Record::query()->whereIn('records.id', $recordIds)->select('records.id'))
+            ->limit(self::MAX_LINES)
             ->get()
             ->groupBy('attachable_id');
 

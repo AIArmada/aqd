@@ -779,4 +779,83 @@ class RestoreZipTest extends TestCase
             self::assertSame('A stored attachment is missing from private storage.', $exception->getMessage());
         }
     }
+
+    public function test_failed_restore_removes_written_files_immediately_and_reconciles_intents(): void
+    {
+        Storage::fake('private');
+        $user = User::factory()->create();
+        $profile = $user->financialProfiles()->firstOrFail();
+        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+            'partyName' => 'Corrupt second file',
+            'direction' => Direction::Payable->value,
+            'amount' => '10.00',
+        ], (string) $profile->base_currency));
+        foreach ([['first.txt', 'good-file-one'], ['second.txt', 'good-file-two']] as $index => [$name, $bytes]) {
+            $path = 'attachments/source/'.$name;
+            Storage::disk('private')->put($path, $bytes);
+            $record->attachments()->create([
+                'profile_id' => $profile->getKey(),
+                'disk_path' => $path,
+                'link_url' => null,
+                'original_name' => $name,
+                'mime' => 'text/plain',
+                'size_bytes' => strlen($bytes),
+                'category' => AttachmentCategory::Other,
+                'recorded_by' => $user->getKey(),
+                'created_at' => now()->addSeconds($index),
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get(route('profile.exports.zip', $profile));
+        $response->assertOk();
+        self::assertInstanceOf(BinaryFileResponse::class, $response->baseResponse);
+        $archivePath = $response->baseResponse->getFile()->getPathname();
+        $archiveBytes = file_get_contents($archivePath);
+        self::assertIsString($archiveBytes);
+        @unlink($archivePath);
+
+        $sourcePath = tempnam(sys_get_temp_dir(), 'promise-restore-source-');
+        self::assertIsString($sourcePath);
+        self::assertNotFalse(file_put_contents($sourcePath, $archiveBytes));
+        $source = new ZipArchive;
+        self::assertSame(true, $source->open($sourcePath));
+        $rebuiltPath = tempnam(sys_get_temp_dir(), 'promise-corrupt-restore-');
+        self::assertIsString($rebuiltPath);
+        $rebuilt = new ZipArchive;
+        self::assertSame(true, $rebuilt->open($rebuiltPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+        for ($index = 0; $index < $source->numFiles; $index++) {
+            $stat = $source->statIndex($index);
+            self::assertIsArray($stat);
+            $rebuilt->setCompressionName($stat['name'], ZipArchive::CM_STORE);
+            self::assertTrue($rebuilt->addFromString($stat['name'], (string) $source->getFromIndex($index)));
+        }
+        self::assertTrue($rebuilt->close());
+        $source->close();
+        @unlink($sourcePath);
+        $rebuiltBytes = (string) file_get_contents($rebuiltPath);
+        @unlink($rebuiltPath);
+        $offset = strpos($rebuiltBytes, 'good-file-two');
+        self::assertIsInt($offset);
+        $rebuiltBytes[$offset] = 'X';
+
+        try {
+            app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
+                'file' => UploadedFile::fake()->createWithContent('ipromise-profile.zip', $rebuiltBytes),
+            ]));
+            self::fail('A corrupted second attachment must reject the restore.');
+        } catch (ValidationException) {
+        }
+
+        self::assertSame(1, FinancialProfile::query()->count());
+        $remaining = array_values(array_filter(
+            Storage::disk('private')->files('attachments'),
+            static fn (string $path): bool => ! str_starts_with($path, 'attachments/source/'),
+        ));
+        self::assertSame([], $remaining);
+
+        $markers = Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY);
+        self::assertNotSame([], $markers);
+        self::assertTrue(Storage::disk('private')->exists('attachments/source/first.txt'));
+        self::assertTrue(Storage::disk('private')->exists('attachments/source/second.txt'));
+    }
 }

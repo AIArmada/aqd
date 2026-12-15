@@ -44,6 +44,8 @@
             </flux:toast.group>
         @endpersist
 
+        @include('partials.livewire-loading')
+
         @fluxScripts
     </body>
 </html>

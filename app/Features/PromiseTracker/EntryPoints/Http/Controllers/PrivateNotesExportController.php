@@ -15,6 +15,10 @@ final class PrivateNotesExportController extends Controller
         $user = request()->user();
         abort_unless($user instanceof User, 401);
 
+        $noteBytes = (int) PartyPrivateNote::query()->where('user_id', $user->getKey())
+            ->selectRaw('coalesce(sum(octet_length(note)), 0) + count(*) * 256 as export_bytes')->value('export_bytes');
+        abort_if($noteBytes > 16777216, 422, __('promises.export_too_large'));
+
         $notes = PartyPrivateNote::query()->where('user_id', $user->getKey())->orderBy('id')->get()
             ->map(static fn (PartyPrivateNote $note): array => [
                 'party_id' => $note->party_id,

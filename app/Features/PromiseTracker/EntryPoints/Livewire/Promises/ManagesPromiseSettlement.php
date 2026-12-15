@@ -52,6 +52,19 @@ trait ManagesPromiseSettlement
 
     public string $voidReason = 'Recorded in error';
 
+    public string $paymentSubmissionKey = '';
+
+    public string $forgiveSubmissionKey = '';
+
+    public string $writeOffSubmissionKey = '';
+
+    public string $quantitySubmissionKey = '';
+
+    public string $settleSubmissionKey = '';
+
+    /** @var array<string, string> */
+    public array $voidSubmissionKeys = [];
+
     public function pauseObligation(string $obligationId, PauseObligation $pauseObligation): void
     {
         $pauseObligation->handle($this->user(), $this->obligationForRecord($obligationId));
@@ -82,7 +95,8 @@ trait ManagesPromiseSettlement
         $forgiveObligation->handle($this->user(), $obligation, ReduceObligationData::fromInput([
             'amount' => $this->forgiveAmount,
             'note' => $this->movementNote,
-        ], (string) $obligation->requireMoneySubject()->currency));
+        ], (string) $obligation->requireMoneySubject()->currency), $this->submissionKeyFor('forgiveSubmissionKey'));
+        $this->forgiveSubmissionKey = (string) Str::uuid();
         $this->forgiveAmount = '';
         $this->movementNote = '';
         $this->record->refresh();
@@ -94,7 +108,8 @@ trait ManagesPromiseSettlement
         $writeOffObligation->handle($this->user(), $obligation, ReduceObligationData::fromInput([
             'amount' => $this->writeOffAmount,
             'note' => $this->movementNote,
-        ], (string) $obligation->requireMoneySubject()->currency));
+        ], (string) $obligation->requireMoneySubject()->currency), $this->submissionKeyFor('writeOffSubmissionKey'));
+        $this->writeOffSubmissionKey = (string) Str::uuid();
         $this->writeOffAmount = '';
         $this->movementNote = '';
         $this->record->refresh();
@@ -111,7 +126,8 @@ trait ManagesPromiseSettlement
             'note' => $this->movementNote,
             'occurredOn' => $this->paymentOccurredOn,
         ], $currency, today($this->profile->timezone)->toDateString());
-        $recordMovement->handle($user, $obligation, $data);
+        $recordMovement->handle($user, $obligation, $data, $this->submissionKeyFor('paymentSubmissionKey'));
+        $this->paymentSubmissionKey = (string) Str::uuid();
         $outstandingBalance->forget($obligation);
         $this->partialAmount = '';
         $this->paymentOccurredOn = today($this->profile->timezone)->toDateString();
@@ -126,7 +142,8 @@ trait ManagesPromiseSettlement
             'quantity' => $this->quantityReturn,
             'returnedOn' => $this->quantityReturnedOn,
             'note' => $this->movementNote,
-        ]));
+        ]), $this->submissionKeyFor('quantitySubmissionKey'));
+        $this->quantitySubmissionKey = (string) Str::uuid();
         $this->quantityReturn = '';
         $this->movementNote = '';
         $this->quantityReturnedOn = today($this->profile->timezone)->toDateString();
@@ -139,7 +156,8 @@ trait ManagesPromiseSettlement
         $user = $this->user();
         $settleObligation->handle($user, $this->moneyObligation(), SettleObligationData::fromInput([
             'note' => $this->movementNote,
-        ]));
+        ]), $this->submissionKeyFor('settleSubmissionKey'));
+        $this->settleSubmissionKey = (string) Str::uuid();
         $this->movementNote = '';
         $this->record->refresh();
     }
@@ -174,9 +192,47 @@ trait ManagesPromiseSettlement
         abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
         $user = $this->user();
-        $voidMovement->handle($user, $movement, VoidMovementData::fromInput(['reason' => $this->voidReason]));
+        $voidMovement->handle($user, $movement, VoidMovementData::fromInput(['reason' => $this->voidReason]), $this->voidSubmissionKeys[$movementId] ??= (string) Str::uuid());
+        $this->voidSubmissionKeys[$movementId] = (string) Str::uuid();
         $this->voidReason = 'Recorded in error';
         $this->record->refresh();
+    }
+
+    private function submissionKeyFor(string $property): string
+    {
+        $value = match ($property) {
+            'paymentSubmissionKey' => $this->paymentSubmissionKey,
+            'forgiveSubmissionKey' => $this->forgiveSubmissionKey,
+            'writeOffSubmissionKey' => $this->writeOffSubmissionKey,
+            'quantitySubmissionKey' => $this->quantitySubmissionKey,
+            'settleSubmissionKey' => $this->settleSubmissionKey,
+            default => '',
+        };
+
+        if ($value !== '') {
+            return $value;
+        }
+
+        $value = (string) Str::uuid();
+        switch ($property) {
+            case 'paymentSubmissionKey':
+                $this->paymentSubmissionKey = $value;
+                break;
+            case 'forgiveSubmissionKey':
+                $this->forgiveSubmissionKey = $value;
+                break;
+            case 'writeOffSubmissionKey':
+                $this->writeOffSubmissionKey = $value;
+                break;
+            case 'quantitySubmissionKey':
+                $this->quantitySubmissionKey = $value;
+                break;
+            case 'settleSubmissionKey':
+                $this->settleSubmissionKey = $value;
+                break;
+        }
+
+        return $value;
     }
 
     private function quantityObligation(): Obligation

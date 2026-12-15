@@ -473,7 +473,7 @@ test('private promises are created with visibility and are scoped in screens, ex
     $privateParty = $private->partyLinks()->with('party')->firstOrFail()->party;
     expect($privateParty->private_owner_id)->toBe($editor->getKey());
     $this->actingAs($owner)->get(route('people.index', $profile))->assertOk()->assertDontSee('Editor private promise');
-    $this->get(route('people.show', [$profile, $privateParty]))->assertForbidden();
+    $this->get(route('people.show', [$profile, $privateParty]))->assertNotFound();
     expect(app(PartyExposure::class)->forParty($privateParty, $viewer))
         ->toMatchArray(['to_pay' => [], 'open_count' => 0, 'paused_count' => 0, 'disputed_count' => 0, 'settled_count' => 0]);
 });
