@@ -149,9 +149,11 @@ test('undated balances stay out of daily requirements', function () {
     $forecast = app(CashFlowForecast::class)->forPeriod($user, $period, CashFlowOptions::fromInput(['startingCashMinor' => 10000]));
 
     expect($forecast['undated_commitments_minor'])->toBe(40000)
-        ->and($forecast['feasible'])->toBeTrue()
+        ->and($forecast['undated_shortfall_minor'])->toBe(30000)
+        ->and($forecast['feasible'])->toBeFalse()
         ->and($forecast['total_required_minor'])->toBe(0)
-        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_excluded');
+        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_excluded')
+        ->and($forecast['assumptions'])->toContain('plans.assumption_undated_in_feasibility');
 });
 
 test('paused and disputed obligations are listed separately and never required', function () {

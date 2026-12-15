@@ -272,6 +272,11 @@ final readonly class ConfirmedMovementWriter
         }
 
         $currency = StringNormalizer::uppercase($data->currency);
+        $subjectCurrency = $lockedObligation->moneySubject === null ? null : StringNormalizer::uppercase($lockedObligation->moneySubject->currency);
+        if ($subjectCurrency === null || $currency !== $subjectCurrency) {
+            throw ValidationException::withMessages(['currency' => 'Movements must use the currency of this promise.']);
+        }
+
         $this->outstandingBalance->forget($lockedObligation);
         $balances = $this->outstandingBalance->forObligation($lockedObligation);
         $currentBalance = $balances[$currency] ?? 0;
@@ -292,12 +297,9 @@ final readonly class ConfirmedMovementWriter
             throw ValidationException::withMessages(['amount' => 'The amount cannot exceed the outstanding balance.']);
         }
 
-        if ($data->clampToOutstanding && $entry->isSettlement()) {
-            $amountMinor = min($amountMinor, abs($currentBalance));
-        }
-
-        if ($amountMinor <= 0) {
-            throw ValidationException::withMessages(['amount' => 'This promise is already settled in this currency.']);
+        $reducesBalance = $this->reducesBalance($entry, $lockedObligation->direction, $currentBalance);
+        if ($reducesBalance && $amountMinor > abs($currentBalance) && ! $data->allowOverpayment) {
+            throw ValidationException::withMessages(['amount' => 'The amount cannot exceed the outstanding balance. Record an explicit overpayment or refund only when the excess is intended.']);
         }
 
         $calculation = $data->calculation;
@@ -305,6 +307,9 @@ final readonly class ConfirmedMovementWriter
             $calculation = array_merge($calculation ?? [], [
                 'signed_effect' => $entry->signedEffectForBalance($lockedObligation->direction, $currentBalance),
             ]);
+        }
+        if ($data->allowOverpayment && $reducesBalance && $amountMinor > abs($currentBalance)) {
+            $calculation = array_merge($calculation ?? [], ['allow_overpayment' => true]);
         }
 
         $verificationLevel = VerificationLevel::tryFrom(is_string($calculation['verification_level'] ?? null) ? $calculation['verification_level'] : '') ?? VerificationLevel::Unverified;
@@ -360,6 +365,21 @@ final readonly class ConfirmedMovementWriter
         );
 
         return $movement;
+    }
+
+    private function reducesBalance(MoneyEntry $entry, Direction $direction, int $currentBalance): bool
+    {
+        if (! in_array($entry, [MoneyEntry::Payment, MoneyEntry::Collection, MoneyEntry::AdjustmentDown], true)) {
+            return false;
+        }
+
+        if ($currentBalance === 0) {
+            return true;
+        }
+
+        $signedEffect = $entry->signedEffectForBalance($direction, $currentBalance);
+
+        return $currentBalance > 0 ? $signedEffect < 0 : $signedEffect > 0;
     }
 
     private function requireTransaction(): void

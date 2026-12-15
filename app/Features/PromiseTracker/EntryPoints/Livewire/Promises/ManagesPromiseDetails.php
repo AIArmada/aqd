@@ -21,6 +21,7 @@ use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\PromiseShowData;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 trait ManagesPromiseDetails
 {
@@ -53,6 +54,8 @@ trait ManagesPromiseDetails
     public ?string $partDueOn = null;
 
     public string $partNote = '';
+
+    public string $obligationSubmissionKey = '';
 
     public function saveVisibility(SetRecordVisibility $setRecordVisibility): void
     {
@@ -147,7 +150,8 @@ trait ManagesPromiseDetails
             'doneCriteria' => $this->partDoneCriteria,
             'dueOn' => $this->partDueOn,
             'note' => $this->partNote,
-        ], (string) $this->profile->base_currency));
+        ], (string) $this->profile->base_currency), $this->obligationSubmissionKey !== '' ? $this->obligationSubmissionKey : $this->obligationSubmissionKey = (string) Str::uuid());
+        $this->obligationSubmissionKey = (string) Str::uuid();
         $this->reset([
             'partAmount', 'partQuantityName', 'partQuantityTotal', 'partQuantityUnit',
             'partDoneCriteria', 'partDueOn', 'partNote',

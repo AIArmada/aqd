@@ -42,7 +42,7 @@ final readonly class RecoveryAssessment
             'protected_minor' => $forecast['protected_minor'],
             'capacity_minor' => $period->capacity(),
             'required_minimums_minor' => $forecast['total_required_minor'],
-            'shortfall_minor' => $forecast['minimum_balance_minor'] < 0 ? abs($forecast['minimum_balance_minor']) : 0,
+            'shortfall_minor' => max($forecast['minimum_balance_minor'] < 0 ? abs($forecast['minimum_balance_minor']) : 0, $forecast['undated_shortfall_minor']),
             'first_shortfall_on' => $forecast['first_shortfall_on'],
             'shortfall_count' => count($forecast['shortfall_dates']),
             'actions' => $inRecovery

@@ -18,6 +18,7 @@ return new class extends Migration
             $table->unsignedInteger('share_bps');
             $table->string('mode', 20)->default('percentage');
             $table->unsignedBigInteger('fixed_minor')->nullable();
+            $table->unsignedBigInteger('baseline_minor')->nullable();
             $table->timestamps();
             $table->unique(['obligation_id', 'party_id']);
             $table->index(['party_id', 'obligation_id']);

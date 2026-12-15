@@ -134,7 +134,7 @@ class OffsetObligationsTest extends TestCase
         ]);
         [, $payable] = $this->moneyPromise($user, $profile, $party, Direction::Payable, '20.00', 'Current payable');
         [, $reversed] = $this->moneyPromise($user, $profile, $party, Direction::Payable, '10.00', 'Overpaid promise');
-        app(RecordMoneyMovement::class)->handle($user, $reversed, RecordMovementData::confirmed(1500, 'MYR', MoneyEntry::Payment, today()->toDateString()));
+        app(RecordMoneyMovement::class)->handle($user, $reversed, RecordMovementData::confirmed(1500, 'MYR', MoneyEntry::Payment, today()->toDateString(), allowOverpayment: true));
         $suggestions = app(OffsetSuggestions::class)->forParty($party, $user);
         self::assertCount(1, $suggestions);
         self::assertSame($payable->getKey(), $suggestions[0]['payable_id']);

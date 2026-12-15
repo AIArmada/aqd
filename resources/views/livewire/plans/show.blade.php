@@ -64,6 +64,9 @@
         @if (session('plan-generated'))
             <div role="status" class="px-5 py-3 text-sm text-emerald-700 dark:text-emerald-300">{{ __('plans.generated') }}</div>
         @endif
+        @if ($planInfeasible)
+            <div role="status" class="px-5 py-3 text-sm font-semibold text-red-700 dark:text-red-300">{{ __('plans.plan_infeasible') }}</div>
+        @endif
         <flux:error name="strategy" />
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             @forelse ($plan?->allocations ?? [] as $allocation)
@@ -177,6 +180,10 @@
             <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.disputed_amount') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['disputed_minor'], $cashFlow['currency']) }}</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.expected_receivables') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['expected_receivables_minor'], $cashFlow['currency']) }}</dd></div>
             <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.proposed_receivables') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['proposed_receivables_minor'], $cashFlow['currency']) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.contingent_exposure') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['contingent_exposure_minor'], $cashFlow['currency']) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.conditional_exposure') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['conditional_exposure_minor'], $cashFlow['currency']) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.recurring_commitments') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['recurring_commitments_minor'], $cashFlow['currency']) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.contractual_minimums') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($cashFlow['contractual_minimums_minor'], $cashFlow['currency']) }}</dd></div>
         </dl>
         @if ($cashFlow['other_currency_commitments'] !== [])
             <div class="mt-4 text-sm"><span class="font-semibold">{{ __('plans.other_currencies') }}:</span>
@@ -253,6 +260,10 @@
                 <div class="app-metric rounded-xl p-4"><flux:text>{{ __('plans.current_exposure') }}</flux:text><div class="mt-2 text-xl font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($preLending['exposure_minor'], $preLending['currency']) }}</div></div>
             </div>
             <div class="mt-4 text-sm font-semibold">{{ __($preLending['verdict']) }}</div>
+            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.beyond_horizon') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($preLending['beyond_horizon_minor'], $preLending['currency']) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-zinc-500">{{ __('plans.prelending_contingent_exposure') }}</dt><dd class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($preLending['contingent_exposure_minor'], $preLending['currency']) }}</dd></div>
+            </dl>
         @endif
     </section>
 

@@ -568,7 +568,7 @@ test('public share describes reverse settlements as net settled and preserves th
     ], 'MYR'));
     $obligation = $record->obligations()->sole();
     $writer = app(RecordMoneyMovement::class);
-    $writer->handle($owner, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+    $writer->handle($owner, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date, allowOverpayment: true));
     $writer->handle($owner, $obligation, RecordMovementData::settlement(500, 'MYR', $date));
     $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
 

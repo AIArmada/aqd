@@ -277,7 +277,7 @@ test('plans allocate by due date, supersede active plans, and report confirmed p
 
     expect($plan->allocations->firstOrFail()->obligation_id)->toBe($first->obligations->firstOrFail()->getKey())
         ->and($plan->fresh()->status)->toBe(PlanStatus::Superseded)
-        ->and($replacement->status)->toBe(PlanStatus::Active)
+        ->and($replacement->status)->toBe(PlanStatus::Infeasible)
         ->and($profile->records()->with('obligations.moneyMovements')->get()->flatMap->obligations->flatMap->moneyMovements->count())->toBe($before);
 
     app(RecordMoneyMovement::class)->handle($user, $first->obligations->firstOrFail(), RecordMovementData::settlement(2000, 'MYR', today()->toDateString()));
