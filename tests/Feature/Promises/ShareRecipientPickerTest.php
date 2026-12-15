@@ -4,12 +4,14 @@ use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\LinkShareAccountData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Shares\LinkShareAccount;
+use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\PartyContact;
+use App\Features\PromiseTracker\Models\ProfileMember;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\RecordShareAccountLink;
@@ -114,6 +116,26 @@ test('picker shows when recipient verification is unavailable and snapshot stays
         'created_by' => $owner->getKey(),
     ]);
     expect($share->fresh()->recipient_email_snapshot)->toBeNull();
+});
+
+test('viewer members neither see the share panel nor can create shares', function () {
+    [$owner, $record] = spSetup();
+    $viewer = User::factory()->create();
+    ProfileMember::query()->forceCreate([
+        'profile_id' => $record->profile_id,
+        'user_id' => $viewer->getKey(),
+        'role' => MemberRole::Viewer,
+        'accepted_at' => now(),
+        'revoked_at' => null,
+    ]);
+
+    Livewire::actingAs($viewer)->test(Show::class, ['profile' => $record->profile, 'record' => $record])
+        ->assertDontSee(__('promises.share_recipient_label'))
+        ->assertDontSee(__('promises.create_share_link'))
+        ->call('createShare')
+        ->assertForbidden();
+
+    expect($record->shares()->count())->toBe(0);
 });
 
 test('owner sees linked account grants and can revoke them', function () {

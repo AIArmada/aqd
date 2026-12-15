@@ -52,7 +52,7 @@ test('explicitly reviewed deletion removes the account and credentials while pre
     ], 'MYR'));
     $obligation = $record->obligations()->sole();
     $movement = app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(2500, 'MYR', today($profile->timezone)->toDateString()));
-    $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $snapshot = app(AgreementSnapshot::class);
     $acknowledged = app(AcknowledgeShare::class)->handle($share['share'], AcknowledgeShareData::fromInput([
         'name' => 'Retained financial facts',

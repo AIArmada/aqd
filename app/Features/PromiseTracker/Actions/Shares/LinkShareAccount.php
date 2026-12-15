@@ -30,7 +30,6 @@ final readonly class LinkShareAccount
 
     public function handle(User $user, RecordShare $share, LinkShareAccountData $data): RecordShareAccountLink
     {
-        session()->regenerate();
         if (! $user->hasVerifiedEmail()) {
             throw ValidationException::withMessages(['share' => 'Verify your account email before linking this invitation to your account.']);
         }
@@ -46,6 +45,8 @@ final readonly class LinkShareAccount
             if (mb_strtolower(trim((string) $user->email)) !== mb_strtolower(trim($lockedShare->recipient_email_snapshot))) {
                 throw ValidationException::withMessages(['share' => 'This invitation was addressed to a different email address. Sign in with the recipient account to link it.']);
             }
+
+            session()->regenerate();
 
             $link = RecordShareAccountLink::query()
                 ->where('record_share_id', $lockedShare->getKey())

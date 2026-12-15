@@ -77,7 +77,7 @@ test('publishing a record moves only its participant links, not private contact 
         'value' => 'confidential@example.test',
         'created_by' => $user->getKey(),
     ]);
-    $initialShare = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput([]));
+    $initialShare = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $published = app(SetRecordVisibility::class)->handle($user, $record, SetRecordVisibilityData::fromInput([
         'visibility' => RecordVisibility::Shared->value,
     ]));
@@ -91,7 +91,7 @@ test('publishing a record moves only its participant links, not private contact 
 
     expect($initialShare['share']->fresh()->revoked_at)->not->toBeNull();
     $this->get(route('shares.show', ['token' => $initialShare['token']]))->assertNotFound();
-    $sharedLink = app(CreateRecordShare::class)->handle($user, $published, CreateRecordShareData::fromInput([]));
+    $sharedLink = app(CreateRecordShare::class)->handle($user, $published, CreateRecordShareData::fromInput(['recipientPartyId' => $sharedParty->getKey()]));
     $privateAgain = app(SetRecordVisibility::class)->handle($user, $published, SetRecordVisibilityData::fromInput([
         'visibility' => RecordVisibility::Private->value,
     ]));

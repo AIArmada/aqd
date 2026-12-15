@@ -178,6 +178,26 @@ test('session verification grants expire instead of living forever', function ()
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Sent);
 });
 
+test('verification attempts stay exhausted across resends until the window resets', function () {
+    [, $share] = glSetup();
+
+    glRequestCode($share);
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        expect(fn () => app(VerifyShareVerification::class)->handle($share, ShareVerificationData::fromInput(['code' => '000000'])))
+            ->toThrow(ValidationException::class);
+    }
+    expect($share->fresh()->verification_attempts)->toBe(5);
+
+    // A resend inside the same window does not buy back attempts.
+    expect(fn () => app(RequestShareVerification::class)->handle($share->fresh()))
+        ->toThrow(ValidationException::class);
+
+    $this->travel(61)->minutes();
+    $code = glRequestCode($share->fresh());
+    app(VerifyShareVerification::class)->handle($share->fresh(), ShareVerificationData::fromInput(['code' => $code]));
+    expect($share->fresh()->verification_level->value)->toBe('verified');
+});
+
 test('linking never grants profile membership or record access', function () {
     [$record, $share, $guest] = glSetup();
     app(LinkShareAccount::class)->handle($guest, $share, LinkShareAccountData::fromInput(['consent' => '1']));

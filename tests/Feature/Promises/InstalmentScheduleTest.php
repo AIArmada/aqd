@@ -214,7 +214,7 @@ test('the first unpaid instalment becomes overdue at workspace midnight rather t
     expect($first->status('Asia/Kuala_Lumpur'))->toBe(InstalmentStatus::Overdue)
         ->and($first->status('America/Los_Angeles'))->toBe(InstalmentStatus::Pending);
 
-    $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $view = app(RecordShareView::class)->forShare($share);
     expect(array_column($view['instalments'], 'status'))->toBe(['overdue', 'pending']);
     $this->actingAs($user)->get(route('promises.show', [$profile, $record]))

@@ -173,11 +173,11 @@ final readonly class GenerateOccurrences
             'occurrence_sequence' => $sequence,
         ]);
         $obligation->moneySubject()->create(['currency' => $rule->currency]);
-        $obligation->moneyMovements()->create([
+        $opening = $obligation->moneyMovements()->create([
             'entry' => MoneyEntry::OpeningBalance,
             'amount_minor' => $rule->occurrence_amount_minor,
             'currency' => $rule->currency,
-            'occurred_on' => $dueOn->toDateString(),
+            'occurred_on' => today($record->profile->timezone)->toDateString(),
             'status' => MovementStatus::Confirmed,
             'verification_level' => VerificationLevel::Unverified,
             'calculation' => [
@@ -186,8 +186,21 @@ final readonly class GenerateOccurrences
                 'occurrence_sequence' => $sequence,
                 'materialized_by' => 'scheduler',
             ],
-            'recorded_by' => $record->profile->owner_user_id,
+            'recorded_by' => null,
         ]);
+        $this->activityLogger->record(
+            $record->profile,
+            null,
+            $opening,
+            'money_movement_recorded',
+            after: [
+                'entry' => MoneyEntry::OpeningBalance->value,
+                'amount_minor' => $rule->occurrence_amount_minor,
+                'currency' => $rule->currency,
+                'obligation_status' => $obligation->status->value,
+                'balances' => [$rule->currency => $rule->occurrence_amount_minor],
+            ],
+        );
         $this->activityLogger->record(
             $record->profile,
             null,

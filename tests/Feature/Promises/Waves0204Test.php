@@ -122,7 +122,7 @@ test('guest acceptance requires email verification and applies only after it; cl
     $obligation = $record->obligations()->sole();
     $originalDue = $obligation->due_on->toDateString();
 
-    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $share = $shareResult['share'];
     $party = $record->counterparties()->firstOrFail();
     PartyContact::query()->create(['party_id' => $party->getKey(), 'label' => 'email', 'value' => 'amina@example.test', 'is_primary' => true, 'created_by' => $owner->getKey()]);
@@ -352,7 +352,7 @@ test('guest reported payment stays proposed and reported until the owner confirm
     $owner = User::factory()->create();
     $record = wavesPromise($owner);
     $obligation = $record->obligations()->sole();
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $snapshot = app(AgreementSnapshot::class)->forRecord($record);
     $hash = app(AgreementSnapshot::class)->obligationDisputeHash($record, (string) $obligation->getKey(), $snapshot);
 
@@ -474,7 +474,7 @@ test('party PDF statement exports confirmed history without proposed movements',
 test('only evidence marked shared is downloadable by the guest recipient and filenames stay private', function () {
     $owner = User::factory()->create();
     $record = wavesPromise($owner);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $profile = $record->profile;
 
     $shared = Attachment::factory()->create([
@@ -515,7 +515,7 @@ test('guest payment report replays under its submission key without duplicating 
     $owner = User::factory()->create();
     $record = wavesPromise($owner);
     $obligation = $record->obligations()->sole();
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $snapshot = app(AgreementSnapshot::class)->forRecord($record);
     $hash = app(AgreementSnapshot::class)->obligationDisputeHash($record, (string) $obligation->getKey(), $snapshot);
     $payload = [

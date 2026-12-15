@@ -241,7 +241,7 @@ test('reconciliation lists reported payments awaiting confirmation and confirms 
         'direction' => Direction::Payable->value,
         'amount' => '20.00',
     ], 'MYR'));
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $snapshot = app(AgreementSnapshot::class)->forRecord($record);
 
     $report = function (string $obligationId, string $reference) use ($share, $record, $snapshot): mixed {

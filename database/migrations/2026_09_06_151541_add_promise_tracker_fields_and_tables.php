@@ -52,7 +52,7 @@ return new class extends Migration
             $table->string('verification_level', 30)->default('unverified');
             $table->jsonb('calculation')->nullable();
             $table->uuid('linked_movement_id')->nullable();
-            $table->uuid('recorded_by');
+            $table->uuid('recorded_by')->nullable();
             $table->timestamps();
             $table->index(['obligation_id', 'status', 'currency']);
             $table->index(['obligation_id', 'occurred_on']);
