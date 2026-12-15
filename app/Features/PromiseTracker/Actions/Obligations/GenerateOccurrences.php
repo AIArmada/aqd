@@ -6,12 +6,11 @@ namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\PromiseSubjectData;
+use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\RecurrenceSchedule;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -19,6 +18,7 @@ use App\Features\PromiseTracker\Models\ObligationRecurrence;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ConfirmedMovementWriter;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +38,7 @@ final readonly class GenerateOccurrences
         private readonly RecordWriteLock $writeLock,
         private readonly RecurrenceSchedule $recurrenceSchedule,
         private readonly ActivityLogger $activityLogger,
+        private readonly ConfirmedMovementWriter $movementWriter,
     ) {}
 
     /** @return array<int, Obligation> */
@@ -173,34 +174,19 @@ final readonly class GenerateOccurrences
             'occurrence_sequence' => $sequence,
         ]);
         $obligation->moneySubject()->create(['currency' => $rule->currency]);
-        $opening = $obligation->moneyMovements()->create([
-            'entry' => MoneyEntry::OpeningBalance,
-            'amount_minor' => $rule->occurrence_amount_minor,
-            'currency' => $rule->currency,
-            'occurred_on' => today($record->profile->timezone)->toDateString(),
-            'status' => MovementStatus::Confirmed,
-            'verification_level' => VerificationLevel::Unverified,
-            'calculation' => [
+        $this->movementWriter->handleSystem($obligation, RecordMovementData::confirmed(
+            $rule->occurrence_amount_minor,
+            $rule->currency,
+            MoneyEntry::OpeningBalance,
+            today($record->profile->timezone)->toDateString(),
+            null,
+            [
                 'recurrence_occurrence' => true,
                 'parent_obligation_id' => (string) $parent->getKey(),
                 'occurrence_sequence' => $sequence,
                 'materialized_by' => 'scheduler',
             ],
-            'recorded_by' => null,
-        ]);
-        $this->activityLogger->record(
-            $record->profile,
-            null,
-            $opening,
-            'money_movement_recorded',
-            after: [
-                'entry' => MoneyEntry::OpeningBalance->value,
-                'amount_minor' => $rule->occurrence_amount_minor,
-                'currency' => $rule->currency,
-                'obligation_status' => $obligation->status->value,
-                'balances' => [$rule->currency => $rule->occurrence_amount_minor],
-            ],
-        );
+        ));
         $this->activityLogger->record(
             $record->profile,
             null,

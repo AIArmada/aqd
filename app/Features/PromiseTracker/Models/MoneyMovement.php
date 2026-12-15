@@ -29,8 +29,8 @@ use Illuminate\Support\Carbon;
  * @property VerificationLevel $verification_level
  * @property int|string $aggregate_count
  * @property array<string, mixed>|null $calculation
- * @property string|null $void_reason
  * @property string|null $recorded_by
+ * @property string|null $void_reason
  * @property-read Collection<int, Attachment> $attachments
  * @property-read Obligation $obligation
  */

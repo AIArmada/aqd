@@ -16,7 +16,7 @@ final readonly class ChargeProposalInvalidator
 
     public function __construct(private ActivityLogger $activityLogger) {}
 
-    public function invalidateAll(Obligation $obligation, User $actor, string $reason): void
+    public function invalidateAll(Obligation $obligation, ?User $actor, string $reason): void
     {
         $proposals = $obligation->moneyMovements()
             ->where('status', MovementStatus::Proposed->value)

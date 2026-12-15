@@ -60,6 +60,24 @@ final readonly class ConfirmedMovementWriter
         return $this->write($user, $obligation, $data);
     }
 
+    /**
+     * Scheduler opening for a generated recurrence occurrence. Narrowly
+     * authorized: scheduler-marked opening balances on occurrence children
+     * only, recorded with no user actor instead of an impersonated owner.
+     */
+    public function handleSystem(Obligation $obligation, RecordMovementData $data): MoneyMovement
+    {
+        if ($data->entry !== MoneyEntry::OpeningBalance
+            || $data->attributedPartyId !== null
+            || $data->sourceReference !== null
+            || ($data->calculation['materialized_by'] ?? null) !== 'scheduler'
+            || $obligation->parent_obligation_id === null) {
+            throw new LogicException('System movement writes are limited to scheduler-marked recurrence occurrence openings.');
+        }
+
+        return $this->write(null, $obligation, $data);
+    }
+
     /** @return array{payable: MoneyMovement, receivable: MoneyMovement} */
     public function offset(User $user, OffsetObligationsData $data, ?string $submissionKey = null): array
     {
@@ -246,16 +264,20 @@ final readonly class ConfirmedMovementWriter
             ->value('party_id');
     }
 
-    private function write(User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
+    private function write(?User $user, Obligation $obligation, RecordMovementData $data): MoneyMovement
     {
         $obligation->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
-        Gate::forUser($user)->authorize('recordMovement', $obligation);
+        if ($user !== null) {
+            Gate::forUser($user)->authorize('recordMovement', $obligation);
+        }
 
         $this->requireTransaction();
 
         $lockedObligation = $this->writeLock->obligation($obligation);
         $lockedObligation->loadMissing('record.profile', 'moneySubject', 'chargeTerms');
-        Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
+        if ($user !== null) {
+            Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
+        }
 
         if ($lockedObligation->record->is_archived) {
             throw ValidationException::withMessages(['movement' => __('promises.restore_before_recording')]);
@@ -344,7 +366,7 @@ final readonly class ConfirmedMovementWriter
             'source_reference' => $data->sourceReference,
             'note' => $data->note,
             'calculation' => $calculation,
-            'recorded_by' => $user->getKey(),
+            'recorded_by' => $user?->getKey(),
             'party_id' => $this->attributedPartyId($lockedObligation, $data, $entry),
         ]);
 
