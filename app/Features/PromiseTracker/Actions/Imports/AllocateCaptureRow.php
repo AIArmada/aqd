@@ -20,6 +20,7 @@ use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\CaptureOriginalPromoter;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +34,7 @@ final readonly class AllocateCaptureRow
         private readonly ProfileAccess $profileAccess,
         private readonly RecordMoneyMovement $recordMoneyMovement,
         private readonly BankReferenceDuplicate $bankReferenceDuplicate,
+        private readonly CaptureOriginalPromoter $originalPromoter,
     ) {}
 
     /** @return list<MoneyMovement> */
@@ -135,6 +137,7 @@ final readonly class AllocateCaptureRow
                 ));
             }
 
+            $this->originalPromoter->promote($lockedRow, $movements[0], $user);
             $lockedRow->forceFill([
                 'status' => ImportRowStatus::Matched,
                 'matched_movement_id' => $movements[0]->getKey(),

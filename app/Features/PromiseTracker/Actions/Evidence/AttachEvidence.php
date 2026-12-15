@@ -65,6 +65,28 @@ final readonly class AttachEvidence
                     if ($duplicateSource !== null
                         && $duplicateSource->attachable_type === $parent->getMorphClass()
                         && (string) $duplicateSource->attachable_id === (string) $parent->getKey()) {
+                        if ($duplicateSource->category !== $data->category
+                            || $duplicateSource->is_shared !== $data->shared
+                            || $duplicateSource->provenance !== $data->provenance) {
+                            $duplicateSource->forceFill([
+                                'category' => $data->category,
+                                'is_shared' => $data->shared,
+                                'provenance' => $data->provenance,
+                            ])->save();
+                            $this->activityLogger->record(
+                                $profile,
+                                $user,
+                                $duplicateSource,
+                                'evidence_attachment_updated',
+                                after: [
+                                    'category' => $data->category->value,
+                                    'is_shared' => $data->shared,
+                                    'provenance' => $data->provenance->value,
+                                    'reused_existing_content' => true,
+                                ],
+                            );
+                        }
+
                         return $duplicateSource->refresh();
                     }
                 }

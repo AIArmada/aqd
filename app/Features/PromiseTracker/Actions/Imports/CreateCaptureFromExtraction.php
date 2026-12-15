@@ -47,10 +47,21 @@ final readonly class CreateCaptureFromExtraction
         };
 
         $items = array_slice($extractor->extract($content, $source, $partyName, $filename), 0, self::MAX_ITEMS);
+        if ($items === []) {
+            $items = $this->manualReview->extract($content, $source, $partyName, $filename);
+        }
         [$originalPath, $originalStatus] = $this->retainOriginal($profile, $source, $content, $filename);
         $rows = [];
-        foreach ($items as $item) {
-            $rows[] = $this->createCaptureItem->handle($user, $profile, CaptureItemData::fromInput($item), $originalPath, $originalStatus);
+        try {
+            foreach ($items as $item) {
+                $rows[] = $this->createCaptureItem->handle($user, $profile, CaptureItemData::fromInput($item), $originalPath, $originalStatus);
+            }
+        } catch (\Throwable $exception) {
+            if ($rows === [] && $originalPath !== null) {
+                Storage::disk('private')->delete($originalPath);
+            }
+
+            throw $exception;
         }
 
         return $rows;
