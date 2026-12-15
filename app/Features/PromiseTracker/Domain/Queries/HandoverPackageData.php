@@ -206,6 +206,9 @@ final readonly class HandoverPackageData
      * @param  list<string>  $obligationIds
      * @param  list<string>  $movementIds
      * @param  list<string>  $returnIds
+     * @param  array<string, int>  $obligationIndexes
+     * @param  array<string, string>  $movementObligation
+     * @param  array<string, string>  $returnObligation
      * @param  array<int, array<string, mixed>>  $obligations
      * @param  list<array<string, mixed>>  $recordEvidence
      */
