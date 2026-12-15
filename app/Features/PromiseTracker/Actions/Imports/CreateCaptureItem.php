@@ -25,7 +25,7 @@ final readonly class CreateCaptureItem
         private readonly ImportMatcher $importMatcher,
     ) {}
 
-    public function handle(User $user, FinancialProfile $profile, CaptureItemData $data): ImportRow
+    public function handle(User $user, FinancialProfile $profile, CaptureItemData $data, ?string $originalPath = null): ImportRow
     {
         if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
             throw new AuthorizationException;
@@ -60,23 +60,10 @@ final readonly class CreateCaptureItem
             (string) ($data->partyName ?? ''),
         ]));
 
-        return DB::transaction(function () use ($user, $profile, $data, $amountMinor, $sourceHash, $rowHash): ImportRow {
+        return DB::transaction(function () use ($user, $profile, $data, $amountMinor, $sourceHash, $rowHash, $originalPath): ImportRow {
             $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
             if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
                 throw new AuthorizationException;
-            }
-
-            $existing = ImportBatch::query()
-                ->where('profile_id', $profile->getKey())
-                ->where('source_hash', $sourceHash)
-                ->first();
-            if ($existing !== null) {
-                if ($existing->created_by !== $user->getKey()) {
-                    throw ValidationException::withMessages(['capture' => __('app.import_unavailable')]);
-                }
-                $row = $existing->rows()->firstOrFail();
-
-                return $row;
             }
 
             $batch = ImportBatch::query()->create([
@@ -101,6 +88,8 @@ final readonly class CreateCaptureItem
                 'party_name' => $data->partyName,
                 'direction' => $data->direction,
                 'locale' => $user->locale,
+                'field_provenance' => $data->fieldProvenance !== [] ? $data->fieldProvenance : $this->defaultProvenance($data),
+                'original_path' => $originalPath,
             ]);
 
             if ($amountMinor !== null && $data->currency !== null && $data->occurredOn !== null) {
@@ -110,5 +99,34 @@ final readonly class CreateCaptureItem
 
             return $row;
         });
+    }
+
+    /** @return array<string, string> */
+    private function defaultProvenance(CaptureItemData $data): array
+    {
+        $provenance = [];
+        if ($data->partyName !== null) {
+            $provenance['party'] = 'manual';
+        }
+        if ($data->amount !== null) {
+            $provenance['amount'] = 'manual';
+        }
+        if ($data->currency !== null) {
+            $provenance['currency'] = 'manual';
+        }
+        if ($data->occurredOn !== null) {
+            $provenance['date'] = 'manual';
+        }
+        if ($data->direction !== null) {
+            $provenance['direction'] = 'manual';
+        }
+        if ($data->description !== null) {
+            $provenance['subject'] = 'manual';
+        }
+        if ($data->externalReference !== null) {
+            $provenance['reference'] = 'manual';
+        }
+
+        return $provenance;
     }
 }

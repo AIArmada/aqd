@@ -179,6 +179,15 @@ final class Index extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
         abort_unless($this->extractFile !== null, 422);
+        abort_unless($this->extractFile->getSize() <= 5_000_000, 422);
+        $sourceForRules = CaptureSource::tryFrom($this->extractSource) ?? CaptureSource::Statement;
+        $allowedMimes = match ($sourceForRules) {
+            CaptureSource::Pdf => ['application/pdf'],
+            CaptureSource::Image => ['image/png', 'image/jpeg', 'image/webp'],
+            CaptureSource::Voice => ['text/plain', 'audio/webm', 'audio/mpeg', 'audio/wav', 'audio/x-wav'],
+            default => ['text/plain', 'application/pdf'],
+        };
+        abort_unless(in_array($this->extractFile->getMimeType(), $allowedMimes, true), 422);
         $path = $this->extractFile->getRealPath();
         abort_unless(is_file($path), 422);
         $content = file_get_contents($path);

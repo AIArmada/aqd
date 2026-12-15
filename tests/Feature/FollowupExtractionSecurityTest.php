@@ -51,10 +51,10 @@ test('file signature scanner clears known formats, rejects mismatches and emptie
         return $path;
     };
 
-    expect($scanner->scan($make("%PDF-1.4\nbody"), 'application/pdf'))->toBe(QuarantineStatus::Cleared)
+    expect($scanner->scan($make("%PDF-1.4\nbody"), 'application/pdf'))->toBe(QuarantineStatus::SignatureChecked)
         ->and($scanner->scan($make("%PDF-1.4\nbody"), 'image/png'))->toBe(QuarantineStatus::Rejected)
-        ->and($scanner->scan($make("\x89PNG\r\n\x1a\nbody"), 'image/png'))->toBe(QuarantineStatus::Cleared)
-        ->and($scanner->scan($make('plain receipt text'), 'text/plain'))->toBe(QuarantineStatus::Cleared)
+        ->and($scanner->scan($make("\x89PNG\r\n\x1a\nbody"), 'image/png'))->toBe(QuarantineStatus::SignatureChecked)
+        ->and($scanner->scan($make('plain receipt text'), 'text/plain'))->toBe(QuarantineStatus::SignatureChecked)
         ->and($scanner->scan($make(''), 'application/pdf'))->toBe(QuarantineStatus::Rejected)
         ->and($scanner->scan($make("\x00\x01\x02\x03\xff\xfe binary"), 'application/pdf'))->toBe(QuarantineStatus::Pending);
 });
@@ -228,9 +228,10 @@ test('offline capture endpoint creates the same inbox row idempotently', functio
         'description' => 'Queued offline',
     ];
 
-    $first = $this->actingAs($owner)->postJson(route('imports.capture.offline.store', $profile), $payload);
+    $headers = ['X-Submission-Key' => '22222222-2222-4222-8222-222222222222'];
+    $first = $this->actingAs($owner)->postJson(route('imports.capture.offline.store', $profile), $payload, $headers);
     $first->assertCreated();
-    $second = $this->actingAs($owner)->postJson(route('imports.capture.offline.store', $profile), $payload);
+    $second = $this->actingAs($owner)->postJson(route('imports.capture.offline.store', $profile), $payload, $headers);
     $second->assertCreated()->assertJson(['id' => $first->json('id')]);
 });
 

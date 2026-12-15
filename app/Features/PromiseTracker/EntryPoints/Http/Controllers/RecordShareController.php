@@ -139,7 +139,7 @@ final class RecordShareController extends Controller
             ->whereKey($attachment)
             ->where('profile_id', $record->profile_id)
             ->where('is_shared', true)
-            ->where('quarantine_status', 'cleared')
+            ->where('quarantine_status', 'signature_checked')
             ->firstOrFail();
 
         abort_unless($this->attachmentBelongsToRecord($file, $record), 404);

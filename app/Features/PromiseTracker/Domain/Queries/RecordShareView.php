@@ -196,7 +196,7 @@ final readonly class RecordShareView
             'shared_evidence' => Attachment::query()
                 ->where('profile_id', $record->profile_id)
                 ->where('is_shared', true)
-                ->where('quarantine_status', 'cleared')
+                ->where('quarantine_status', 'signature_checked')
                 ->latest('created_at')
                 ->limit(50)
                 ->get()

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 
 final readonly class CaptureItemData
 {
+    /** @param array<string, string> $fieldProvenance */
     private function __construct(
         public CaptureSource $source,
         public ?string $partyName,
@@ -19,6 +20,7 @@ final readonly class CaptureItemData
         public ?string $direction,
         public ?string $description,
         public ?string $externalReference,
+        public array $fieldProvenance = [],
     ) {}
 
     /** @return list<string> */
@@ -50,7 +52,7 @@ final readonly class CaptureItemData
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input): self
     {
-        /** @var array{source?: string, partyName?: string|null, amount?: string|null, currency?: string|null, occurredOn?: string|null, direction?: string|null, description?: string|null, externalReference?: string|null} $validated */
+        /** @var array{source?: string, partyName?: string|null, amount?: string|null, currency?: string|null, occurredOn?: string|null, direction?: string|null, description?: string|null, externalReference?: string|null, fieldProvenance?: array<string, string>|null} $validated */
         $validated = Validator::make($input, [
             'source' => ['nullable', 'string', 'in:manual,voice,image,pdf,statement'],
             'partyName' => ['nullable', 'string', 'max:255'],
@@ -60,6 +62,8 @@ final readonly class CaptureItemData
             'direction' => ['nullable', 'string', 'in:payable,receivable'],
             'description' => ['nullable', 'string', 'max:4000'],
             'externalReference' => ['nullable', 'string', 'max:255'],
+            'fieldProvenance' => ['nullable', 'array'],
+            'fieldProvenance.*' => ['string', 'in:manual,extracted_text,extracted_pdf,manual_review'],
         ])->validate();
 
         return new self(
@@ -71,6 +75,7 @@ final readonly class CaptureItemData
             $validated['direction'] ?? null,
             StringNormalizer::optionalTrimmed($validated['description'] ?? null),
             StringNormalizer::optionalTrimmed($validated['externalReference'] ?? null),
+            is_array($validated['fieldProvenance'] ?? null) ? $validated['fieldProvenance'] : [],
         );
     }
 }

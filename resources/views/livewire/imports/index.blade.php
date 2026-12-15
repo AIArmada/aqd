@@ -33,7 +33,7 @@
         <section class="app-card rounded-2xl p-5 sm:p-7">
             <flux:heading size="lg">{{ __('app.offline_capture_title') }}</flux:heading>
             <flux:text class="mt-1 text-sm">{{ __('app.offline_capture_intro') }}</flux:text>
-            <form id="offline-capture-form" data-url="{{ route('imports.capture.offline.store', $profile) }}" data-saved-message="{{ __('app.capture_add') }}" data-queued-message="{{ __('app.offline_queue_saved') }}" class="mt-4 grid gap-3 sm:grid-cols-3">
+            <form id="offline-capture-form" data-url="{{ route('imports.capture.offline.store', $profile) }}" data-account="{{ substr(hash('sha256', (string) auth()->id()), 0, 32) }}" data-saved-message="{{ __('app.capture_add') }}" data-queued-message="{{ __('app.offline_queue_saved') }}" data-passphrase-message="{{ __('app.offline_passphrase_required') }}" data-queue-full-message="{{ __('app.offline_queue_full') }}" data-unavailable-message="{{ __('app.offline_unavailable') }}" data-rejected-message="{{ __('app.offline_rejected') }}" data-too-large-message="{{ __('app.offline_too_large') }}" data-count-message="{{ __('app.offline_queue_count') }}" data-dropped-message="{{ __('app.offline_dropped') }}" data-decode-failed-message="{{ __('app.offline_decode_failed') }}" data-failed-prefix="{{ __('app.offline_item_failed') }}" data-discard-message="{{ __('app.offline_discard') }}" data-cleared-message="{{ __('app.offline_cleared') }}" class="mt-4 grid gap-3 sm:grid-cols-3">
                 @csrf
                 <label class="block text-sm font-medium">{{ __('app.capture_party') }}<input name="partyName" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
                 <label class="block text-sm font-medium">{{ __('app.capture_amount') }}<input name="amount" inputmode="decimal" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
@@ -49,12 +49,24 @@
                 <label class="block text-sm font-medium">{{ __('app.capture_reference') }}<input name="externalReference" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
                 <label class="block text-sm font-medium sm:col-span-3">{{ __('app.capture_subject') }}<input name="description" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
                 <input type="hidden" name="source" value="manual" />
+                <label class="block text-sm font-medium sm:col-span-2">{{ __('app.offline_passphrase_label') }}
+                    <input id="offline-passphrase" type="password" autocomplete="off" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                    <span class="mt-1 block text-xs font-normal text-zinc-500">{{ __('app.offline_passphrase_hint') }}</span>
+                </label>
                 <div class="flex items-center gap-3">
                     <flux:button type="submit">{{ __('app.capture_add') }}</flux:button>
-                    <button type="button" id="offline-capture-sync" class="text-sm font-semibold text-emerald-700 hover:underline">{{ __('app.capture_sync_now') }}</button>
                 </div>
             </form>
-            <p id="offline-capture-status" role="status" class="mt-2 text-sm text-emerald-700 dark:text-emerald-300"></p>
+            <div class="mt-4 border-t border-zinc-200/80 pt-4 dark:border-zinc-700">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span id="offline-queue-count" class="text-sm text-zinc-600 dark:text-zinc-300"></span>
+                    <button type="button" id="offline-review-btn" class="text-sm font-semibold text-emerald-700 hover:underline">{{ __('app.offline_review_button') }}</button>
+                    <button type="button" id="offline-sync-btn" class="text-sm font-semibold text-emerald-700 hover:underline" disabled>{{ __('app.capture_sync_now') }}</button>
+                    <button type="button" id="offline-clear-btn" class="text-sm font-semibold text-red-700 hover:underline">{{ __('app.offline_clear_button') }}</button>
+                </div>
+                <div id="offline-queue-list" class="mt-3 space-y-2"></div>
+            </div>
+            <p id="offline-capture-status" role="status" aria-live="polite" class="mt-2 text-sm text-emerald-700 dark:text-emerald-300"></p>
         </section>
 
         <section class="app-card rounded-2xl p-5 sm:p-7">

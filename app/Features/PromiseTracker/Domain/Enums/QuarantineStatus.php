@@ -7,6 +7,6 @@ namespace App\Features\PromiseTracker\Domain\Enums;
 enum QuarantineStatus: string
 {
     case Pending = 'pending';
-    case Cleared = 'cleared';
+    case SignatureChecked = 'signature_checked';
     case Rejected = 'rejected';
 }

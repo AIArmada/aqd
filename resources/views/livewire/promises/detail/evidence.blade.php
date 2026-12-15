@@ -20,6 +20,9 @@
                         @endcan
                     @else
                         <a href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('attachments.download', now()->addMinutes(15), ['profile' => $profile, 'attachment' => $attachment]) }}" class="font-medium text-emerald-700 hover:underline">{{ $attachment->original_name }}</a>
+                        @if ($attachment->disk_path !== null)
+                            <span class="text-xs text-zinc-500">{{ __('promises.quarantine_checked') }}</span>
+                        @endif
                     @endif
                     @can('delete', $attachment)
                         <button type="button" wire:click="detachEvidence('{{ $attachment->id }}')" wire:confirm="{{ __('promises.remove_evidence_confirm') }}" wire:loading.attr="disabled" class="text-xs text-red-700 hover:underline">{{ __('app.remove') }}</button>
