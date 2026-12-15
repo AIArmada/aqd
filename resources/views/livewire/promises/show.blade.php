@@ -18,6 +18,8 @@
 
     @include('livewire.promises.detail.message')
 
+    @include('livewire.promises.detail.proposals')
+
     <details wire:key="detail-notes-and-visibility" wire:ignore.self class="app-card rounded-2xl p-3">
         <summary class="min-h-11 cursor-pointer rounded-lg px-2 py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{{ __('promises.notes_visibility') }}</summary>
         <div class="mt-2 space-y-4">

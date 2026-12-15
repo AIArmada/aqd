@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
+use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
@@ -17,6 +18,8 @@ final readonly class AttachEvidenceData
         public ?UploadedFile $file,
         public ?string $linkUrl,
         public AttachmentCategory $category,
+        public EvidenceProvenance $provenance,
+        public bool $shared,
     ) {}
 
     /** @return array<string, array<int, mixed>> */
@@ -31,6 +34,8 @@ final readonly class AttachEvidenceData
             ],
             'linkUrl' => ['nullable', 'url:http,https', 'max:2048'],
             'category' => ['required', Rule::enum(AttachmentCategory::class)],
+            'provenance' => ['nullable', Rule::enum(EvidenceProvenance::class)],
+            'shared' => ['nullable', 'boolean'],
         ];
     }
 
@@ -39,7 +44,7 @@ final readonly class AttachEvidenceData
      */
     public static function fromInput(array $input, ?UploadedFile $file = null): self
     {
-        /** @var array{file:UploadedFile|null, linkUrl:string|null, category:string} $validated */
+        /** @var array{file:UploadedFile|null, linkUrl:string|null, category:string, provenance?:string|null, shared?:bool|int|string|null} $validated */
         $validated = Validator::make(array_merge($input, ['file' => $file]), self::rules())->validate();
         $file = $validated['file'] ?? null;
         $linkUrl = StringNormalizer::optionalTrimmed($validated['linkUrl'] ?? null);
@@ -52,6 +57,12 @@ final readonly class AttachEvidenceData
             throw ValidationException::withMessages(['evidence' => 'Choose a file or link, not both.']);
         }
 
-        return new self($file, $linkUrl, AttachmentCategory::from($validated['category']));
+        return new self(
+            $file,
+            $linkUrl,
+            AttachmentCategory::from($validated['category']),
+            filled($validated['provenance'] ?? null) ? EvidenceProvenance::from((string) $validated['provenance']) : EvidenceProvenance::SupportingDocument,
+            (bool) ($validated['shared'] ?? false),
+        );
     }
 }

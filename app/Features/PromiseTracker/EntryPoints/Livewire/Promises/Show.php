@@ -38,7 +38,7 @@ use Livewire\WithFileUploads;
 
 final class Show extends Component
 {
-    use ManagesPromiseCharges, ManagesPromiseDetails, ManagesPromiseEvidence, ManagesPromiseParticipants, ManagesPromiseSchedule, ManagesPromiseSettlement, ManagesPromiseSharing;
+    use ManagesPromiseCharges, ManagesPromiseDetails, ManagesPromiseEvidence, ManagesPromiseParticipants, ManagesPromiseProposals, ManagesPromiseSchedule, ManagesPromiseSettlement, ManagesPromiseSharing;
     use WithFileUploads;
 
     public FinancialProfile $profile;
@@ -239,6 +239,7 @@ final class Show extends Component
             'activities' => $recordActivity->forRecord($this->record),
             'recordStatus' => $recordStatus->fromStatuses($obligations->pluck('status')),
             'shares' => $this->record->shares()->latest('created_at')->get(),
+            'proposals' => $this->record->proposals()->latest('created_at')->limit(20)->get(),
             'canDeleteRecord' => $this->record->canBeDeleted(),
             'canRestartRecord' => $obligations->count() === 1,
             'messagePreview' => $message['message'],

@@ -9,6 +9,8 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -44,6 +46,22 @@ final readonly class ConfirmImportRow
                 throw ValidationException::withMessages(['row' => 'Match a pending import row before confirming it.']);
             }
 
+            $blockingUnknowns = array_values(array_intersect($lockedRow->unknown_fields ?? [], ['party', 'amount', 'date', 'direction', 'subject', 'currency', 'obligation']));
+            if ($blockingUnknowns !== [] || $lockedRow->amount_minor === null || $lockedRow->currency === null || $lockedRow->occurred_on === null) {
+                throw ValidationException::withMessages(['row' => 'This capture is incomplete. Fill in: '.implode(', ', $blockingUnknowns === [] ? ['amount', 'date', 'currency'] : $blockingUnknowns).'.']);
+            }
+
+            if ($lockedRow->external_reference !== null) {
+                $duplicate = MoneyMovement::query()
+                    ->where('obligation_id', $lockedRow->suggestedObligation->getKey())
+                    ->where('source_reference', $lockedRow->external_reference)
+                    ->where('status', '!=', MovementStatus::Voided->value)
+                    ->exists();
+                if ($duplicate) {
+                    throw ValidationException::withMessages(['row' => 'A movement with this reference already exists for the chosen promise.']);
+                }
+            }
+
             abort_unless($lockedRow->suggestedObligation->record->profile_id === $profile->getKey(), 404);
             $movement = $this->recordMoneyMovement->handle($user, $lockedRow->suggestedObligation, RecordMovementData::confirmed(
                 $lockedRow->amount_minor,
@@ -51,6 +69,9 @@ final readonly class ConfirmImportRow
                 MoneyEntry::from($lockedRow->suggested_entry),
                 $lockedRow->occurred_on->toDateString(),
                 $lockedRow->description,
+                ['verification_level' => VerificationLevel::Reported->value, 'import_row_id' => $lockedRow->getKey(), 'capture_source' => $lockedRow->source],
+                'money_movement_recorded',
+                $lockedRow->external_reference,
             ));
             $lockedRow->forceFill(['status' => ImportRowStatus::Matched, 'matched_movement_id' => $movement->getKey()])->save();
 

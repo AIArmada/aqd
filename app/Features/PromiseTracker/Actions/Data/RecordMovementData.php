@@ -24,6 +24,7 @@ final readonly class RecordMovementData
         public bool $clampToOutstanding = false,
         public ?array $calculation = null,
         public string $activityAction = 'money_movement_recorded',
+        public ?string $sourceReference = null,
     ) {}
 
     /** @return array<string, array<int, string>> */
@@ -77,8 +78,9 @@ final readonly class RecordMovementData
         ?string $note = null,
         ?array $calculation = null,
         string $activityAction = 'money_movement_recorded',
+        ?string $sourceReference = null,
     ): self {
-        return new self($amountMinor, $currency, $entry, $occurredOn, $note, false, $calculation, $activityAction);
+        return new self($amountMinor, $currency, $entry, $occurredOn, $note, false, $calculation, $activityAction, $sourceReference);
     }
 
     public static function settlement(

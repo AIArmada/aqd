@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
+use App\Features\PromiseTracker\Commands\SetProfileEntitlement;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -93,6 +94,7 @@ final class FeatureServiceProvider extends ServiceProvider
             GenerateDueCharges::class,
             ReconcileEvidenceUploads::class,
             SendDueReminders::class,
+            SetProfileEntitlement::class,
         ]);
 
         Livewire::addPersistentMiddleware([RequirePassword::class]);

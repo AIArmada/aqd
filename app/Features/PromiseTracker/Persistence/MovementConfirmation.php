@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
@@ -42,7 +43,11 @@ final readonly class MovementConfirmation
         $beforeBalances = $this->outstandingBalance->forObligation($obligation);
         $this->assertChargeTermsAreCurrent($movement, $beforeBalances[$movement->currency] ?? 0);
 
-        $movement->forceFill(['status' => MovementStatus::Confirmed])->save();
+        $updates = ['status' => MovementStatus::Confirmed];
+        if ($movement->verification_level === VerificationLevel::Reported) {
+            $updates['verification_level'] = VerificationLevel::MutuallyConfirmed;
+        }
+        $movement->forceFill($updates)->save();
         $this->instalmentAllocator->allocateConfirmedReduction(
             $movement,
             $beforeBalances[$movement->currency] ?? 0,

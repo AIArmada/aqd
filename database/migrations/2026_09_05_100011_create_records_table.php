@@ -20,6 +20,7 @@ return new class extends Migration
             $table->text('note')->nullable();
             $table->string('visibility', 20)->default(RecordVisibility::Private->value);
             $table->boolean('is_archived')->default(false);
+            $table->boolean('is_handover_shared')->default(false);
             $table->timestamps();
             $table->index(['profile_id', 'is_archived', 'created_at', 'id']);
         });
