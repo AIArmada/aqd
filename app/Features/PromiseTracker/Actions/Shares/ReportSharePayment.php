@@ -17,7 +17,6 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\RecordShare;
-use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Notifications\SharePaymentReported as SharePaymentReportedNotification;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
@@ -26,7 +25,6 @@ use App\Features\PromiseTracker\Services\RecordShareNotificationRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
-use LogicException;
 
 final readonly class ReportSharePayment
 {
@@ -55,9 +53,6 @@ final readonly class ReportSharePayment
             $obligation->loadMissing('moneySubject');
 
             $actorUser = $record->profile->owner;
-            if (! $actorUser instanceof User) {
-                throw new LogicException('A reported payment requires the profile owner as its submission actor.');
-            }
 
             return $this->submissions->run(
                 $actorUser,
