@@ -50,7 +50,7 @@ final readonly class OffsetObligationsData
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input): self
     {
-        /** @var array{payableObligationId: string, receivableObligationId: string, amount: string, currency: string, occurredOn: string} $validated */
+        /** @var array{payableObligationId: string, receivableObligationId: string, amount: string, currency: string, occurredOn: string, agreementAttested: mixed} $validated */
         $validated = Validator::make($input, self::rules())->validate();
         $currency = StringNormalizer::uppercase($validated['currency']);
 

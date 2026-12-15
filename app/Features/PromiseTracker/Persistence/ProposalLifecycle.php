@@ -536,7 +536,8 @@ final readonly class ProposalLifecycle
     /** @param array<string, mixed> $terms */
     private function assertReducedCharge(Obligation $obligation, array $terms): void
     {
-        if ($obligation->subject_type !== SubjectType::Money || $obligation->moneySubject === null || $obligation->kind === ObligationKind::Recurring || ! $obligation->isActive()) {
+        $moneySubject = $obligation->moneySubject;
+        if ($obligation->subject_type !== SubjectType::Money || $moneySubject === null || $obligation->kind === ObligationKind::Recurring || ! $obligation->isActive()) {
             throw ValidationException::withMessages(['proposal' => 'Reduced charge terms require an active money promise.']);
         }
         $obligation->loadMissing('chargeTerms');
@@ -546,7 +547,7 @@ final readonly class ProposalLifecycle
         }
 
         $currency = is_string($terms['currency'] ?? null) ? $terms['currency'] : null;
-        if ($currency !== $obligation->moneySubject->currency) {
+        if ($currency !== $moneySubject->currency) {
             throw ValidationException::withMessages(['currency' => 'Reduced charge terms must use the promise currency.']);
         }
 
@@ -634,7 +635,7 @@ final readonly class ProposalLifecycle
             }
         } else {
             $rate = is_string($terms['rate'] ?? null) ? $terms['rate'] : null;
-            if ($rate === null || bccomp($rate, '0', 8) <= 0) {
+            if ($rate === null || ! is_numeric($rate) || bccomp($rate, '0', 8) <= 0) {
                 throw ValidationException::withMessages(['proposal' => 'Automatic accrual needs a rate greater than zero.']);
             }
         }
@@ -664,6 +665,9 @@ final readonly class ProposalLifecycle
         $proposedFormal = ($terms['is_formal'] ?? false) === true;
 
         $currentRate = $current->rate === null ? null : (string) $current->rate;
+        if (($proposedRate !== null && ! is_numeric($proposedRate)) || ($currentRate !== null && ! is_numeric($currentRate))) {
+            throw ValidationException::withMessages(['proposal' => 'A reduced-charge proposal must not increase any part of the current charges.']);
+        }
         $identical = $proposedMode === $current->mode
             && $proposedKind === $current->kind
             && (($proposedRate === null && $currentRate === null) || ($proposedRate !== null && $currentRate !== null && bccomp($proposedRate, $currentRate, 8) === 0))

@@ -71,13 +71,7 @@ final readonly class RespondToRecordProposal
                 return $locked->refresh();
             }
 
-            $actorUser = $locked->origin === ProposalOrigin::Profile
-                ? $locked->originatorUser
-                : $user;
-            if ($actorUser === null) {
-                throw ValidationException::withMessages(['proposal' => 'This proposal cannot be applied.']);
-            }
-            $this->lifecycle->applyAccepted($locked, $lockedObligation, $actorUser, (string) $user->name);
+            $this->lifecycle->applyAccepted($locked, $lockedObligation, $user, (string) $user->name);
             $this->lifecycle->notifyProfile($lockedRecord, $locked, NotificationType::ProposalAccepted, $user);
 
             return $locked->refresh();

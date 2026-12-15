@@ -56,7 +56,7 @@ final readonly class RespondToShareProposal
                 throw ValidationException::withMessages(['share' => 'This invitation was not addressed to you for this proposal.']);
             }
             $originatorShare = $locked->originatorShare;
-            if ($originatorShare !== null && $lockedShare->recipient_party_id !== null && $originatorShare->recipient_party_id === $lockedShare->recipient_party_id) {
+            if ($originatorShare !== null && $originatorShare->recipient_party_id === $lockedShare->recipient_party_id) {
                 throw ValidationException::withMessages(['proposal' => 'You cannot accept or decline your own proposal.']);
             }
             $lockedShare->requireVerifiedForAcceptance();
@@ -117,7 +117,7 @@ final readonly class RespondToShareProposal
             throw ValidationException::withMessages(['share' => 'This invitation was not addressed to you for this proposal.']);
         }
         $originatorShare = $scopedProposal->originatorShare;
-        if ($originatorShare !== null && $scopedShare->recipient_party_id !== null && $originatorShare->recipient_party_id === $scopedShare->recipient_party_id) {
+        if ($originatorShare !== null && $originatorShare->recipient_party_id === $scopedShare->recipient_party_id) {
             throw ValidationException::withMessages(['proposal' => 'You cannot accept or decline your own proposal.']);
         }
         $scopedShare->requireVerifiedForAcceptance();

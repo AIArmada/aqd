@@ -200,6 +200,7 @@ final readonly class ImportProfileExport
         $pendingAllocations = [];
         $pendingChargeTerms = [];
         $pendingOccurrences = [];
+        /** @var list<array{0: RecordProposal, 1: ProposalKind, 2: array<string, mixed>}> $pendingSettlementTerms */
         $pendingSettlementTerms = [];
 
         foreach ($payload['records'] as $recordData) {
@@ -1091,7 +1092,9 @@ final readonly class ImportProfileExport
                 'applied_at' => $this->optionalString($proposalData, 'applied_at'),
             ]);
             $this->restoreProposalConsents($proposal, $proposalData, $user, $partyIds, $shareMap);
-            $pendingSettlementTerms[] = [$proposal, $kind, $terms];
+            /** @var array<string, mixed> $settlementTerms */
+            $settlementTerms = $terms;
+            $pendingSettlementTerms[] = [$proposal, $kind, $settlementTerms];
             $created[$oldId] = [$proposal, $proposalData['supersedes_id'] ?? null];
             $proposalMap[$oldId] = $proposal;
         }
@@ -1126,7 +1129,11 @@ final readonly class ImportProfileExport
         return $terms;
     }
 
-    /** @param array<string, mixed> $terms */
+    /**
+     * @param  array<string, mixed>  $terms
+     * @param  array<string, Obligation>  $obligations
+     * @return array<string, mixed>
+     */
     private function remapAlternateSettlementTerms(array $terms, array $obligations): array
     {
         foreach (['other_obligation_id', 'payable_obligation_id', 'receivable_obligation_id'] as $key) {
