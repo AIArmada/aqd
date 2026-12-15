@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +17,7 @@ final class AttachmentController extends Controller
     public function download(FinancialProfile $profile, Attachment $attachment): RedirectResponse|StreamedResponse
     {
         abort_unless($attachment->profile->is($profile), 404);
+        abort_unless($attachment->quarantine_status === QuarantineStatus::Cleared, 404);
         abort_unless(Gate::allows('view', $attachment), 404);
 
         if ($attachment->link_url !== null) {

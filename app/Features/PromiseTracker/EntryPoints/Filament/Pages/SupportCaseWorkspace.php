@@ -133,7 +133,7 @@ class SupportCaseWorkspace extends Page
                 ],
             )->all();
 
-            $visibleAttachments = app(AttachmentVisibilityQuery::class)->forRecords($profile, (clone $sharedRecords)->select('records.id'))->latest('created_at')->get([
+            $visibleAttachments = app(AttachmentVisibilityQuery::class)->forRecords($profile, (clone $sharedRecords)->select('records.id'), false)->latest('created_at')->get([
                 'id',
                 'original_name',
                 'category',
@@ -193,7 +193,7 @@ class SupportCaseWorkspace extends Page
             $currentRecords = Record::query()->where('records.profile_id', $profile->getKey())->where('visibility', RecordVisibility::Shared->value);
             abort_if(array_diff($recordIds, (clone $currentRecords)->pluck('id')->all()) !== [], 403);
             abort_if(array_diff($partyIds, $profile->parties()->inNamespace(null)->pluck('id')->all()) !== [], 403);
-            abort_if(array_diff($attachmentIds, app(AttachmentVisibilityQuery::class)->forRecords($profile, $currentRecords->select('records.id'))->pluck('attachments.id')->all()) !== [], 403);
+            abort_if(array_diff($attachmentIds, app(AttachmentVisibilityQuery::class)->forRecords($profile, $currentRecords->select('records.id'), false)->pluck('attachments.id')->all()) !== [], 403);
         }
 
         $this->auditWorkspaceViewOnce($case, $grant, $actor, $canViewRecords || $canViewMembers);

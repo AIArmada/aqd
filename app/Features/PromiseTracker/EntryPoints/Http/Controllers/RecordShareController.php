@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class RecordShareController extends Controller
@@ -119,7 +120,11 @@ final class RecordShareController extends Controller
     {
         $share = $this->shareForToken($token);
         $locale = $this->setShareLocale($share, $request->query('lang'));
-        $reportPayment->handle($share, ReportSharePaymentData::fromInput($request->all()));
+        $submissionKey = $request->input('submission_key');
+        if (! is_string($submissionKey) || trim($submissionKey) === '' || strlen($submissionKey) > 64) {
+            throw ValidationException::withMessages(['submission' => __('promises.submission_key_required')]);
+        }
+        $reportPayment->handle($share, ReportSharePaymentData::fromInput($request->all()), trim($submissionKey));
 
         return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', __('share.payment_reported'));
     }
@@ -134,6 +139,7 @@ final class RecordShareController extends Controller
             ->whereKey($attachment)
             ->where('profile_id', $record->profile_id)
             ->where('is_shared', true)
+            ->where('quarantine_status', 'cleared')
             ->firstOrFail();
 
         abort_unless($this->attachmentBelongsToRecord($file, $record), 404);

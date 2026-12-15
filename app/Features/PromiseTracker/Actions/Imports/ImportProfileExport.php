@@ -28,6 +28,7 @@ use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Domain\Enums\ShareMode;
@@ -108,7 +109,22 @@ final readonly class ImportProfileExport
                 throw ValidationException::withMessages(['file' => __('promises.restore_expanded_too_large')]);
             }
 
-            return DB::transaction(fn (): FinancialProfile => $this->restore($user, $payload, $archive, $budget));
+            $writtenPaths = [];
+
+            try {
+                return DB::transaction(function () use ($user, $payload, $archive, $budget, &$writtenPaths): FinancialProfile {
+                    return $this->restore($user, $payload, $archive, $budget, $writtenPaths);
+                });
+            } catch (Throwable $exception) {
+                foreach ($writtenPaths as $writtenPath) {
+                    try {
+                        Storage::disk('private')->delete($writtenPath);
+                    } catch (Throwable) {
+                    }
+                }
+
+                throw $exception;
+            }
         } finally {
             $archive->close();
         }
@@ -116,8 +132,9 @@ final readonly class ImportProfileExport
 
     /**
      * @param  array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, trusted_contacts: list<array<string, mixed>>, legacy_access_requests: list<array<string, mixed>>, attachments: list<array<string, mixed>>}  $payload
+     * @param  list<string>  $writtenPaths
      */
-    private function restore(User $user, array $payload, ZipArchive $archive, ProfileArchiveLimits $budget): FinancialProfile
+    private function restore(User $user, array $payload, ZipArchive $archive, ProfileArchiveLimits $budget, array &$writtenPaths): FinancialProfile
     {
         $profilePayload = $payload['profile'];
         $baseCurrency = strtoupper($this->requiredString($profilePayload, 'base_currency'));
@@ -236,6 +253,7 @@ final readonly class ImportProfileExport
             $maps,
             $archive,
             $budget,
+            $writtenPaths,
         );
         $this->activityLogger->record(
             $profile,
@@ -1129,8 +1147,9 @@ final readonly class ImportProfileExport
     /**
      * @param  list<array<string, mixed>>  $attachments
      * @param  array<string, mixed>  $maps
+     * @param  list<string>  $writtenPaths
      */
-    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive, ProfileArchiveLimits $budget): void
+    private function restoreAttachments(FinancialProfile $profile, User $user, string $sourceProfileId, array $attachments, array $maps, ZipArchive $archive, ProfileArchiveLimits $budget, array &$writtenPaths): void
     {
         $parents = [$this->morphKey((new FinancialProfile)->getMorphClass(), $sourceProfileId) => $profile];
         foreach (['records', 'obligations', 'movements', 'returns'] as $type) {
@@ -1157,6 +1176,7 @@ final readonly class ImportProfileExport
                 'provenance' => $provenance,
                 'content_hash' => $this->optionalString($attachmentData, 'content_hash'),
                 'is_shared' => ($attachmentData['is_shared'] ?? false) === true,
+                'quarantine_status' => QuarantineStatus::tryFrom($this->optionalString($attachmentData, 'quarantine_status') ?? 'cleared') ?? throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]),
                 'id' => $this->requiredUuid($attachmentData, 'id'),
                 'name' => basename($this->requiredString($attachmentData, 'original_name')),
                 'link' => $this->optionalString($attachmentData, 'link_url'),
@@ -1184,6 +1204,7 @@ final readonly class ImportProfileExport
                     $extension = strtolower(preg_replace('/[^A-Za-z0-9]+/', '', pathinfo($entryName, PATHINFO_EXTENSION)) ?? '');
                     $filename = Str::uuid().'-'.Str::slug(pathinfo($entryName, PATHINFO_FILENAME)).($extension === '' ? '' : '.'.$extension);
                     $diskPath = $directory.'/'.$filename;
+                    $writtenPaths[] = $diskPath;
                     $this->prepareUpload->handle($diskPath);
                     if (! $disk->put($diskPath, $buffer)) {
                         throw ValidationException::withMessages(['file' => __('promises.restore_file_store_failed')]);
@@ -1206,6 +1227,7 @@ final readonly class ImportProfileExport
                 'content_hash' => $contentHash,
                 'provenance' => $attachment['provenance'],
                 'is_shared' => $attachment['is_shared'],
+                'quarantine_status' => $attachment['quarantine_status'],
                 'recorded_by' => $user->getKey(),
                 'created_at' => $attachment['created_at'],
             ]);
@@ -1228,7 +1250,7 @@ final readonly class ImportProfileExport
         }
 
         try {
-            $size = stream_copy_to_stream($source, $buffer, $budget->remainingBytes() + 1);
+            $size = @stream_copy_to_stream($source, $buffer, $budget->remainingBytes() + 1);
             if ($size === false || $stat === false) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }

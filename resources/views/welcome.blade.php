@@ -1,10 +1,22 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ in_array(app()->getLocale(), ['ar', 'he', 'fa', 'ur'], true) ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="application-name" content="{{ config('app.name') }}">
     <meta name="description" content="{{ __('welcome.meta_description') }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config('app.name') }}">
+    <meta property="og:title" content="{{ __('welcome.title', ['app' => config('app.name')]) }}">
+    <meta property="og:description" content="{{ __('welcome.meta_description') }}">
+    <meta property="og:image" content="{{ asset('images/promise-logo.png') }}">
+    <meta property="og:image:alt" content="{{ config('app.name') }}">
+    <meta property="og:locale" content="{{ app()->getLocale() === 'ms' ? 'ms_MY' : 'en_MY' }}">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ __('welcome.title', ['app' => config('app.name')]) }}">
+    <meta name="twitter:description" content="{{ __('welcome.meta_description') }}">
+    <meta name="twitter:image" content="{{ asset('images/promise-logo.png') }}">
+    <meta name="twitter:image:alt" content="{{ config('app.name') }}">
     <title>{{ __('welcome.title', ['app' => config('app.name')]) }}</title>
 
     <link rel="icon" href="/favicon.ico" sizes="any">

@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Imports;
 
+use App\Features\PromiseTracker\Actions\Data\AllocateCaptureRowData;
 use App\Features\PromiseTracker\Actions\Data\AssignImportRowData;
 use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
 use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
 use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
+use App\Features\PromiseTracker\Actions\Imports\AllocateCaptureRow;
 use App\Features\PromiseTracker\Actions\Imports\AssignImportRow;
 use App\Features\PromiseTracker\Actions\Imports\ConfirmImportRow;
+use App\Features\PromiseTracker\Actions\Imports\CreateCaptureFromExtraction;
 use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
 use App\Features\PromiseTracker\Actions\Imports\DismissImportRow;
 use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
 use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
 use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
 use App\Features\PromiseTracker\Actions\Money\DismissProposedMovement;
+use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Queries\PaymentReconciliation;
@@ -78,6 +82,13 @@ final class Index extends Component
 
     /** @var array<string, string> */
     public array $assignDirection = [];
+
+    public ?TemporaryUploadedFile $extractFile = null;
+
+    public string $extractSource = 'statement';
+
+    /** @var array<string, list<array{obligationId: string, amount: string}>> */
+    public array $splitRows = [];
 
     public function mount(FinancialProfile $profile): void
     {
@@ -160,6 +171,43 @@ final class Index extends Component
             ->whereHas('obligation.record', fn (Builder $query): Builder => $query->where('profile_id', $this->profile->getKey()))
             ->firstOrFail();
         $dismiss->handle($user, $movement);
+    }
+
+    public function extractUpload(CreateCaptureFromExtraction $createFromExtraction): void
+    {
+        Gate::authorize('createObligation', $this->profile);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        abort_unless($this->extractFile !== null, 422);
+        $path = $this->extractFile->getRealPath();
+        abort_unless(is_file($path), 422);
+        $content = file_get_contents($path);
+        abort_unless(is_string($content), 422);
+        $source = CaptureSource::tryFrom($this->extractSource) ?? CaptureSource::Statement;
+        $createFromExtraction->handle($user, $this->profile, $source, $content, null, $this->extractFile->getClientOriginalName());
+        $this->reset('extractFile');
+    }
+
+    public function addSplitRow(string $rowId): void
+    {
+        abort_unless(Str::isUuid($rowId), 404);
+        $this->splitRows[$rowId] ??= [['obligationId' => '', 'amount' => ''], ['obligationId' => '', 'amount' => '']];
+        $this->splitRows[$rowId][] = ['obligationId' => '', 'amount' => ''];
+    }
+
+    public function allocateRow(string $rowId, AllocateCaptureRow $allocate): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $row = $this->row($rowId);
+        $allocations = [];
+        foreach ($this->splitRows[$rowId] ?? [] as $split) {
+            if ($split['obligationId'] !== '' && $split['amount'] !== '') {
+                $allocations[] = ['obligationId' => $split['obligationId'], 'amount' => $split['amount'], 'entry' => null];
+            }
+        }
+        $allocate->handle($user, $row, AllocateCaptureRowData::fromInput(['allocations' => $allocations]));
+        unset($this->splitRows[$rowId]);
     }
 
     public function confirm(string $rowId, ConfirmImportRow $confirmImportRow): void

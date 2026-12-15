@@ -327,6 +327,7 @@ test('API tokens use the same promise actions and preserve profile isolation', f
         ->assertJsonPath('data', []);
 
     $response = $this->withHeader('Authorization', 'Bearer '.$plainToken)
+        ->withHeader('Idempotency-Key', 'api-profile-isolation-create')
         ->postJson('/api/v1/promises', [
             'partyName' => 'API person',
             'direction' => Direction::Receivable->value,

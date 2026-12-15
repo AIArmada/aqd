@@ -13,7 +13,14 @@
         <div class="mt-5 space-y-2">
             @foreach ($record->attachments as $attachment)
                 <div wire:key="record-attachment-{{ $attachment->id }}" class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-900">
-                    <a href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('attachments.download', now()->addMinutes(15), ['profile' => $profile, 'attachment' => $attachment]) }}" class="font-medium text-emerald-700 hover:underline">{{ $attachment->original_name }}</a>
+                    @if ($attachment->quarantine_status->value === 'pending')
+                        <span class="font-medium text-amber-800 dark:text-amber-200">{{ $attachment->original_name }} · {{ __('promises.quarantine_pending') }}</span>
+                        @can('release', $attachment)
+                            <button type="button" wire:click="releaseEvidence('{{ $attachment->id }}')" wire:loading.attr="disabled" class="text-xs font-semibold text-emerald-700 hover:underline">{{ __('promises.quarantine_release') }}</button>
+                        @endcan
+                    @else
+                        <a href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('attachments.download', now()->addMinutes(15), ['profile' => $profile, 'attachment' => $attachment]) }}" class="font-medium text-emerald-700 hover:underline">{{ $attachment->original_name }}</a>
+                    @endif
                     @can('delete', $attachment)
                         <button type="button" wire:click="detachEvidence('{{ $attachment->id }}')" wire:confirm="{{ __('promises.remove_evidence_confirm') }}" wire:loading.attr="disabled" class="text-xs text-red-700 hover:underline">{{ __('app.remove') }}</button>
                     @endcan

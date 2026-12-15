@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use Database\Factories\AttachmentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -21,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property AttachmentCategory $category
  * @property EvidenceProvenance $provenance
  * @property bool $is_shared
+ * @property QuarantineStatus $quarantine_status
  * @property string|null $content_hash
  * @property int|null $size_bytes
  * @property-read FinancialProfile $profile
@@ -39,7 +41,7 @@ final class Attachment extends Model
     #[\Override]
     protected $fillable = [
         'profile_id', 'attachable_type', 'attachable_id', 'disk_path', 'link_url',
-        'original_name', 'mime', 'size_bytes', 'category', 'content_hash', 'provenance', 'is_shared', 'recorded_by', 'created_at',
+        'original_name', 'mime', 'size_bytes', 'category', 'content_hash', 'provenance', 'is_shared', 'quarantine_status', 'recorded_by', 'created_at',
     ];
 
     protected function casts(): array
@@ -48,6 +50,7 @@ final class Attachment extends Model
             'category' => AttachmentCategory::class,
             'provenance' => EvidenceProvenance::class,
             'is_shared' => 'boolean',
+            'quarantine_status' => QuarantineStatus::class,
             'size_bytes' => 'integer',
             'created_at' => 'datetime',
             'deleted_at' => 'datetime',

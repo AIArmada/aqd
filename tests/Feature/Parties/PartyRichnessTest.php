@@ -331,7 +331,7 @@ test('people record search and archive filters preserve party and record visibil
         ->assertDontSee('Archived invoice gamma');
 
     $membership->forceFill(['revoked_at' => now()])->save();
-    $component->set('recordSearch', 'alpha')->assertForbidden();
+    $component->set('recordSearch', 'alpha')->assertNotFound();
 });
 
 test('relationship history includes split records and archived movements without private disclosure', function () {

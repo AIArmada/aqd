@@ -45,6 +45,7 @@
         "table:records",
         "table:reminders",
         "table:repayment_plans",
+        "table:submission_keys",
         "table:support_access_grants",
         "table:support_audit_entries",
         "table:support_cases",

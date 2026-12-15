@@ -58,4 +58,4 @@ Each implementation PR carries its full task checklist, baseline, dependencies, 
 | [#23](https://github.com/AIArmada/promise/pull/23) | W08–09 continuity, mobile, payments | #22 |
 | [#24](https://github.com/AIArmada/promise/pull/24) | W10–11 international, commercial and production quality | #23 |
 
-All are initially drafts. #20 includes substantial brand, privacy, agreement, financial-integrity and everyday UX implementation; see its progress ledger and exact-head CI. #21–24 contain scoped task documents only until code implementation begins. After each predecessor merges, synchronize successor with main before implementing. No downstream PR is merge-ready until its own acceptance criteria pass.
+Status (15 December 2026): #20 merged with substantial brand, privacy, agreement, financial-integrity and everyday UX implementation. #21 (W02–04), #23 (W08–09) and #24 (W10–11) have merged with code. The W00–01 completion/hardening follow-up (#39) integrates those merges. #22 (W05–07) is owned by a parallel worker and remains open until its own acceptance criteria pass. After each predecessor merges, synchronize successor with main before implementing.

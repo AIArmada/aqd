@@ -11,6 +11,8 @@ use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
 use App\Features\PromiseTracker\Commands\SetProfileEntitlement;
+use App\Features\PromiseTracker\Domain\Billing\BillingProvider;
+use App\Features\PromiseTracker\Domain\Billing\HmacBillingProvider;
 use App\Features\PromiseTracker\Domain\Money\MoneyRangeException;
 use App\Features\PromiseTracker\Domain\Queries\NotificationVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -61,6 +63,7 @@ final class FeatureServiceProvider extends ServiceProvider
         Passkeys::useUserModel(User::class);
         Passkeys::usePasskeyModel(Passkey::class);
 
+        $this->app->bind(BillingProvider::class, HmacBillingProvider::class);
         $this->app->scoped(OutstandingBalance::class);
         $this->app->scoped(SupportAuditLogger::class);
         $this->app->register(FortifyServiceProvider::class);

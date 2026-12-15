@@ -44,6 +44,7 @@ return new class extends Migration
             $table->foreignUuid('suggested_obligation_id')->nullable()->constrained('obligations')->nullOnDelete();
             $table->string('suggested_entry', 30)->nullable();
             $table->foreignUuid('matched_movement_id')->nullable()->constrained('money_movements')->nullOnDelete();
+            $table->jsonb('allocated_movement_ids')->default('[]');
             $table->timestamps();
             $table->index(['import_batch_id', 'status']);
             $table->index(['row_hash']);

@@ -56,7 +56,7 @@ test('private counterparties are not discoverable or reusable in another namespa
     expect($sharedParty->getKey())->not->toBe($privateParty->getKey())
         ->and($sharedParty->private_owner_id)->toBeNull();
 
-    $this->actingAs($owner)->get(route('people.show', [$profile, $privateParty]))->assertForbidden();
+    $this->actingAs($owner)->get(route('people.show', [$profile, $privateParty]))->assertNotFound();
     $this->get(route('people.show', [$profile, $sharedParty]))->assertOk();
     $this->actingAs($editor)->get(route('people.show', [$profile, $privateParty]))->assertOk();
 });

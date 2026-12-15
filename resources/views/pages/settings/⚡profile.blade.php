@@ -410,6 +410,16 @@ new #[Title('Profile settings')] class extends Component {
                 @endforeach
             </div>
             @error('decision')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+
+            <form method="POST" action="{{ route('legacy.package.download') }}" class="mt-6 grid gap-3 border-t border-zinc-200/80 pt-4 sm:grid-cols-3 dark:border-zinc-700">
+                @csrf
+                <flux:heading size="sm" class="sm:col-span-3">{{ __('legacy.package_title') }}</flux:heading>
+                <flux:text class="sm:col-span-3">{{ __('legacy.package_help') }}</flux:text>
+                <flux:input type="password" name="passphrase" :label="__('legacy.package_passphrase')" required autocomplete="new-password" />
+                <flux:input type="password" name="passphrase_confirmation" :label="__('legacy.package_passphrase_confirmation')" required autocomplete="new-password" />
+                <div class="flex items-end"><flux:button type="submit" variant="primary">{{ __('legacy.package_download') }}</flux:button></div>
+                @error('passphrase')<p class="text-sm text-red-700 sm:col-span-3" role="alert">{{ $message }}</p>@enderror
+            </form>
         </div>
 
         @if ($this->showDeleteUser)

@@ -133,7 +133,7 @@ return [
     'footer_deletion' => 'Data deletion',
     'footer_how' => 'How it works',
     'footer_sign_in' => 'Sign in',
-    'footer_tagline' => 'So no debt is forgotten.',
+    'footer_tagline' => 'Because every promise matters.',
     'hero_points_aria' => 'Why start now',
     'hero_point_private' => 'Privacy controls',
     'hero_point_free' => 'Free to start',

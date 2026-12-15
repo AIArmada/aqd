@@ -39,6 +39,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use OverflowException;
 
 pest()->use(RefreshDatabase::class);
 
@@ -654,3 +655,55 @@ test('workspace member exports omit owner-only invitation and credential history
         ->and($export->toCsv($profile, $member))->not->toContain('private-invite@example.test')
         ->and($export->toJson($profile, $member))->not->toContain('private-invite@example.test');
 })->with([MemberRole::Viewer, MemberRole::Editor]);
+
+test('non-zip export writes fail closed when actual bytes exceed the byte limit', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Bounded export record']);
+
+    foreach (['csv', 'json'] as $format) {
+        $handle = fopen('php://temp', 'w+');
+        expect(fn () => app(ProfileExport::class)->write($profile, $user, $format, $handle, false, 128))
+            ->toThrow(OverflowException::class);
+        fclose($handle);
+    }
+});
+
+test('synchronous csv exports fall back to the queue when actual bytes exceed the sync limit', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $record = Record::factory()->create(['profile_id' => $profile->getKey(), 'title' => 'Heavy activity export']);
+    ActivityEntry::factory()->count(90)->create([
+        'profile_id' => $profile->getKey(),
+        'actor_user_id' => $user->getKey(),
+        'subject_type' => $record->getMorphClass(),
+        'subject_id' => $record->getKey(),
+        'after' => ['blob' => str_repeat('x', 200000)],
+    ]);
+    Queue::fake();
+
+    $this->actingAs($user)->get(route('profile.exports.csv', $profile))
+        ->assertStatus(202)
+        ->assertJsonPath('status', 'queued');
+
+    Queue::assertPushed(GenerateProfileExport::class, fn (GenerateProfileExport $job): bool => $job->format === 'csv' && $job->profileId === $profile->getKey());
+});
+
+test('oversized queued exports answer downloads with a localized failure', function () {
+    Storage::fake('private');
+    $expiry = now()->addDay();
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    app(ProfileExportStorage::class)->fail($profile->getKey(), 'too-large', 'csv', $expiry->timestamp);
+    $downloadUrl = URL::temporarySignedRoute('profile.exports.download', $expiry, [
+        'profile' => $profile,
+        'format' => 'csv',
+        'export' => 'too-large',
+        'user_id' => $user->getKey(),
+    ]);
+
+    $this->actingAs($user)->get($downloadUrl)
+        ->assertStatus(422)
+        ->assertSee(__('promises.export_too_large'), false);
+    Storage::disk('private')->assertMissing(ProfileExportStorage::path($profile->getKey(), 'too-large', 'csv', $expiry->timestamp));
+});

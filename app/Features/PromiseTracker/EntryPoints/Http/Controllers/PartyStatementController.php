@@ -10,6 +10,7 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\Gate;
+use OverflowException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -19,8 +20,7 @@ final class PartyStatementController extends Controller
 {
     public function pdf(FinancialProfile $profile, Party $party, PartyStatementPdf $statement): Response
     {
-        abort_unless($party->profile_id === $profile->getKey(), 404);
-        Gate::authorize('view', $party);
+        abort_unless($party->profile_id === $profile->getKey() && Gate::allows('view', $party), 404);
         $viewer = request()->user();
         abort_unless($viewer instanceof User, 401);
 
@@ -34,8 +34,7 @@ final class PartyStatementController extends Controller
 
     public function __invoke(FinancialProfile $profile, Party $party, PartyStatement $statement): StreamedResponse
     {
-        abort_unless($party->profile_id === $profile->getKey(), 404);
-        Gate::authorize('view', $party);
+        abort_unless($party->profile_id === $profile->getKey() && Gate::allows('view', $party), 404);
         $viewer = request()->user();
         abort_unless($viewer instanceof User, 401);
 
@@ -47,6 +46,9 @@ final class PartyStatementController extends Controller
         try {
             $statement->write($party, $viewer, $handle);
             rewind($handle);
+        } catch (OverflowException) {
+            fclose($handle);
+            abort(422, __('promises.export_too_large'));
         } catch (Throwable $exception) {
             fclose($handle);
 

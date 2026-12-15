@@ -21,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 final class PromiseController
 {
@@ -49,7 +50,7 @@ final class PromiseController
     {
         $profile = $this->profile($request);
         $user = $this->user($request);
-        $record = $createPromise->handle($user, $profile, CreatePromiseData::fromInput($request->all(), (string) $profile->base_currency));
+        $record = $createPromise->handle($user, $profile, CreatePromiseData::fromInput($request->all(), (string) $profile->base_currency), $this->submissionKey($request));
 
         return response()->json(['data' => ['id' => $record->getKey(), 'title' => $record->title, 'visibility' => $record->visibility->value]], 201);
     }
@@ -64,9 +65,24 @@ final class PromiseController
         abort_unless($obligation->subject_type === SubjectType::Money && $obligation->moneySubject !== null, 422);
         $currency = (string) $obligation->moneySubject->currency;
         $data = RecordMovementData::settlementFromInput($request->all(), $currency, today($profile->timezone)->toDateString());
-        $movement = $recordMoneyMovement->handle($user, $obligation, $data);
+        $movement = $recordMoneyMovement->handle($user, $obligation, $data, $this->submissionKey($request));
 
         return response()->json(['data' => ['id' => $movement->getKey(), 'balance' => $outstandingBalance->forObligation($obligation->refresh())]], 201);
+    }
+
+    private function submissionKey(Request $request): string
+    {
+        $key = $request->header('Idempotency-Key');
+        if ($key === null || trim($key) === '') {
+            throw ValidationException::withMessages(['submission' => __('promises.submission_key_required')]);
+        }
+
+        $key = trim($key);
+        if (strlen($key) > 64) {
+            throw ValidationException::withMessages(['submission' => __('promises.submission_key_invalid')]);
+        }
+
+        return $key;
     }
 
     private function profile(Request $request): FinancialProfile

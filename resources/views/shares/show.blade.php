@@ -127,7 +127,9 @@
                         <div class="font-medium">{{ $term['obligation_title'] }}</div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">
                             {{ __('share.charge_modes.'.$term['mode']) }} · {{ __('share.charge_kinds.'.$term['kind']) }}@if ($term['basis']) · {{ __('share.charge_bases.'.$term['basis']) }}@endif
-                            @if ($term['rate']) · {{ $term['rate'] }} per {{ __('share.charge_periods.'.$term['period']) }}@endif
+                            @if ($term['rate'])
+                                · {{ $term['period'] ? __('share.rate_per_period', ['rate' => $term['rate'], 'period' => __('share.charge_periods.'.$term['period'])]) : __('share.rate_without_period', ['rate' => $term['rate']]) }}
+                            @endif
                         </div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.grace_period', ['days' => $term['grace_days'], 'allocation' => __('share.allocation_orders.'.$term['allocation_order'])]) }}</div>
                         @if ($term['cap_minor'] !== null)
@@ -299,6 +301,7 @@
                 <h2 class="text-lg font-semibold">{{ __('share.report_payment_title') }}</h2>
                 <form method="POST" action="{{ route('shares.payments.report', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4 space-y-4">
                     @csrf
+                    <input type="hidden" name="submission_key" value="{{ \Illuminate\Support\Str::uuid() }}" />
                     <label class="block text-sm font-medium">{{ __('share.your_name') }}
                         <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
                     </label>

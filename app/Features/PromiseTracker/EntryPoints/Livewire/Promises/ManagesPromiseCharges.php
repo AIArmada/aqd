@@ -57,6 +57,11 @@ trait ManagesPromiseCharges
 
     public bool $fixedTotalAgreedUpfront = false;
 
+    public string $manualChargeSubmissionKey = '';
+
+    /** @var array<string, string> */
+    public array $proposedSubmissionKeys = [];
+
     public function updatedChargeTotalPayable(string $value): void
     {
         $this->fixedTotalAgreedUpfront = false;
@@ -89,7 +94,8 @@ trait ManagesPromiseCharges
             $this->manualChargeOccurredOn,
             $this->manualChargeNote === '' ? null : $this->manualChargeNote,
             activityAction: 'manual_charge_recorded',
-        ));
+        ), $this->manualChargeSubmissionKey !== '' ? $this->manualChargeSubmissionKey : $this->manualChargeSubmissionKey = (string) Str::uuid());
+        $this->manualChargeSubmissionKey = (string) Str::uuid();
         $this->manualChargeAmount = '';
         $this->manualChargeNote = '';
         $this->record->refresh();
@@ -114,7 +120,8 @@ trait ManagesPromiseCharges
     {
         abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
-        $confirmMovement->handle($this->user(), $movement);
+        $confirmMovement->handle($this->user(), $movement, $this->proposedSubmissionKeys[$movementId] ??= (string) Str::uuid());
+        $this->proposedSubmissionKeys[$movementId] = (string) Str::uuid();
         $this->record->refresh();
     }
 
@@ -122,7 +129,8 @@ trait ManagesPromiseCharges
     {
         abort_unless(Str::isUuid($movementId), 404);
         $movement = $this->moneyObligation()->moneyMovements()->whereKey($movementId)->firstOrFail();
-        $dismissMovement->handle($this->user(), $movement);
+        $dismissMovement->handle($this->user(), $movement, $this->proposedSubmissionKeys[$movementId] ??= (string) Str::uuid());
+        $this->proposedSubmissionKeys[$movementId] = (string) Str::uuid();
         $this->record->refresh();
     }
 

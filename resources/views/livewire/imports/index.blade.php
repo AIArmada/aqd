@@ -14,10 +14,49 @@
             </form>
             <flux:text class="mt-3 text-sm">{{ __('promises.csv_help') }}</flux:text>
             @error('file')<flux:text role="alert" class="mt-2 text-red-700">{{ $message }}</flux:text>@enderror
+            <form wire:submit="extractUpload" class="mt-4 flex flex-col gap-3 border-t border-zinc-200/80 pt-4 sm:flex-row sm:items-end dark:border-zinc-700">
+                <div class="flex-1"><label for="extract-file" class="block text-sm font-medium">{{ __('app.extract_file') }}</label><input id="extract-file" wire:model="extractFile" type="file" accept=".txt,.pdf" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
+                <flux:select wire:model="extractSource" :label="__('app.extract_source')">
+                    <flux:select.option value="statement">{{ __('app.capture_sources.statement') }}</flux:select.option>
+                    <flux:select.option value="pdf">{{ __('app.capture_sources.pdf') }}</flux:select.option>
+                    <flux:select.option value="image">{{ __('app.capture_sources.image') }}</flux:select.option>
+                    <flux:select.option value="voice">{{ __('app.capture_sources.voice') }}</flux:select.option>
+                </flux:select>
+                <flux:button type="submit" wire:loading.attr="disabled">{{ __('app.extract_build') }}</flux:button>
+            </form>
+            <flux:text class="mt-2 text-sm">{{ __('app.extract_help') }}</flux:text>
+            @error('extractFile')<flux:text role="alert" class="mt-2 text-red-700">{{ $message }}</flux:text>@enderror
         </section>
     @endcan
 
     @can('createObligation', $profile)
+        <section class="app-card rounded-2xl p-5 sm:p-7">
+            <flux:heading size="lg">{{ __('app.offline_capture_title') }}</flux:heading>
+            <flux:text class="mt-1 text-sm">{{ __('app.offline_capture_intro') }}</flux:text>
+            <form id="offline-capture-form" data-url="{{ route('imports.capture.offline.store', $profile) }}" data-saved-message="{{ __('app.capture_add') }}" data-queued-message="{{ __('app.offline_queue_saved') }}" class="mt-4 grid gap-3 sm:grid-cols-3">
+                @csrf
+                <label class="block text-sm font-medium">{{ __('app.capture_party') }}<input name="partyName" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <label class="block text-sm font-medium">{{ __('app.capture_amount') }}<input name="amount" inputmode="decimal" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <label class="block text-sm font-medium">{{ __('app.capture_currency') }}<input name="currency" maxlength="3" value="{{ $profile->base_currency }}" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <label class="block text-sm font-medium">{{ __('app.capture_date') }}<input type="date" name="occurredOn" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <label class="block text-sm font-medium">{{ __('app.capture_direction') }}
+                    <select name="direction" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                        <option value="">{{ __('app.capture_unknown') }}</option>
+                        <option value="payable">{{ __('promises.directions.payable') }}</option>
+                        <option value="receivable">{{ __('promises.directions.receivable') }}</option>
+                    </select>
+                </label>
+                <label class="block text-sm font-medium">{{ __('app.capture_reference') }}<input name="externalReference" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <label class="block text-sm font-medium sm:col-span-3">{{ __('app.capture_subject') }}<input name="description" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
+                <input type="hidden" name="source" value="manual" />
+                <div class="flex items-center gap-3">
+                    <flux:button type="submit">{{ __('app.capture_add') }}</flux:button>
+                    <button type="button" id="offline-capture-sync" class="text-sm font-semibold text-emerald-700 hover:underline">{{ __('app.capture_sync_now') }}</button>
+                </div>
+            </form>
+            <p id="offline-capture-status" role="status" class="mt-2 text-sm text-emerald-700 dark:text-emerald-300"></p>
+        </section>
+
         <section class="app-card rounded-2xl p-5 sm:p-7">
             <flux:heading size="lg">{{ __('app.capture_title') }}</flux:heading>
             <flux:text class="mt-1 text-sm">{{ __('app.capture_intro') }}</flux:text>
@@ -119,9 +158,30 @@
                                     </flux:select>
                                     <div class="flex items-end"><flux:button type="submit">{{ __('app.capture_assign') }}</flux:button></div>
                                 </form>
+                                @if ($row->amount_minor !== null)
+                                    <form wire:submit="allocateRow('{{ $row->id }}')" class="grid gap-2">
+                                        <div class="text-sm font-medium">{{ __('app.split_title') }}</div>
+                                        @foreach ($splitRows[$row->id] ?? [['obligationId' => '', 'amount' => ''], ['obligationId' => '', 'amount' => '']] as $index => $split)
+                                            <div class="grid gap-2 sm:grid-cols-2" wire:key="split-{{ $row->id }}-{{ $index }}">
+                                                <flux:select wire:model="splitRows.{{ $row->id }}.{{ $index }}.obligationId" :label="__('app.capture_assign')">
+                                                    <flux:select.option value="">{{ __('app.capture_unknown') }}</flux:select.option>
+                                                    @foreach ($assignableObligations as $assignable)
+                                                        <flux:select.option value="{{ $assignable->id }}">{{ $assignable->title }} · {{ $assignable->moneySubject?->currency }}</flux:select.option>
+                                                    @endforeach
+                                                </flux:select>
+                                                <flux:input wire:model="splitRows.{{ $row->id }}.{{ $index }}.amount" :label="__('app.capture_amount')" inputmode="decimal" />
+                                            </div>
+                                        @endforeach
+                                        <div class="flex gap-2">
+                                            <flux:button type="button" wire:click="addSplitRow('{{ $row->id }}')">{{ __('app.split_add') }}</flux:button>
+                                            <flux:button type="submit" variant="primary">{{ __('app.split_allocate') }}</flux:button>
+                                        </div>
+                                    </form>
+                                @endif
                             @endif
                         @endcan
                         @error('row')<flux:text role="alert" class="text-red-700">{{ $message }}</flux:text>@enderror
+                        @error('allocations')<flux:text role="alert" class="text-red-700">{{ $message }}</flux:text>@enderror
                         @error('obligationId')<flux:text role="alert" class="text-red-700">{{ $message }}</flux:text>@enderror
                     </div>
                 @endforeach
