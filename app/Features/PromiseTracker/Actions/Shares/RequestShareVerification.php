@@ -19,10 +19,19 @@ final readonly class RequestShareVerification
 
     public const int MAX_ATTEMPTS = 5;
 
+    public const int MAX_RESENDS = 3;
+
+    public const int WINDOW_MINUTES = 60;
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly RecordWriteLock $writeLock,
     ) {}
+
+    public static function hashCode(RecordShare $share, string $code): string
+    {
+        return hash_hmac('sha256', $share->getKey().':'.$code, (string) config('app.key'));
+    }
 
     public function handle(RecordShare $share): void
     {
@@ -35,16 +44,34 @@ final readonly class RequestShareVerification
             if ($recipientParty === null) {
                 throw ValidationException::withMessages(['share' => 'This link is not addressed to a named recipient, so a verification code cannot be sent.']);
             }
-            $email = $this->recipientEmail($recipientParty->contacts);
+
+            $now = now();
+            $windowStartedAt = $lockedShare->verification_window_started_at;
+            $windowActive = $windowStartedAt !== null && $windowStartedAt->greaterThan($now->copy()->subMinutes(self::WINDOW_MINUTES));
+            $resends = $windowActive ? (int) $lockedShare->verification_resends : 0;
+            $attempts = $windowActive ? (int) $lockedShare->verification_attempts : 0;
+            if ($resends >= self::MAX_RESENDS) {
+                throw ValidationException::withMessages(['share' => 'Too many verification codes requested for this invitation. Wait before trying again.']);
+            }
+            if ($attempts >= self::MAX_ATTEMPTS) {
+                throw ValidationException::withMessages(['share' => 'Too many incorrect attempts for this invitation. Wait before requesting another code.']);
+            }
+
+            $email = $lockedShare->recipient_email_snapshot ?? $this->recipientEmail($recipientParty->contacts);
             if ($email === null) {
                 throw ValidationException::withMessages(['share' => 'The named recipient has no email address on file, so a verification code cannot be sent. Ask the recording profile to add one.']);
+            }
+            if ($lockedShare->recipient_email_snapshot === null) {
+                $lockedShare->forceFill(['recipient_email_snapshot' => $email]);
             }
 
             $code = (string) random_int(100000, 999999);
             $lockedShare->forceFill([
-                'verification_code_hash' => $this->hashCode($lockedShare, $code),
-                'verification_expires_at' => now()->addMinutes(self::CODE_MINUTES),
-                'verification_attempts' => 0,
+                'verification_code_hash' => self::hashCode($lockedShare, $code),
+                'verification_expires_at' => $now->addMinutes(self::CODE_MINUTES),
+                'verification_attempts' => $attempts,
+                'verification_resends' => $resends + 1,
+                'verification_window_started_at' => $windowActive ? $windowStartedAt : $now,
             ])->save();
 
             $this->activityLogger->record(
@@ -57,11 +84,6 @@ final readonly class RequestShareVerification
 
             Notification::route('mail', $email)->notify(new ShareVerificationCode($code, $record->title));
         });
-    }
-
-    private function hashCode(RecordShare $share, string $code): string
-    {
-        return hash('sha256', $share->getKey().':'.$code);
     }
 
     /** @param iterable<PartyContact> $contacts */

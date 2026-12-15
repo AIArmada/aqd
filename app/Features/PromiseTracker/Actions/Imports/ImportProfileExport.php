@@ -14,8 +14,6 @@ use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\DisputeAspect;
 use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -26,6 +24,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
+use App\Features\PromiseTracker\Domain\Enums\ProposalConsentLevel;
 use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
@@ -50,13 +49,13 @@ use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\TrustedContact;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
+use App\Features\PromiseTracker\Persistence\ProposalLifecycle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +74,7 @@ final readonly class ImportProfileExport
         private readonly AgreementSnapshot $agreementSnapshot,
         private readonly PrepareEvidenceUpload $prepareUpload,
         private readonly MoneyBalanceQuery $moneyBalanceQuery,
+        private readonly ProposalLifecycle $proposalLifecycle,
     ) {}
 
     public function handle(User $user, ImportProfileExportData $data): FinancialProfile
@@ -167,22 +167,6 @@ final readonly class ImportProfileExport
             'accepted_at' => now(),
         ]);
 
-        $entitlementData = $profilePayload['entitlement'] ?? null;
-        if (is_array($entitlementData)) {
-            $tier = EntitlementTier::tryFrom($this->requiredString($entitlementData, 'tier'));
-            $status = EntitlementStatus::tryFrom($this->requiredString($entitlementData, 'status'));
-            if ($tier === null || $status === null) {
-                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
-            }
-            ProfileEntitlement::query()->create([
-                'financial_profile_id' => $profile->getKey(),
-                'tier' => $tier,
-                'status' => $status,
-                'current_period_ends_at' => $this->optionalString($entitlementData, 'current_period_ends_at'),
-                'provider_reference' => $this->optionalString($entitlementData, 'provider_reference'),
-            ]);
-        }
-
         $partyIds = $this->restoreParties($profile, $user, $payload['parties']);
         $trustedContactIds = $this->restoreTrustedContacts($profile, $user, $payload['trusted_contacts']);
         $maps = [
@@ -198,6 +182,8 @@ final readonly class ImportProfileExport
         $pendingAllocations = [];
         $pendingChargeTerms = [];
         $pendingOccurrences = [];
+        /** @var list<array{0: RecordProposal, 1: ProposalKind, 2: array<string, mixed>}> $pendingSettlementTerms */
+        $pendingSettlementTerms = [];
 
         foreach ($payload['records'] as $recordData) {
             $oldRecordId = $this->requiredUuid($recordData, 'id');
@@ -229,7 +215,7 @@ final readonly class ImportProfileExport
                 }
             }
             $this->restoreRecordShares($record, $recordData, $user, $maps['obligations'], $partyIds, $maps['shares']);
-            $this->restoreRecordProposals($record, $recordData, $user, $maps['obligations'], $partyIds, $maps['shares'], $maps['proposals']);
+            $this->restoreRecordProposals($record, $recordData, $user, $maps['obligations'], $partyIds, $maps['shares'], $maps['proposals'], $pendingSettlementTerms);
         }
 
         $this->restoreLegacyAccessRequests($profile, $user, $payload['legacy_access_requests'], $trustedContactIds);
@@ -246,6 +232,31 @@ final readonly class ImportProfileExport
         $this->restoreOccurrenceLinks($pendingOccurrences, $maps['obligations']);
         $this->restoreInstalmentAllocations($pendingAllocations, $maps['movements'], $maps['instalments']);
         $this->restoreChargeTerms($pendingChargeTerms);
+        foreach ($pendingSettlementTerms as [$pendingProposal, $pendingKind, $rawTerms]) {
+            $pendingObligation = $pendingProposal->obligation;
+            $remappedTerms = $rawTerms;
+            if ($pendingKind === ProposalKind::TriPartySettlement) {
+                $remappedTerms = $this->remapSettlementTerms($rawTerms, $maps['obligations']);
+            } elseif ($pendingKind === ProposalKind::AlternateSettlement) {
+                $remappedTerms = $this->remapAlternateSettlementTerms($rawTerms, $maps['obligations']);
+            }
+            foreach (['required_from_party_id', 'required_to_party_id'] as $partyKey) {
+                $rawPartyId = $remappedTerms[$partyKey] ?? null;
+                if ($rawPartyId === null) {
+                    continue;
+                }
+                $mappedParty = is_string($rawPartyId) ? ($partyIds[$rawPartyId] ?? null) : null;
+                if (! $mappedParty instanceof Party) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+                $remappedTerms[$partyKey] = (string) $mappedParty->getKey();
+            }
+            $pendingProposal->forceFill([
+                'terms' => $remappedTerms,
+                'terms_hash' => $this->proposalLifecycle->termsHash($pendingObligation, $pendingKind, $remappedTerms),
+            ])->save();
+        }
+
         $this->restoreAttachments(
             $profile,
             $user,
@@ -444,6 +455,7 @@ final readonly class ImportProfileExport
             'kind' => $kind,
             'activated_at' => $this->optionalString($obligationData, 'activated_at'),
             'activation_note' => $this->optionalString($obligationData, 'activation_note'),
+            'pause_until_on' => $this->optionalString($obligationData, 'pause_until_on'),
         ]);
     }
 
@@ -870,10 +882,10 @@ final readonly class ImportProfileExport
                 'nominated_by' => $user->getKey(),
                 'name' => $this->requiredString($contactData, 'name'),
                 'email' => $this->requiredString($contactData, 'email'),
-                'status' => $status,
-                'verified_at' => $status === TrustedContactStatus::Verified ? $this->optionalString($contactData, 'verified_at') : null,
-                'last_reviewed_at' => $this->optionalString($contactData, 'last_reviewed_at'),
-                'review_due_at' => $this->optionalString($contactData, 'review_due_at'),
+                'status' => $status === TrustedContactStatus::Revoked ? TrustedContactStatus::Revoked : TrustedContactStatus::Nominated,
+                'verified_at' => null,
+                'last_reviewed_at' => null,
+                'review_due_at' => null,
             ]);
         }
 
@@ -895,13 +907,13 @@ final readonly class ImportProfileExport
             LegacyAccessRequest::query()->create([
                 'financial_profile_id' => $profile->getKey(),
                 'trusted_contact_id' => $contact->getKey(),
-                'status' => $status,
+                'status' => LegacyAccessStatus::Requested,
                 'reason' => $this->requiredString($requestData, 'reason'),
                 'proof_reference' => $this->requiredString($requestData, 'proof_reference'),
-                'access_expires_at' => $this->optionalString($requestData, 'access_expires_at'),
+                'access_expires_at' => null,
                 'decided_by' => null,
-                'decision_note' => $this->optionalString($requestData, 'decision_note'),
-                'decided_at' => $this->optionalString($requestData, 'decided_at'),
+                'decision_note' => null,
+                'decided_at' => null,
             ]);
         }
     }
@@ -979,6 +991,9 @@ final readonly class ImportProfileExport
                 'dispute_note' => $this->optionalString($shareData, 'dispute_note'),
                 'recipient_party_id' => $recipientParty?->getKey(),
                 'recipient_name' => $this->optionalString($shareData, 'recipient_name'),
+                'recipient_email_snapshot' => $this->optionalString($shareData, 'recipient_email_snapshot'),
+                'verification_resends' => is_int($shareData['verification_resends'] ?? null) ? $shareData['verification_resends'] : 0,
+                'verification_window_started_at' => $this->optionalString($shareData, 'verification_window_started_at'),
                 'verification_level' => $verification,
                 'verified_at' => $verification === ShareVerificationLevel::Verified ? $this->optionalString($shareData, 'verified_at') : null,
                 'disputed_aspect' => $aspect,
@@ -997,8 +1012,9 @@ final readonly class ImportProfileExport
      * @param  array<string, Party>  $partyIds
      * @param  array<string, RecordShare>  $shareMap
      * @param  array<string, RecordProposal>  $proposalMap
+     * @param  list<array{0: RecordProposal, 1: ProposalKind, 2: array<string, mixed>}>  $pendingSettlementTerms
      */
-    private function restoreRecordProposals(Record $record, array $recordData, User $user, array $obligations, array $partyIds, array $shareMap, array &$proposalMap): void
+    private function restoreRecordProposals(Record $record, array $recordData, User $user, array $obligations, array $partyIds, array $shareMap, array &$proposalMap, array &$pendingSettlementTerms): void
     {
         $created = [];
         foreach ($this->listOfArrays($recordData['proposals'] ?? null) as $proposalData) {
@@ -1041,10 +1057,6 @@ final readonly class ImportProfileExport
                 $originatorUserId = $user->getKey();
             }
 
-            if ($kind === ProposalKind::TriPartySettlement) {
-                $terms = $this->remapSettlementTerms($terms, $obligations);
-            }
-
             $proposal = $record->proposals()->create([
                 'obligation_id' => $obligation->getKey(),
                 'origin' => $origin,
@@ -1055,7 +1067,7 @@ final readonly class ImportProfileExport
                 'kind' => $kind,
                 'status' => $status,
                 'terms' => $terms,
-                'terms_hash' => $this->agreementSnapshot->hash(['obligation_id' => $obligation->getKey(), 'kind' => $kind->value, 'terms' => $terms]),
+                'terms_hash' => $this->proposalLifecycle->termsHash($obligation, $kind, $terms),
                 'rationale' => $this->optionalString($proposalData, 'rationale'),
                 'version' => $version,
                 'supersedes_id' => null,
@@ -1065,6 +1077,9 @@ final readonly class ImportProfileExport
                 'applied_at' => $this->optionalString($proposalData, 'applied_at'),
             ]);
             $this->restoreProposalConsents($proposal, $proposalData, $user, $partyIds, $shareMap);
+            /** @var array<string, mixed> $settlementTerms */
+            $settlementTerms = $terms;
+            $pendingSettlementTerms[] = [$proposal, $kind, $settlementTerms];
             $created[$oldId] = [$proposal, $proposalData['supersedes_id'] ?? null];
             $proposalMap[$oldId] = $proposal;
         }
@@ -1100,6 +1115,28 @@ final readonly class ImportProfileExport
     }
 
     /**
+     * @param  array<string, mixed>  $terms
+     * @param  array<string, Obligation>  $obligations
+     * @return array<string, mixed>
+     */
+    private function remapAlternateSettlementTerms(array $terms, array $obligations): array
+    {
+        foreach (['other_obligation_id', 'payable_obligation_id', 'receivable_obligation_id'] as $key) {
+            $raw = $terms[$key] ?? null;
+            if ($raw === null) {
+                continue;
+            }
+            $mapped = is_string($raw) ? ($obligations[$raw] ?? null) : null;
+            if (! $mapped instanceof Obligation) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $terms[$key] = (string) $mapped->getKey();
+        }
+
+        return $terms;
+    }
+
+    /**
      * @param  array<string, mixed>  $proposalData
      * @param  array<string, Party>  $partyIds
      * @param  array<string, RecordShare>  $shareMap
@@ -1107,7 +1144,7 @@ final readonly class ImportProfileExport
     private function restoreProposalConsents(RecordProposal $proposal, array $proposalData, User $user, array $partyIds, array $shareMap): void
     {
         foreach ($this->listOfArrays($proposalData['consents'] ?? null) as $consentData) {
-            $level = ShareVerificationLevel::tryFrom($this->requiredString($consentData, 'level'));
+            $level = ProposalConsentLevel::tryFrom($this->requiredString($consentData, 'level'));
             if ($level === null) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }

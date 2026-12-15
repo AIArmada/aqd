@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
@@ -26,8 +27,10 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
+use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\SettlementConsents;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -122,6 +125,7 @@ final class Show extends Component
         MessageTemplates $messageTemplates,
         HouseholdSplit $shareAllocator,
         HijriDatePresenter $hijriDatePresenter,
+        SettlementConsents $settlementConsents,
     ): View {
         abort_unless($this->record->profile_id === $this->profile->getKey() && Gate::allows('view', $this->record), 404);
 
@@ -239,7 +243,26 @@ final class Show extends Component
             'activities' => $recordActivity->forRecord($this->record),
             'recordStatus' => $recordStatus->fromStatuses($obligations->pluck('status')),
             'shares' => $this->record->shares()->latest('created_at')->get(),
-            'proposals' => $this->record->proposals()->latest('created_at')->limit(20)->get(),
+            'proposals' => $proposals = $this->record->proposals()->latest('created_at')->limit(20)->get(),
+            'proposalCandidates' => Obligation::query()
+                ->where('subject_type', SubjectType::Money->value)
+                ->whereHas('record', fn ($recordQuery) => $recordQuery->where('profile_id', $this->profile->getKey())->where('is_archived', false))
+                ->with(['record' => fn ($recordQuery) => $recordQuery->select(['id', 'title']), 'moneySubject'])
+                ->orderBy('record_id')
+                ->orderBy('id')
+                ->limit(50)
+                ->get(),
+            'settlementMissing' => $proposals->filter(static fn ($proposal): bool => $proposal->kind === ProposalKind::TriPartySettlement)
+                ->mapWithKeys(function ($proposal) use ($settlementConsents): array {
+                    $missingIds = $settlementConsents->missing($proposal);
+
+                    return [(string) $proposal->getKey() => Party::query()->whereIn('id', array_filter($missingIds, static fn (string $id): bool => Str::isUuid($id)))
+                        ->select(['id', 'display_name'])
+                        ->get()
+                        ->map(static fn (Party $party): array => ['party_id' => (string) $party->getKey(), 'name' => $party->display_name])
+                        ->values()
+                        ->all()];
+                })->all(),
             'canDeleteRecord' => $this->record->canBeDeleted(),
             'canRestartRecord' => $obligations->count() === 1,
             'messagePreview' => $message['message'],

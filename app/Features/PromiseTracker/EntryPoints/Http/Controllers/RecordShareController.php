@@ -18,6 +18,7 @@ use App\Features\PromiseTracker\Actions\Shares\ReportSharePayment;
 use App\Features\PromiseTracker\Actions\Shares\RequestShareVerification;
 use App\Features\PromiseTracker\Actions\Shares\RespondToShareProposal;
 use App\Features\PromiseTracker\Actions\Shares\VerifyShareVerification;
+use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\MoneyMovement;
@@ -97,18 +98,24 @@ final class RecordShareController extends Controller
     {
         $share = $this->shareForToken($token);
         $locale = $this->setShareLocale($share, $request->query('lang'));
-        $recordProposal = RecordProposal::query()->whereKey($proposal)->firstOrFail();
+        $recordProposal = RecordProposal::query()->where('record_id', $share->record_id)->whereKey($proposal)->firstOrFail();
         $response = (string) $request->input('response', 'accept');
-        $respond->handle($share, $recordProposal, ShareProposalResponseData::fromInput($request->all()), $response);
+        $responded = $respond->handle($share, $recordProposal, ShareProposalResponseData::fromInput($request->all()), $response);
 
-        return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', $response === 'decline' ? __('share.proposal_declined') : __('share.proposal_accepted'));
+        $message = match (true) {
+            $response === 'decline' => __('share.proposal_declined'),
+            $responded->effectiveStatus() === ProposalStatus::Sent => __('share.settlement_awaiting_consent'),
+            default => __('share.proposal_accepted'),
+        };
+
+        return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', $message);
     }
 
     public function counterProposal(string $token, string $proposal, Request $request, CounterShareProposal $counter): RedirectResponse
     {
         $share = $this->shareForToken($token);
         $locale = $this->setShareLocale($share, $request->query('lang'));
-        $recordProposal = RecordProposal::query()->whereKey($proposal)->firstOrFail();
+        $recordProposal = RecordProposal::query()->where('record_id', $share->record_id)->whereKey($proposal)->firstOrFail();
         $input = $request->all();
         $input['send'] = true;
         $counter->handle($share, $recordProposal, ShareProposalResponseData::fromInput($input), CreateRecordProposalData::fromInput($input));

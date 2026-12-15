@@ -198,6 +198,8 @@ test('billing webhook verifies signatures, applies idempotently and 503s when un
         'status' => 'active',
         'current_period_ends_at' => now()->addDays(30)->toIso8601String(),
         'provider_reference' => 'sub_123',
+        'sequence' => 1,
+        'occurred_at' => now()->toIso8601String(),
     ], JSON_THROW_ON_ERROR);
     $signature = hash_hmac('sha256', $payload, 'test-billing-secret');
 

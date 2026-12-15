@@ -324,10 +324,11 @@ final readonly class ProfileExport
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
+            $includeContinuity = $this->departedCreator || (string) $profile->owner_user_id === (string) $viewer->getKey();
             $this->writeBytes($handle, "\n],\n\"trusted_contacts\":[", $maxBytes);
-            $this->writeJsonRows($handle, $this->trustedContactRows($profile), $maxBytes);
+            $this->writeJsonRows($handle, $includeContinuity ? $this->trustedContactRows($profile) : [], $maxBytes);
             $this->writeBytes($handle, "],\n\"legacy_access_requests\":[", $maxBytes);
-            $this->writeJsonRows($handle, $this->legacyAccessRequestRows($profile), $maxBytes);
+            $this->writeJsonRows($handle, $includeContinuity ? $this->legacyAccessRequestRows($profile) : [], $maxBytes);
             $this->writeBytes($handle, "],\n\"attachments\":[", $maxBytes);
             $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $maxBytes);
             $this->writeBytes($handle, "],\n\"activity\":[", $maxBytes);
@@ -443,7 +444,7 @@ final readonly class ProfileExport
                 'timezone' => $profile->timezone,
                 'interest_free_mode' => $profile->interest_free_mode,
                 'show_hijri' => $profile->show_hijri,
-                'entitlement' => $this->entitlementData($profile),
+                'entitlement' => $this->departedCreator || (string) $profile->owner_user_id === (string) $viewer->getKey() ? $this->entitlementData($profile) : null,
             ],
             'totals' => $this->totals($profile, $viewer, $recordIds),
             ...($this->departedCreator ? ['private_directory' => $this->privateDirectory($profile, $viewer), 'recovery_scope' => 'departed_creator'] : []),
@@ -608,6 +609,9 @@ final readonly class ProfileExport
                 'dispute_note' => $share->dispute_note,
                 'recipient_party_id' => $share->recipient_party_id,
                 'recipient_name' => $share->recipient_name ?? $share->recipientParty?->display_name,
+                'recipient_email_snapshot' => $share->recipient_email_snapshot,
+                'verification_resends' => $share->verification_resends,
+                'verification_window_started_at' => $share->verification_window_started_at?->toIso8601String(),
                 'verification_level' => $share->verification_level->value,
                 'verified_at' => $share->verified_at?->toIso8601String(),
                 'disputed_aspect' => $share->disputed_aspect?->value,
@@ -676,6 +680,7 @@ final readonly class ProfileExport
             'activation_note' => $obligation->activation_note,
             'parent_obligation_id' => $obligation->parent_obligation_id,
             'occurrence_sequence' => $obligation->occurrence_sequence,
+            'pause_until_on' => $obligation->pause_until_on?->toDateString(),
             'recurrence' => $obligation->recurrence === null ? null : [
                 'frequency' => $obligation->recurrence->frequency->value,
                 'interval_count' => $obligation->recurrence->interval_count,

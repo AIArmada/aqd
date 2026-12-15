@@ -250,11 +250,14 @@ test('simultaneous profile proposals: accepting one supersedes the other and the
     expect(fn () => app(RespondToRecordProposal::class)->handle($owner, $first, 'accept'))
         ->toThrow(ValidationException::class);
 
-    app(RespondToRecordProposal::class)->handle($owner, $second, 'accept');
+    // Neither the originator nor another recording-profile member can accept
+    // a profile-originated proposal in-account; the invited recipient does.
+    $share = wavesVerifiedShare($owner, $record);
+    app(RespondToShareProposal::class)->handle($share, $second, ShareProposalResponseData::fromInput(['name' => 'Amina Binti Ali']), 'accept');
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Paused)
         ->and($first->fresh()->status)->toBe(ProposalStatus::Superseded);
 
-    expect(fn () => app(RespondToRecordProposal::class)->handle($member, $first, 'accept'))
+    expect(fn () => app(RespondToShareProposal::class)->handle($share, $first, ShareProposalResponseData::fromInput(['name' => 'Amina Binti Ali']), 'accept'))
         ->toThrow(ValidationException::class);
 });
 
@@ -280,7 +283,8 @@ test('partial forgiveness acceptance revalidates the balance and rolls back when
 
     app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(8000, 'MYR', today($profile->timezone)->toDateString()));
 
-    expect(fn () => app(RespondToRecordProposal::class)->handle($member, $proposal, 'accept'))
+    $share = wavesVerifiedShare($owner, $record);
+    expect(fn () => app(RespondToShareProposal::class)->handle($share, $proposal, ShareProposalResponseData::fromInput(['name' => 'Amina Binti Ali']), 'accept'))
         ->toThrow(ValidationException::class);
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Sent)
         ->and($obligation->moneyMovements()->where('entry', 'forgiveness')->exists())->toBeFalse();
@@ -290,7 +294,7 @@ test('partial forgiveness acceptance revalidates the balance and rolls back when
         'amount' => '20.00',
         'currency' => 'MYR',
     ]));
-    app(RespondToRecordProposal::class)->handle($member, $fitting, 'accept');
+    app(RespondToShareProposal::class)->handle($share, $fitting, ShareProposalResponseData::fromInput(['name' => 'Amina Binti Ali']), 'accept');
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Settled);
 });
 
@@ -336,7 +340,8 @@ test('revised instalments proposal acceptance regenerates the schedule exactly o
         'frequency' => 'monthly',
         'firstDueOn' => today()->addDays(15)->toDateString(),
     ]));
-    app(RespondToRecordProposal::class)->handle($member, $proposal, 'accept');
+    $share = wavesVerifiedShare($owner, $record);
+    app(RespondToShareProposal::class)->handle($share, $proposal, ShareProposalResponseData::fromInput(['name' => 'Amina Binti Ali']), 'accept');
 
     $instalments = $obligation->instalments()->orderBy('sequence')->get();
     expect($instalments)->toHaveCount(4)

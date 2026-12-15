@@ -26,6 +26,8 @@ use Illuminate\Validation\ValidationException;
  * @property ShareVerificationLevel $verification_level
  * @property DisputeAspect|null $disputed_aspect
  * @property Carbon|null $verified_at
+ * @property string|null $recipient_email_snapshot
+ * @property Carbon|null $verification_window_started_at
  * @property Carbon|null $verification_expires_at
  * @property Carbon|null $last_accessed_at
  * @property Carbon|null $disputed_resolved_at
@@ -48,6 +50,7 @@ final class RecordShare extends Model
         'recipient_party_id', 'recipient_name', 'last_accessed_at', 'access_count',
         'disputed_aspect', 'disputed_amount_minor', 'disputed_currency', 'disputed_claimed_on',
         'verification_level', 'verification_code_hash', 'verification_expires_at', 'verification_attempts', 'verified_at',
+        'recipient_email_snapshot', 'verification_resends', 'verification_window_started_at',
         'disputed_resolved_at', 'disputed_resolved_by', 'dispute_resolution_note',
     ];
 
@@ -70,6 +73,8 @@ final class RecordShare extends Model
             'verification_level' => ShareVerificationLevel::class,
             'verification_expires_at' => 'datetime',
             'verification_attempts' => 'integer',
+            'verification_resends' => 'integer',
+            'verification_window_started_at' => 'datetime',
             'verified_at' => 'datetime',
             'disputed_resolved_at' => 'datetime',
         ];
@@ -113,6 +118,9 @@ final class RecordShare extends Model
     {
         if (! $this->verification_level->isVerified()) {
             throw ValidationException::withMessages(['share' => 'Confirm the code sent to the named recipient before accepting changes. Acknowledging or reporting a claim does not verify your identity.']);
+        }
+        if (session('record_share_verified.'.$this->getKey()) !== true) {
+            throw ValidationException::withMessages(['share' => 'Verification must be completed in this browser session before responding. A copied link alone does not carry verification.']);
         }
     }
 

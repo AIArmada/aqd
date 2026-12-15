@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Continuity;
 
 use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
+use App\Features\PromiseTracker\Domain\Continuity\OtpCodeHasher;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Models\TrustedContact;
@@ -18,11 +19,15 @@ final readonly class RequestLegacyAccess
 {
     public const int CODE_MINUTES = 10;
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly OtpCodeHasher $otpHasher) {}
 
     public function handle(TrustedContact $contact, LegacyAccessRequestData $data): LegacyAccessRequest
     {
-        return DB::transaction(function () use ($contact, $data): LegacyAccessRequest {
+        $code = (string) random_int(100000, 999999);
+        $recipientEmail = null;
+        $profileName = null;
+
+        $request = DB::transaction(function () use ($contact, $data, $code, &$recipientEmail, &$profileName): LegacyAccessRequest {
             $locked = TrustedContact::query()->whereKey($contact->getKey())->lockForUpdate()->firstOrFail();
             $locked->loadMissing('profile');
 
@@ -46,9 +51,8 @@ final readonly class RequestLegacyAccess
                 'proof_reference' => $data->proofReference,
             ]);
 
-            $code = (string) random_int(100000, 999999);
             $request->forceFill([
-                'verification_code_hash' => hash('sha256', $request->getKey().':'.$code),
+                'verification_code_hash' => $this->otpHasher->hash((string) $request->getKey(), $code),
                 'verification_expires_at' => now()->addMinutes(self::CODE_MINUTES),
                 'verification_attempts' => 0,
             ])->save();
@@ -61,9 +65,14 @@ final readonly class RequestLegacyAccess
                 after: ['trusted_contact_id' => $locked->getKey(), 'proof_reference' => $data->proofReference],
             );
 
-            Notification::route('mail', $locked->email)->notify(new ContinuityVerificationCode($code, $locked->profile->name));
+            $recipientEmail = $locked->email;
+            $profileName = $locked->profile->name;
 
             return $request->refresh();
         });
+
+        Notification::route('mail', $recipientEmail)->notify(new ContinuityVerificationCode($code, (string) $profileName));
+
+        return $request;
     }
 }

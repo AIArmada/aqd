@@ -5,6 +5,9 @@
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white">{{ __('legacy.handover_title') }}</h1>
             <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-300">{{ __('legacy.handover_intro') }}</p>
             <p class="mt-2 text-xs text-zinc-500">{{ __('legacy.legal_note') }}</p>
+            @if ($truncated ?? false)
+                <p class="mt-2 text-sm text-amber-700 dark:text-amber-300" role="status">{{ __('legacy.handover_truncated') }}</p>
+            @endif
         </section>
 
         @forelse ($records as $record)
