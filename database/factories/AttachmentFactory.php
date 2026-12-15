@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\User;
@@ -31,6 +32,7 @@ class AttachmentFactory extends Factory
             'mime' => 'application/pdf',
             'size_bytes' => 1024,
             'category' => AttachmentCategory::Other,
+            'quarantine_status' => QuarantineStatus::ScanClean,
             'recorded_by' => User::factory(),
             'created_at' => now(),
         ];

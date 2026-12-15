@@ -30,7 +30,7 @@ final readonly class CaptureItemData
         if ($this->partyName === null) {
             $unknowns[] = 'party';
         }
-        if ($this->amount === null) {
+        if ($this->amount === null || $this->currency === null) {
             $unknowns[] = 'amount';
         }
         if ($this->currency === null) {

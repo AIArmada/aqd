@@ -28,7 +28,7 @@ return new class extends Migration
             $table->char('content_hash', 64)->nullable();
             $table->string('provenance', 30)->default(EvidenceProvenance::SupportingDocument->value);
             $table->boolean('is_shared')->default(false);
-            $table->string('quarantine_status', 20)->default(QuarantineStatus::SignatureChecked->value);
+            $table->string('quarantine_status', 20)->default(QuarantineStatus::Pending->value);
             $table->uuid('recorded_by');
             $table->timestamp('created_at');
             $table->timestamp('deleted_at')->nullable();

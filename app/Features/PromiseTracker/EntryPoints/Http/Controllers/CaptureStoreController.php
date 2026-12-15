@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 
 use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
 use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\User;
@@ -57,6 +58,7 @@ final class CaptureStoreController extends Controller
             ->whereHas('batch', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey())->where('created_by', $user->getKey()))
             ->firstOrFail();
         $originalPath = $captureRow->original_path;
+        abort_unless($captureRow->original_quarantine_status === QuarantineStatus::ScanClean, 404);
         abort_unless($originalPath !== null && Storage::disk('private')->exists($originalPath), 404);
 
         return Storage::disk('private')->download($originalPath, 'capture-original', [

@@ -37,6 +37,7 @@ return [
     'nominate_name' => 'Nama penuh',
     'nominate_email' => 'Alamat e-mel',
     'nominate' => 'Calonkan kenalan kepercayaan',
+    'resend_code' => 'Hantar semula kod',
     'revoke' => 'Batalkan',
     'review' => 'Tandakan disemak',
     'review_due' => 'Semakan tamat :date',

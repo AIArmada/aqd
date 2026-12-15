@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use Database\Factories\ImportRowFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property array<int, string> $allocated_movement_ids
  * @property array<string, string> $field_provenance
  * @property string|null $original_path
+ * @property QuarantineStatus $original_quarantine_status
+ * @property string|null $amount_major
  * @property-read ImportBatch $batch
  */
 final class ImportRow extends Model
@@ -34,7 +37,7 @@ final class ImportRow extends Model
     protected $fillable = [
         'import_batch_id', 'occurred_on', 'amount_minor', 'currency', 'description', 'status',
         'source', 'external_reference', 'row_hash', 'confidence_bps', 'unknown_fields', 'party_name', 'direction', 'locale',
-        'suggested_obligation_id', 'suggested_entry', 'matched_movement_id', 'allocated_movement_ids', 'field_provenance', 'original_path',
+        'suggested_obligation_id', 'suggested_entry', 'matched_movement_id', 'allocated_movement_ids', 'field_provenance', 'original_path', 'original_quarantine_status', 'amount_major',
     ];
 
     protected function casts(): array
@@ -46,6 +49,7 @@ final class ImportRow extends Model
             'unknown_fields' => 'array',
             'allocated_movement_ids' => 'array',
             'field_provenance' => 'array',
+            'original_quarantine_status' => QuarantineStatus::class,
             'status' => ImportRowStatus::class,
         ];
     }

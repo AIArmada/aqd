@@ -148,6 +148,15 @@ new #[Title('Profile settings')] class extends Component {
         unset($this->trustedContacts);
     }
 
+    public function resendTrustedContact(string $contactId): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\PromiseTracker\Actions\Continuity\ResendTrustedContactVerification::class)->handle($user, $contact);
+        unset($this->trustedContacts);
+    }
+
     public function reviewTrustedContact(string $contactId): void
     {
         $user = Auth::user();
@@ -398,6 +407,9 @@ new #[Title('Profile settings')] class extends Component {
                         <span class="flex gap-2">
                             @if ($contact['can_request_url'])
                                 <a class="underline" href="{{ $contact['can_request_url'] }}">{{ __('legacy.request_title') }}</a>
+                            @endif
+                            @if ($contact['status'] === 'nominated')
+                                <button type="button" wire:click="resendTrustedContact('{{ $contact['id'] }}')" class="underline">{{ __('legacy.resend_code') }}</button>
                             @endif
                             @if ($contact['status'] === 'verified')
                                 <button type="button" wire:click="reviewTrustedContact('{{ $contact['id'] }}')" class="underline">{{ __('legacy.review') }}</button>

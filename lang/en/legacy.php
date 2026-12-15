@@ -37,6 +37,7 @@ return [
     'nominate_name' => 'Full name',
     'nominate_email' => 'Email address',
     'nominate' => 'Nominate trusted contact',
+    'resend_code' => 'Resend code',
     'revoke' => 'Revoke',
     'review' => 'Mark reviewed',
     'review_due' => 'Review due :date',

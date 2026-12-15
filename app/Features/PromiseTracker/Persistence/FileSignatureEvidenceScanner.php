@@ -13,7 +13,7 @@ final readonly class FileSignatureEvidenceScanner implements EvidenceScanner
     {
         $handle = @fopen($path, 'rb');
         if ($handle === false) {
-            return QuarantineStatus::Rejected;
+            return QuarantineStatus::ScanRejected;
         }
         try {
             $head = fread($handle, 8192);
@@ -21,14 +21,14 @@ final readonly class FileSignatureEvidenceScanner implements EvidenceScanner
             fclose($handle);
         }
         if ($head === false || $head === '') {
-            return QuarantineStatus::Rejected;
+            return QuarantineStatus::ScanRejected;
         }
 
         $detected = $this->detect($head);
 
         return match (true) {
             $detected === null => QuarantineStatus::Pending,
-            $mime !== null && $mime !== '' && ! $this->mimeMatches($detected, $mime) => QuarantineStatus::Rejected,
+            $mime !== null && $mime !== '' && ! $this->mimeMatches($detected, $mime) => QuarantineStatus::ScanRejected,
             default => QuarantineStatus::SignatureChecked,
         };
     }

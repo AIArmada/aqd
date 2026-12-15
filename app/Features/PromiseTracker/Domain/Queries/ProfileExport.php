@@ -114,6 +114,7 @@ final readonly class ProfileExport
     public function attachmentFiles(FinancialProfile $profile, User $viewer, array $recordIds): iterable
     {
         return $this->attachmentQuery($profile, $viewer, $recordIds)
+            ->where('attachments.quarantine_status', '!=', 'scan_rejected')
             ->oldest('created_at')
             ->oldest('id')
             ->lazy(200);
@@ -788,6 +789,7 @@ final readonly class ProfileExport
     private function attachmentManifest(FinancialProfile $profile, User $viewer, array $recordIds): Generator
     {
         foreach ($this->attachmentQuery($profile, $viewer, $recordIds)
+            ->where('attachments.quarantine_status', '!=', 'scan_rejected')
             ->oldest('created_at')
             ->oldest('id')
             ->lazy(200) as $attachment) {

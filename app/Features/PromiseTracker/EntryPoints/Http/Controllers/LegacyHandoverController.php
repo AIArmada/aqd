@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Continuity\RequestLegacyAccess;
 use App\Features\PromiseTracker\Actions\Continuity\VerifyLegacyAccessRequest;
 use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
 use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
+use App\Features\PromiseTracker\Domain\Attachments\AttachmentDownloadPolicy;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -82,7 +83,7 @@ final class LegacyHandoverController extends Controller
         $evidence = app(AttachmentVisibilityQuery::class)
             ->forRecords($profile, clone $markedRecordIds, false)
             ->where('attachments.is_shared', true)
-            ->where('attachments.quarantine_status', 'signature_checked')
+            ->whereIn('attachments.quarantine_status', ['signature_checked', 'scan_clean'])
             ->latest('attachments.created_at')
             ->limit(1000)
             ->get();
@@ -165,8 +166,9 @@ final class LegacyHandoverController extends Controller
             ->whereKey($attachment)
             ->where('profile_id', $accessRequest->financial_profile_id)
             ->where('is_shared', true)
-            ->where('quarantine_status', 'signature_checked')
+            ->whereIn('quarantine_status', ['signature_checked', 'scan_clean'])
             ->firstOrFail();
+        abort_unless(app(AttachmentDownloadPolicy::class)->canDownload($file), 404);
 
         $parent = $file->attachable;
         $recordId = match (true) {
