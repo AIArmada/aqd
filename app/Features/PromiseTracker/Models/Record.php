@@ -30,12 +30,13 @@ final class Record extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['title', 'note', 'is_archived', 'created_by', 'visibility'];
+    protected $fillable = ['title', 'note', 'is_archived', 'is_handover_shared', 'created_by', 'visibility'];
 
     protected function casts(): array
     {
         return [
             'is_archived' => 'boolean',
+            'is_handover_shared' => 'boolean',
             'visibility' => RecordVisibility::class,
         ];
     }
@@ -69,6 +70,12 @@ final class Record extends Model
     public function shares(): HasMany
     {
         return $this->hasMany(RecordShare::class);
+    }
+
+    /** @return HasMany<RecordProposal, $this> */
+    public function proposals(): HasMany
+    {
+        return $this->hasMany(RecordProposal::class);
     }
 
     /** @return BelongsTo<User, $this> */

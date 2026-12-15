@@ -106,6 +106,18 @@ final readonly class Money
         return MoneyFormatter::formatMinor($amountMinor, StringNormalizer::uppercase($currency));
     }
 
+    public static function majorString(int $amountMinor, string $currency): string
+    {
+        $precision = self::precisionFor($currency);
+        $digits = (string) $amountMinor;
+        if ($precision === 0) {
+            return $digits;
+        }
+        $digits = str_pad($digits, $precision + 1, '0', STR_PAD_LEFT);
+
+        return substr($digits, 0, -$precision).'.'.substr($digits, -$precision);
+    }
+
     public function format(): string
     {
         return MoneyFormatter::formatMinor($this->amountMinor, $this->currency);

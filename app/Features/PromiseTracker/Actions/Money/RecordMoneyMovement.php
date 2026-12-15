@@ -36,6 +36,7 @@ final readonly class RecordMoneyMovement
                 'note' => $data->note,
                 'clamp_to_outstanding' => $data->clampToOutstanding,
                 'calculation' => $data->calculation,
+                'source_reference' => $data->sourceReference,
             ],
             fn (): MoneyMovement => $this->writer->handle($user, $obligation, $data),
             fn (MoneyMovement $movement): array => ['movement_id' => (string) $movement->getKey()],

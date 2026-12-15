@@ -78,7 +78,6 @@ return [
     'add_another_like_this' => 'Add another like this',
     'message' => 'Message',
     'message_review' => 'Review the message before copying or opening WhatsApp. Nothing is sent automatically.',
-    'request_pause' => 'Request pause',
     'template' => 'Template',
     'language' => 'Language',
     'preview' => 'Preview',

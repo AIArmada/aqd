@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
@@ -247,12 +248,19 @@ final readonly class ConfirmedMovementWriter
             ]);
         }
 
+        $verificationLevel = VerificationLevel::tryFrom(is_string($calculation['verification_level'] ?? null) ? $calculation['verification_level'] : '') ?? VerificationLevel::Unverified;
+        if ($verificationLevel === VerificationLevel::ExternalVerified) {
+            $verificationLevel = VerificationLevel::Unverified;
+        }
+
         $movement = $lockedObligation->moneyMovements()->create([
             'entry' => $entry,
             'amount_minor' => $amountMinor,
             'currency' => $currency,
             'occurred_on' => $data->occurredOn,
             'status' => MovementStatus::Confirmed,
+            'verification_level' => $verificationLevel,
+            'source_reference' => $data->sourceReference,
             'note' => $data->note,
             'calculation' => $calculation,
             'recorded_by' => $user->getKey(),

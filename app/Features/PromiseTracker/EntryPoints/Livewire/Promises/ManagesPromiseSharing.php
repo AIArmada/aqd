@@ -7,7 +7,6 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Promises;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
 use App\Features\PromiseTracker\Actions\Shares\RevokeRecordShare;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 
@@ -37,11 +36,5 @@ trait ManagesPromiseSharing
         $share = $this->record->shares()->whereKey($shareId)->firstOrFail();
         $revokeRecordShare->handle($this->user(), $share);
         $this->record->refresh();
-    }
-
-    public function requestPauseMessage(): void
-    {
-        Gate::authorize('update', $this->record);
-        $this->messageTemplate = 'hardship_request';
     }
 }

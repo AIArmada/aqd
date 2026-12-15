@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Actions\Records\ArchiveRecord;
 use App\Features\PromiseTracker\Actions\Records\DeleteRecord;
 use App\Features\PromiseTracker\Actions\Records\RestoreRecord;
 use App\Features\PromiseTracker\Actions\Records\SaveNote;
+use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
 use App\Features\PromiseTracker\Actions\Records\SetRecordVisibility;
 use App\Features\PromiseTracker\Actions\Records\UpdatePromiseDetails;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -59,6 +60,11 @@ trait ManagesPromiseDetails
         $this->record = $setRecordVisibility->handle($user, $this->record, SetRecordVisibilityData::fromInput([
             'visibility' => $this->visibility->value,
         ]));
+    }
+
+    public function toggleHandoverDisclosure(SetRecordHandoverDisclosure $setHandoverDisclosure): void
+    {
+        $this->record = $setHandoverDisclosure->handle($this->user(), $this->record, ! $this->record->is_handover_shared);
     }
 
     public function saveNote(SaveNote $saveNote): void

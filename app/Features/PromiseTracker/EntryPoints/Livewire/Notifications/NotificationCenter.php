@@ -139,6 +139,12 @@ final class NotificationCenter extends Component
                 NotificationType::ReminderDue => (string) ($data['title'] ?? $record->title),
                 NotificationType::ShareAcknowledged => __('app.share_acknowledged_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
                 NotificationType::ShareDisputed => __('app.share_disputed_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalSent => __('app.proposal_sent_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalAccepted => __('app.proposal_accepted_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalDeclined => __('app.proposal_declined_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalCountered => __('app.proposal_countered_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
+                NotificationType::ProposalExpired => __('app.proposal_expired_notice'),
+                NotificationType::SharePaymentReported => __('app.share_payment_reported_notice', ['name' => (string) ($data['actor_name'] ?? __('app.unknown_sender'))]),
             };
 
             return [

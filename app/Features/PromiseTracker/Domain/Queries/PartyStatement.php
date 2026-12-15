@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
@@ -61,7 +62,7 @@ final readonly class PartyStatement
         }
 
         $obligationIds = (clone $obligations)->select('obligations.id');
-        foreach (MoneyMovement::query()->whereIn('obligation_id', clone $obligationIds)->with('obligation')->lazyById(200) as $movement) {
+        foreach (MoneyMovement::query()->whereIn('obligation_id', clone $obligationIds)->whereIn('status', [MovementStatus::Confirmed->value, MovementStatus::Voided->value])->with('obligation')->lazyById(200) as $movement) {
             CsvRowWriter::write($handle, ['movement', $movement->getKey(), $movement->obligation->record_id, $movement->obligation_id, $movement->entry->value, $movement->obligation->direction->value, $movement->status->value, $movement->currency, $movement->amount_minor, $movement->occurred_on->toDateString(), '', '', 'whole_obligation'], ProfileExport::MAX_SYNC_BYTES);
         }
         foreach (QuantityReturn::query()->whereIn('obligation_id', clone $obligationIds)->with(['obligation.quantitySubject'])->lazyById(200) as $return) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AcceptInvitationController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AttachmentController;
+use App\Features\PromiseTracker\EntryPoints\Http\Controllers\LegacyHandoverController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\LocaleController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PartyStatementController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PrivateImportsExportController;
@@ -71,6 +72,45 @@ Route::middleware('web')->prefix('/')->group(function (): void {
         Route::post('dispute', [RecordShareController::class, 'dispute'])
             ->middleware('throttle:10,1')
             ->name('dispute');
+        Route::post('verification/request', [RecordShareController::class, 'requestVerification'])
+            ->middleware('throttle:3,1')
+            ->name('verification.request');
+        Route::post('verification/verify', [RecordShareController::class, 'verifyVerification'])
+            ->middleware('throttle:10,1')
+            ->name('verification.verify');
+        Route::post('proposals/{proposal}/respond', [RecordShareController::class, 'respondProposal'])
+            ->middleware('throttle:10,1')
+            ->name('proposals.respond');
+        Route::post('proposals/{proposal}/counter', [RecordShareController::class, 'counterProposal'])
+            ->middleware('throttle:10,1')
+            ->name('proposals.counter');
+        Route::post('payments/report', [RecordShareController::class, 'reportPayment'])
+            ->middleware('throttle:10,1')
+            ->name('payments.report');
+        Route::get('evidence/{attachment}', [RecordShareController::class, 'evidence'])
+            ->middleware('throttle:30,1')
+            ->name('evidence.download');
+    });
+
+    Route::prefix('legacy')->name('legacy.')->group(function (): void {
+        Route::get('contacts/{contact}/request', [LegacyHandoverController::class, 'requestForm'])
+            ->middleware('throttle:30,1')
+            ->name('request.form');
+        Route::post('contacts/{contact}/request', [LegacyHandoverController::class, 'submitRequest'])
+            ->middleware('throttle:3,1')
+            ->name('request.submit');
+        Route::get('requests/{request}', [LegacyHandoverController::class, 'status'])
+            ->middleware('throttle:30,1')
+            ->name('status');
+        Route::post('requests/{request}/verify', [LegacyHandoverController::class, 'verify'])
+            ->middleware('throttle:10,1')
+            ->name('verify');
+        Route::get('handover/{request}', [LegacyHandoverController::class, 'handover'])
+            ->middleware('throttle:30,1')
+            ->name('handover');
+        Route::get('handover/{request}/evidence/{attachment}', [LegacyHandoverController::class, 'evidence'])
+            ->middleware('throttle:30,1')
+            ->name('evidence.download');
     });
 
     Route::middleware(['auth', 'verified'])->group(function (): void {
@@ -104,6 +144,7 @@ Route::middleware('web')->prefix('/')->group(function (): void {
             Route::get('/', PeopleIndex::class)->name('index');
             Route::get('{party}', PartyShow::class)->scopeBindings()->name('show');
             Route::get('{party}/statement', PartyStatementController::class)->scopeBindings()->middleware('throttle:10,1')->name('statement');
+            Route::get('{party}/statement.pdf', [PartyStatementController::class, 'pdf'])->scopeBindings()->middleware('throttle:10,1')->name('statement.pdf');
         });
         Route::name('members.')->group(function (): void {
             Route::get('p/{profile}/settings/members', MembersIndex::class)->name('index');

@@ -55,7 +55,7 @@ test('explicitly reviewed deletion removes the account and credentials while pre
     $share = app(CreateRecordShare::class)->handle($user, $record, CreateRecordShareData::fromInput([]));
     $snapshot = app(AgreementSnapshot::class);
     $acknowledged = app(AcknowledgeShare::class)->handle($share['share'], AcknowledgeShareData::fromInput([
-        'name' => 'Counterparty',
+        'name' => 'Retained financial facts',
         'agreementHash' => $snapshot->hash($snapshot->forRecord($record)),
     ]));
     $evidence = Attachment::factory()->create([

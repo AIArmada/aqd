@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
+
+use App\Features\PromiseTracker\Actions\Continuity\RequestLegacyAccess;
+use App\Features\PromiseTracker\Actions\Continuity\VerifyLegacyAccessRequest;
+use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
+use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
+use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
+use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
+use App\Features\PromiseTracker\Models\Attachment;
+use App\Features\PromiseTracker\Models\LegacyAccessRequest;
+use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\QuantityReturn;
+use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\TrustedContact;
+use Illuminate\Contracts\View\View as ViewResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+final class LegacyHandoverController extends Controller
+{
+    public function requestForm(string $contact): ViewResponse
+    {
+        $trustedContact = TrustedContact::query()->whereKey($contact)->firstOrFail();
+        abort_unless($trustedContact->reviewIsCurrent(), 403);
+
+        return View::make('legacy.request', ['contact' => $trustedContact]);
+    }
+
+    public function submitRequest(string $contact, Request $request, RequestLegacyAccess $requestLegacyAccess): RedirectResponse
+    {
+        $trustedContact = TrustedContact::query()->whereKey($contact)->firstOrFail();
+        $created = $requestLegacyAccess->handle($trustedContact, LegacyAccessRequestData::fromInput($request->all()));
+
+        return redirect()->route('legacy.status', ['request' => $created->getKey()])->with('legacy-message', __('legacy.code_sent'));
+    }
+
+    public function status(string $request): ViewResponse
+    {
+        $accessRequest = LegacyAccessRequest::query()->whereKey($request)->with(['trustedContact', 'profile'])->firstOrFail();
+        $this->expireIfNeeded($accessRequest);
+        $sessionMatches = session('legacy_access_request_id') === $accessRequest->getKey();
+
+        return View::make('legacy.status', [
+            'request' => $accessRequest,
+            'status' => $accessRequest->effectiveStatus(),
+            'sessionMatches' => $sessionMatches,
+        ]);
+    }
+
+    public function verify(string $request, Request $httpRequest, VerifyLegacyAccessRequest $verify): RedirectResponse
+    {
+        $accessRequest = LegacyAccessRequest::query()->whereKey($request)->firstOrFail();
+        $verify->handle($accessRequest, ShareVerificationData::fromInput($httpRequest->all()));
+        session(['legacy_access_request_id' => $accessRequest->getKey()]);
+
+        return redirect()->route('legacy.status', ['request' => $accessRequest->getKey()]);
+    }
+
+    public function handover(string $request, MoneyBalanceQuery $moneyBalanceQuery): ViewResponse
+    {
+        $accessRequest = $this->authorizedRequest($request);
+        $profile = $accessRequest->profile;
+
+        $records = Record::query()
+            ->where('profile_id', $profile->getKey())
+            ->where('is_handover_shared', true)
+            ->with(['partyLinks.party', 'obligations.moneySubject', 'obligations.moneyMovements', 'obligations.quantityReturns'])
+            ->orderBy('title')
+            ->get();
+
+        $obligationIds = array_values(array_map(static fn (mixed $id): string => (string) $id, $records->flatMap(fn (Record $record): array => $record->obligations->modelKeys())->all()));
+        $balances = $moneyBalanceQuery->forObligations($obligationIds);
+        $handoverRecordIds = $records->modelKeys();
+
+        $evidence = Attachment::query()
+            ->where('profile_id', $profile->getKey())
+            ->where('is_shared', true)
+            ->latest('created_at')
+            ->limit(100)
+            ->get()
+            ->filter(function (Attachment $file) use ($handoverRecordIds): bool {
+                $parent = $file->attachable;
+
+                return ($parent instanceof Record && in_array($parent->getKey(), $handoverRecordIds, true))
+                    || ($parent instanceof Obligation && in_array($parent->record_id, $handoverRecordIds, true))
+                    || ($parent instanceof MoneyMovement && in_array($parent->obligation->record_id, $handoverRecordIds, true))
+                    || ($parent instanceof QuantityReturn && in_array($parent->obligation->record_id, $handoverRecordIds, true));
+            })
+            ->values();
+
+        return View::make('legacy.handover', [
+            'request' => $accessRequest,
+            'records' => $records->map(fn (Record $record): array => [
+                'title' => $record->title,
+                'is_archived' => $record->is_archived,
+                'guarantors' => $record->partyLinks->where('role', PartyRole::Guarantor)->map(fn ($link): ?string => $link->party?->display_name)->filter()->values()->all(),
+                'obligations' => $record->obligations->map(fn (Obligation $obligation): array => [
+                    'title' => $obligation->title,
+                    'direction' => $obligation->direction->value,
+                    'status' => $obligation->status->value,
+                    'due_on' => $obligation->due_on?->format('d M Y'),
+                    'currency' => $obligation->moneySubject?->currency,
+                    'balance' => $balances[(string) $obligation->getKey()] ?? [],
+                    'last_confirmed_on' => $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->status === MovementStatus::Confirmed)->max('occurred_on')?->format('d M Y'),
+                    'movements' => $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->status === MovementStatus::Confirmed)->map(static fn (MoneyMovement $movement): array => [
+                        'entry' => $movement->entry->value,
+                        'amount_minor' => $movement->amount_minor,
+                        'currency' => $movement->currency,
+                        'occurred_on' => $movement->occurred_on->format('d M Y'),
+                    ])->values()->all(),
+                ])->values()->all(),
+            ])->values()->all(),
+            'evidence' => $evidence->map(static fn (Attachment $file): array => [
+                'id' => $file->getKey(),
+                'category' => $file->category,
+                'provenance' => $file->provenance,
+                'created_at' => $file->created_at->format('d M Y'),
+            ])->values()->all(),
+        ]);
+    }
+
+    public function evidence(string $request, string $attachment): RedirectResponse|StreamedResponse
+    {
+        $accessRequest = $this->authorizedRequest($request);
+        $file = Attachment::query()
+            ->whereKey($attachment)
+            ->where('profile_id', $accessRequest->financial_profile_id)
+            ->where('is_shared', true)
+            ->firstOrFail();
+
+        $parent = $file->attachable;
+        $recordId = match (true) {
+            $parent instanceof Record => $parent->getKey(),
+            $parent instanceof Obligation => $parent->record_id,
+            $parent instanceof MoneyMovement => $parent->obligation->record_id,
+            $parent instanceof QuantityReturn => $parent->obligation->record_id,
+            default => null,
+        };
+        abort_unless(is_string($recordId) && Record::query()->whereKey($recordId)->where('is_handover_shared', true)->exists(), 404);
+
+        if ($file->link_url !== null) {
+            return redirect()->away($file->link_url)
+                ->header('Cache-Control', 'private, no-store')
+                ->header('Referrer-Policy', 'no-referrer');
+        }
+
+        abort_unless($file->disk_path !== null && Storage::disk('private')->exists($file->disk_path), 404);
+        $extension = pathinfo($file->original_name, PATHINFO_EXTENSION);
+
+        return Storage::disk('private')->download(
+            $file->disk_path,
+            $extension === '' ? 'evidence' : 'evidence.'.$extension,
+            [
+                'Content-Type' => $file->mime ?? 'application/octet-stream',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+        );
+    }
+
+    private function authorizedRequest(string $request): LegacyAccessRequest
+    {
+        $accessRequest = LegacyAccessRequest::query()->whereKey($request)->with(['trustedContact', 'profile'])->firstOrFail();
+        $this->expireIfNeeded($accessRequest);
+        abort_unless(session('legacy_access_request_id') === $accessRequest->getKey(), 403);
+        abort_unless($accessRequest->effectiveStatus() === LegacyAccessStatus::Approved, 403);
+        abort_unless($accessRequest->trustedContact->reviewIsCurrent(), 403);
+
+        return $accessRequest;
+    }
+
+    private function expireIfNeeded(LegacyAccessRequest $request): void
+    {
+        if ($request->effectiveStatus() === LegacyAccessStatus::Expired && $request->status === LegacyAccessStatus::Approved) {
+            $request->forceFill(['status' => LegacyAccessStatus::Expired])->save();
+        }
+    }
+}

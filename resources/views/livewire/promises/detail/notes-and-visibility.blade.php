@@ -11,6 +11,15 @@
     <flux:text class="leading-6">{{ $record->note }}</flux:text>
 @endcan
 
+@can('update', $record)
+    <section class="app-card rounded-2xl p-5 sm:p-7">
+        <label class="flex items-start gap-3 text-sm">
+            <input type="checkbox" wire:click="toggleHandoverDisclosure" @checked($record->is_handover_shared) class="mt-1 rounded border-zinc-300 text-emerald-600" />
+            <span><span class="font-medium">{{ __('legacy.handover_disclosure') }}</span><span class="block text-zinc-500">{{ __('legacy.handover_disclosure_help') }}</span></span>
+        </label>
+    </section>
+@endcan
+
 @can('changeVisibility', $record)
     <section class="app-card rounded-2xl p-5 sm:p-7">
         <form wire:submit="saveVisibility" class="flex flex-col gap-3 sm:flex-row sm:items-end">
