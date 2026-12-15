@@ -29,7 +29,7 @@ final readonly class FileSignatureEvidenceScanner implements EvidenceScanner
         return match (true) {
             $detected === null => QuarantineStatus::Pending,
             $mime !== null && $mime !== '' && ! $this->mimeMatches($detected, $mime) => QuarantineStatus::Rejected,
-            default => QuarantineStatus::Cleared,
+            default => QuarantineStatus::SignatureChecked,
         };
     }
 

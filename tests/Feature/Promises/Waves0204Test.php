@@ -404,7 +404,8 @@ test('manual capture keeps unknowns out of the ledger until assigned and confirm
         'partyName' => 'Amina Binti Ali',
         'description' => 'Paid part of the travel costs',
     ]));
-    expect($again->getKey())->toBe($row->getKey());
+    expect($again->getKey())->not->toBe($row->getKey())
+        ->and($again->status)->toBe(ImportRowStatus::Pending);
 
     expect(fn () => app(ConfirmImportRow::class)->handle($owner, $row))->toThrow(ValidationException::class);
 

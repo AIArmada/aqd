@@ -188,6 +188,9 @@ Route::middleware('web')->prefix('/')->group(function (): void {
             Route::post('p/{profile}/capture-offline', [CaptureStoreController::class, 'store'])
                 ->middleware('throttle:30,1')
                 ->name('capture.offline.store');
+            Route::get('p/{profile}/imports/{row}/original', [CaptureStoreController::class, 'original'])
+                ->middleware('throttle:30,1')
+                ->name('capture.original');
         });
         Route::name('exchange-rates.')->group(function (): void {
             Route::get('p/{profile}/exchange-rates', ExchangeRatesIndex::class)->name('index');

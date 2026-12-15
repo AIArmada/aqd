@@ -82,7 +82,7 @@ final class LegacyHandoverController extends Controller
         $evidence = app(AttachmentVisibilityQuery::class)
             ->forRecords($profile, clone $markedRecordIds, false)
             ->where('attachments.is_shared', true)
-            ->where('attachments.quarantine_status', 'cleared')
+            ->where('attachments.quarantine_status', 'signature_checked')
             ->latest('attachments.created_at')
             ->limit(1000)
             ->get();
@@ -165,7 +165,7 @@ final class LegacyHandoverController extends Controller
             ->whereKey($attachment)
             ->where('profile_id', $accessRequest->financial_profile_id)
             ->where('is_shared', true)
-            ->where('quarantine_status', 'cleared')
+            ->where('quarantine_status', 'signature_checked')
             ->firstOrFail();
 
         $parent = $file->attachable;

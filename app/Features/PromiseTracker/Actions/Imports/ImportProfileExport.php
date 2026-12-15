@@ -1219,7 +1219,7 @@ final readonly class ImportProfileExport
                 'provenance' => $provenance,
                 'content_hash' => $this->optionalString($attachmentData, 'content_hash'),
                 'is_shared' => ($attachmentData['is_shared'] ?? false) === true,
-                'quarantine_status' => QuarantineStatus::tryFrom($this->optionalString($attachmentData, 'quarantine_status') ?? 'cleared') ?? throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]),
+                'quarantine_status' => QuarantineStatus::tryFrom($this->optionalString($attachmentData, 'quarantine_status') ?? 'pending') ?? throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]),
                 'id' => $this->requiredUuid($attachmentData, 'id'),
                 'name' => basename($this->requiredString($attachmentData, 'original_name')),
                 'link' => $this->optionalString($attachmentData, 'link_url'),

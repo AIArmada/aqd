@@ -44,11 +44,14 @@ final readonly class AssignImportRow
 
             $updates = [];
             $unknowns = array_values($lockedRow->unknown_fields ?? []);
+            $lockedRow->loadMissing('suggestedObligation.moneySubject');
+            $obligation = $lockedRow->suggestedObligation;
 
             if ($data->obligationId !== null) {
                 $obligation = Obligation::query()
                     ->whereKey($data->obligationId)
                     ->whereHas('record', fn (Builder $query): Builder => $query->where('profile_id', $profile->getKey()))
+                    ->with('moneySubject')
                     ->first();
                 if ($obligation === null) {
                     throw ValidationException::withMessages(['obligationId' => 'Choose a promise in this workspace.']);
@@ -63,8 +66,17 @@ final readonly class AssignImportRow
                 $updates['suggested_entry'] = $data->entry;
             }
 
+            $subjectCurrency = $obligation?->moneySubject?->currency;
+            $effectiveCurrency = $data->currency ?? $lockedRow->currency ?? $subjectCurrency;
+            if ($subjectCurrency !== null && $effectiveCurrency !== null && $effectiveCurrency !== $subjectCurrency) {
+                throw ValidationException::withMessages(['currency' => 'This capture currency does not match the chosen promise currency.']);
+            }
+            if ($data->currency !== null && $data->amount === null && $lockedRow->amount_minor !== null && $lockedRow->currency !== null && $data->currency !== $lockedRow->currency) {
+                throw ValidationException::withMessages(['currency' => 'Changing the currency requires re-entering the amount in the new currency, so minor units are never reinterpreted.']);
+            }
+
             if ($data->amount !== null) {
-                $currency = $data->currency ?? $lockedRow->currency;
+                $currency = $effectiveCurrency;
                 if ($currency === null) {
                     throw ValidationException::withMessages(['currency' => 'Choose a currency before setting an amount.']);
                 }
@@ -81,6 +93,9 @@ final readonly class AssignImportRow
             }
             if ($data->currency !== null) {
                 $updates['currency'] = $data->currency;
+                $unknowns = array_values(array_diff($unknowns, ['currency']));
+            } elseif ($subjectCurrency !== null && $lockedRow->currency === null && $data->obligationId !== null) {
+                $updates['currency'] = $subjectCurrency;
                 $unknowns = array_values(array_diff($unknowns, ['currency']));
             }
             if ($data->description !== null) {

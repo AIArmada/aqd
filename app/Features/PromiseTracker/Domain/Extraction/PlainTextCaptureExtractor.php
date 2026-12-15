@@ -64,7 +64,7 @@ final readonly class PlainTextCaptureExtractor implements CaptureExtractor
             $amount = str_replace(',', '', $amountMatch[0]);
         }
 
-        if ($currency === null || $amount === null) {
+        if ($amount === null) {
             return null;
         }
 
@@ -84,6 +84,25 @@ final readonly class PlainTextCaptureExtractor implements CaptureExtractor
             $description = trim($description, " \t|,-");
         }
 
+        $label = $source === CaptureSource::Pdf ? 'extracted_pdf' : 'extracted_text';
+        $provenance = [];
+        if ($partyName !== null) {
+            $provenance['party'] = 'manual';
+        }
+        $provenance['amount'] = $label;
+        if ($currency !== null) {
+            $provenance['currency'] = $label;
+        }
+        if ($occurredOn !== null) {
+            $provenance['date'] = $label;
+        }
+        if ($description !== null && $description !== '') {
+            $provenance['subject'] = $label;
+        }
+        if ($reference !== null) {
+            $provenance['reference'] = $label;
+        }
+
         return [
             'source' => $source->value,
             'partyName' => $partyName,
@@ -93,6 +112,7 @@ final readonly class PlainTextCaptureExtractor implements CaptureExtractor
             'direction' => null,
             'description' => $description === null || $description === '' ? null : $description,
             'externalReference' => $reference,
+            'fieldProvenance' => $provenance,
         ];
     }
 

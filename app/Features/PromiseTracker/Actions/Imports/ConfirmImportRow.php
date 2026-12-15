@@ -54,9 +54,15 @@ final readonly class ConfirmImportRow
                 throw ValidationException::withMessages(['row' => 'Match a pending import row before confirming it.']);
             }
 
-            $blockingUnknowns = array_values(array_intersect($lockedRow->unknown_fields ?? [], ['party', 'amount', 'date', 'direction', 'subject', 'currency', 'obligation']));
+            $blockingUnknowns = array_values(array_intersect($lockedRow->unknown_fields ?? [], ['amount', 'date', 'currency', 'obligation']));
             if ($blockingUnknowns !== [] || $lockedRow->amount_minor === null || $lockedRow->currency === null || $lockedRow->occurred_on === null) {
                 throw ValidationException::withMessages(['row' => 'This capture is incomplete. Fill in: '.implode(', ', $blockingUnknowns === [] ? ['amount', 'date', 'currency'] : $blockingUnknowns).'.']);
+            }
+
+            $lockedRow->suggestedObligation->loadMissing('moneySubject');
+            $subjectCurrency = $lockedRow->suggestedObligation->moneySubject?->currency;
+            if ($subjectCurrency !== null && $subjectCurrency !== $lockedRow->currency) {
+                throw ValidationException::withMessages(['row' => 'This capture currency does not match the chosen promise currency.']);
             }
 
             if ($lockedRow->external_reference !== null) {

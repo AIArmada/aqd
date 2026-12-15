@@ -43,7 +43,7 @@ final readonly class AttachEvidence
             Gate::forUser($user)->authorize('create', [Attachment::class, $parent]);
 
             $contentHash = null;
-            $quarantineStatus = QuarantineStatus::Cleared;
+            $quarantineStatus = QuarantineStatus::SignatureChecked;
             if ($data->file !== null) {
                 $path = $data->file->getRealPath();
                 if ($path === false || ! str_starts_with($path, '/')) {

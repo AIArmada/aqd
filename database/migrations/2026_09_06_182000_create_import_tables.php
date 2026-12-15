@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('filename', 255);
             $table->unsignedInteger('row_count')->default(0);
             $table->timestamps();
-            $table->unique(['profile_id', 'source_hash']);
+            $table->index(['profile_id', 'source_hash']);
             $table->index(['profile_id', 'created_by']);
         });
 
@@ -45,6 +45,8 @@ return new class extends Migration
             $table->string('suggested_entry', 30)->nullable();
             $table->foreignUuid('matched_movement_id')->nullable()->constrained('money_movements')->nullOnDelete();
             $table->jsonb('allocated_movement_ids')->default('[]');
+            $table->jsonb('field_provenance')->default('{}');
+            $table->string('original_path', 512)->nullable();
             $table->timestamps();
             $table->index(['import_batch_id', 'status']);
             $table->index(['row_hash']);

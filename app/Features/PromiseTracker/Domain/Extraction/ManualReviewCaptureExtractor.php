@@ -18,6 +18,11 @@ final readonly class ManualReviewCaptureExtractor implements CaptureExtractor
     {
         $description = StringNormalizer::optionalTrimmed($filename) ?? 'Awaiting manual review';
 
+        $provenance = ['subject' => 'manual_review'];
+        if ($partyName !== null) {
+            $provenance['party'] = 'manual';
+        }
+
         return [[
             'source' => $source->value,
             'partyName' => $partyName,
@@ -27,6 +32,7 @@ final readonly class ManualReviewCaptureExtractor implements CaptureExtractor
             'direction' => null,
             'description' => $description,
             'externalReference' => null,
+            'fieldProvenance' => $provenance,
         ]];
     }
 }
