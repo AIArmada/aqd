@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
@@ -15,6 +16,7 @@ use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\RecordArchiveFilter;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use FilesystemIterator;
@@ -90,6 +92,8 @@ class TranslationKeyCoverageTest extends TestCase
             'promises.attachment_categories' => array_map(static fn (AttachmentCategory $category): string => $category->value, AttachmentCategory::cases()),
             'promises.reminder_statuses' => array_map(static fn (ReminderStatus $status): string => $status->value, ReminderStatus::cases()),
             'promises.subjects' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
+            'promises.kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
+            'promises.recurrence_frequency' => array_map(static fn (RecurrenceFrequency $frequency): string => $frequency->value, RecurrenceFrequency::cases()),
             'promises.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'share.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'app.party_kinds' => array_map(static fn (PartyKind $kind): string => $kind->value, PartyKind::cases()),

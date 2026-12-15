@@ -81,7 +81,7 @@
             <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
                 <flux:select wire:model.live="kind" :label="__('promises.kind_label')">
                     @foreach (\App\Features\PromiseTracker\Domain\Enums\ObligationKind::cases() as $kindCase)
-                        <flux:select.option value="{{ $kindCase->value }}">{{ __('promises.kind_'.$kindCase->value) }}</flux:select.option>
+                        <flux:select.option value="{{ $kindCase->value }}">{{ __('promises.kind.'.$kindCase->value) }}</flux:select.option>
                     @endforeach
                 </flux:select>
                 @if (in_array($kind, ['conditional', 'contingent'], true))
@@ -91,7 +91,7 @@
                     <div class="grid gap-4 sm:grid-cols-2">
                         <flux:select wire:model="recurrenceFrequency" :label="__('promises.recurrence_frequency_label')">
                             @foreach (\App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency::cases() as $frequencyCase)
-                                <flux:select.option value="{{ $frequencyCase->value }}">{{ __('promises.recurrence_frequency_'.$frequencyCase->value) }}</flux:select.option>
+                                <flux:select.option value="{{ $frequencyCase->value }}">{{ __('promises.recurrence_frequency.'.$frequencyCase->value) }}</flux:select.option>
                             @endforeach
                         </flux:select>
                         <flux:input wire:model="recurrenceInterval" type="number" min="1" max="12" :label="__('promises.recurrence_interval_label')" />
