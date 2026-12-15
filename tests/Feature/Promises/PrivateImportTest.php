@@ -17,7 +17,6 @@ use App\Features\PromiseTracker\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 pest()->use(RefreshDatabase::class);
@@ -37,13 +36,17 @@ test('statement proposals are private to the uploader and duplicate input cannot
     $row = $batch->rows()->sole();
     expect($batch->created_by)->toBe($editor->getKey())
         ->and($row->suggested_obligation_id)->toBe($record->obligations()->sole()->getKey());
-    expect(fn () => app(ImportCsv::class)->handle($owner, $profile, $file()))->toThrow(ValidationException::class);
+    $ownerBatch = app(ImportCsv::class)->handle($owner, $profile, ImportCsvData::fromInput(['file' => UploadedFile::fake()->createWithContent('owner-statement.csv', "occurred_on,amount_minor,currency,description\n2026-10-17,2500,MYR,Private bank narrative\n")]));
+    expect($ownerBatch->created_by)->toBe($owner->getKey())
+        ->and($ownerBatch->getKey())->not->toBe($batch->getKey())
+        ->and($ownerBatch->rows()->sole()->getKey())->not->toBe($row->getKey());
     expect(app(ImportCsv::class)->handle($editor, $profile, $file())->getKey())->toBe($batch->getKey());
     expect(fn () => app(ConfirmImportRow::class)->handle($owner, $row))->toThrow(AuthorizationException::class);
     expect(fn () => app(DismissImportRow::class)->handle($owner, $row))->toThrow(AuthorizationException::class);
     Livewire::actingAs($owner)->test(Index::class, ['profile' => $profile])
+        ->assertSee('owner-statement.csv')
         ->assertDontSee('personal-statement.csv')
-        ->assertDontSee('Private bank narrative')
+        ->assertDontSee('import-row-'.$row->getKey())
         ->call('confirm', $row->getKey())->assertNotFound();
     $screen = Livewire::actingAs($editor)->test(Index::class, ['profile' => $profile])
         ->assertSee('personal-statement.csv')
@@ -61,7 +64,7 @@ test('statement proposals are private to the uploader and duplicate input cannot
     $foreign = $this->actingAs($owner)->get($url)->assertOk();
     expect($foreign->streamedContent())->not->toContain('personal-statement.csv', 'Private bank narrative');
     expect($row->fresh()->status)->toBe(ImportRowStatus::Pending)
-        ->and($profile->importBatches()->count())->toBe(1);
+        ->and($profile->importBatches()->count())->toBe(2);
 });
 
 test('an uploader can dismiss an unmatched proposal without creating a ledger movement', function () {
