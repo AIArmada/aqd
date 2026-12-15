@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property PaymentDestinationKind $kind
  * @property string $details_encrypted
- * @property bool $is_verified
+ * @property string|null $attested_by
  * @property-read Party $party
  */
 final class PaymentDestination extends Model
@@ -26,16 +26,20 @@ final class PaymentDestination extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['party_id', 'kind', 'label', 'details_encrypted', 'is_verified', 'verified_by', 'verified_at', 'created_by'];
+    protected $fillable = ['party_id', 'kind', 'label', 'details_encrypted', 'attested_by', 'attested_at', 'created_by'];
 
     protected function casts(): array
     {
         return [
             'kind' => PaymentDestinationKind::class,
             'details_encrypted' => 'encrypted',
-            'is_verified' => 'boolean',
-            'verified_at' => 'datetime',
+            'attested_at' => 'datetime',
         ];
+    }
+
+    public function isAttested(): bool
+    {
+        return $this->attested_by !== null && $this->attested_at !== null;
     }
 
     /** @return BelongsTo<Party, $this> */
@@ -45,9 +49,9 @@ final class PaymentDestination extends Model
     }
 
     /** @return BelongsTo<User, $this> */
-    public function verifier(): BelongsTo
+    public function attester(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'verified_by');
+        return $this->belongsTo(User::class, 'attested_by');
     }
 
     /** @return BelongsTo<User, $this> */

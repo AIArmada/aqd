@@ -9,6 +9,7 @@ enum EntitlementTier: string
     case Free = 'free';
     case Plus = 'plus';
     case Family = 'family';
+    case Legacy = 'legacy';
 
     public function isPaid(): bool
     {

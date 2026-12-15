@@ -160,13 +160,13 @@
             <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
                 @forelse ($destinations as $destination)
                     <div wire:key="destination-{{ $destination['id'] }}" class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                        <div><div class="font-medium">{{ $destination['label'] }} <span class="ms-2 text-xs uppercase tracking-wide text-zinc-500">{{ $destination['kind'] }}</span></div><div class="mt-1 font-mono text-sm text-zinc-600 dark:text-zinc-300">{{ $destination['masked'] }}</div>@if ($destination['is_verified'])<div class="mt-1 text-xs font-semibold text-emerald-700">{{ $destination['verified_by'] ? __('app.verified_by', ['name' => $destination['verified_by']]) : __('app.verified') }}</div>@else<div class="mt-1 text-xs text-amber-700">{{ __('app.not_verified') }}</div>@endif</div>
+                        <div><div class="font-medium">{{ $destination['label'] }} <span class="ms-2 text-xs uppercase tracking-wide text-zinc-500">{{ $destination['kind'] }}</span></div><div class="mt-1 font-mono text-sm text-zinc-600 dark:text-zinc-300">{{ $destination['masked'] }}</div>@if ($destination['is_attested'])<div class="mt-1 text-xs font-semibold text-emerald-700">{{ $destination['attested_by'] ? __('app.attested_by', ['name' => $destination['attested_by']]) : __('app.attested') }}</div><div class="mt-1 text-xs text-zinc-500">{{ __('app.destination_attestation_note') }}</div>@else<div class="mt-1 text-xs text-amber-700">{{ __('app.destination_not_attested') }}</div>@endif</div>
                         <div class="flex flex-wrap items-center gap-3 text-sm">
                             @can('revealPaymentDestination', $party)
                                 <button type="button" wire:click="revealDestination('{{ $destination['id'] }}')" wire:loading.attr="disabled" class="font-semibold text-emerald-700 hover:underline">{{ __('app.reveal_once') }}</button>
                             @endcan
                             @can('managePaymentDestinations', $party)
-                                @if (! $destination['is_verified'])<button type="button" wire:click="verifyDestination('{{ $destination['id'] }}')" wire:loading.attr="disabled" class="font-semibold text-zinc-600 hover:underline dark:text-zinc-300">{{ __('app.verify') }}</button>@endif
+                                @if (! $destination['is_attested'])<button type="button" wire:click="attestDestination('{{ $destination['id'] }}')" wire:confirm="{{ __('app.destination_attestation_note') }}" wire:loading.attr="disabled" class="font-semibold text-zinc-600 hover:underline dark:text-zinc-300">{{ __('app.attest_destination') }}</button>@endif
                                 <button type="button" wire:click="removeDestination('{{ $destination['id'] }}')" wire:confirm="{{ __('app.remove_destination_confirm') }}" wire:loading.attr="disabled" class="font-semibold text-red-700 hover:underline">{{ __('app.remove') }}</button>
                             @endcan
                         </div>

@@ -95,6 +95,11 @@
                             @endforeach
                         </flux:select>
                         <flux:input wire:model="recurrenceInterval" type="number" min="1" max="12" :label="__('promises.recurrence_interval_label')" />
+                        <flux:select wire:model="recurrenceDueAdjustment" :label="__('promises.recurrence_adjustment_label')" :description="__('promises.recurrence_adjustment_description')">
+                            @foreach (\App\Features\PromiseTracker\Domain\Enums\DueAdjustment::cases() as $adjustmentCase)
+                                <flux:select.option value="{{ $adjustmentCase->value }}">{{ __('promises.recurrence_adjustments.'.$adjustmentCase->value) }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
                         <flux:input wire:model="recurrenceAmount" type="text" inputmode="decimal" :label="__('promises.recurrence_amount_label')" placeholder="0.00" />
                         <flux:input wire:model="recurrenceStartOn" type="date" :label="__('promises.recurrence_start_label')" />
                         <flux:input wire:model="recurrenceEndOn" type="date" :label="__('promises.recurrence_end_label')" />
