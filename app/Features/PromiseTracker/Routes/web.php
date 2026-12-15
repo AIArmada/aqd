@@ -95,6 +95,12 @@ Route::middleware('web')->prefix('/')->group(function (): void {
         Route::post('payments/report', [RecordShareController::class, 'reportPayment'])
             ->middleware('throttle:10,1')
             ->name('payments.report');
+        Route::post('link-account', [RecordShareController::class, 'linkAccount'])
+            ->middleware(['auth', 'throttle:10,1'])
+            ->name('link-account');
+        Route::post('unlink-account', [RecordShareController::class, 'unlinkAccount'])
+            ->middleware(['auth', 'throttle:10,1'])
+            ->name('unlink-account');
         Route::get('evidence/{attachment}', [RecordShareController::class, 'evidence'])
             ->middleware('throttle:30,1')
             ->name('evidence.download');

@@ -15,6 +15,8 @@ use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
+use App\Features\PromiseTracker\Models\RecordShareAccountLink;
+use App\Features\PromiseTracker\Models\User;
 
 final readonly class RecordShareView
 {
@@ -156,6 +158,9 @@ final readonly class RecordShareView
                 ->filter()
                 ->values()
                 ->all(),
+            'account_link' => auth()->user() instanceof User
+                ? RecordShareAccountLink::query()->where('record_share_id', $share->getKey())->where('user_id', auth()->id())->whereNull('revoked_at')->first()
+                : null,
             'terms' => $terms,
             'agreement_hash' => $hash,
             'agreement' => $snapshot,

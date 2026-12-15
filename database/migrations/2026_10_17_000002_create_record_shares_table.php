@@ -39,6 +39,7 @@ return new class extends Migration
             $table->timestamp('verification_expires_at')->nullable();
             $table->unsignedInteger('verification_attempts')->default(0);
             $table->unsignedInteger('verification_resends')->default(0);
+            $table->unsignedInteger('verification_generation')->default(0);
             $table->timestamp('verification_window_started_at')->nullable();
             $table->timestamp('verified_at')->nullable();
             $table->timestamp('disputed_resolved_at')->nullable();

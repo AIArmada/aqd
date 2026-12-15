@@ -42,6 +42,7 @@
         "table:quantity_subjects",
         "table:record_parties",
         "table:record_proposals",
+        "table:record_share_account_links",
         "table:record_shares",
         "table:records",
         "table:reminders",
