@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Commands\ExpireProfileExports;
 use App\Features\PromiseTracker\Commands\ExpireSupportAccessGrants;
 use App\Features\PromiseTracker\Commands\GenerateDueCharges;
 use App\Features\PromiseTracker\Commands\ReconcileEvidenceUploads;
+use App\Features\PromiseTracker\Commands\ResumeDuePauses;
 use App\Features\PromiseTracker\Commands\SendDueReminders;
 use App\Features\PromiseTracker\Commands\SetProfileEntitlement;
 use App\Features\PromiseTracker\Domain\Billing\BillingProvider;
@@ -96,6 +97,7 @@ final class FeatureServiceProvider extends ServiceProvider
             ExpireSupportAccessGrants::class,
             GenerateDueCharges::class,
             ReconcileEvidenceUploads::class,
+            ResumeDuePauses::class,
             SendDueReminders::class,
             SetProfileEntitlement::class,
         ]);

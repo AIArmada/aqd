@@ -160,9 +160,12 @@ test('profile-side acceptance cannot bypass consent and any side can veto', func
         'accepted_at' => now(),
     ]);
 
-    expect(fn () => app(RespondToRecordProposal::class)->handle($member, $proposal, 'accept'))->toThrow(ValidationException::class);
+    expect(fn () => app(RespondToRecordProposal::class)->handle($member, $proposal, 'accept'))->toThrow(ValidationException::class)
+        ->and(fn () => app(RespondToRecordProposal::class)->handle($member, $proposal, 'decline'))->toThrow(ValidationException::class);
 
-    app(RespondToRecordProposal::class)->handle($member, $proposal, 'decline');
+    // The invited recipient can still veto through their verified share.
+    $share = stVerifiedShare($owner, $to->record, 'bala@example.test');
+    app(RespondToShareProposal::class)->handle($share, $proposal, ShareProposalResponseData::fromInput(['name' => 'Bala']), 'decline');
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Declined)
         ->and(stBalance($from->fresh()))->toBe(50000)

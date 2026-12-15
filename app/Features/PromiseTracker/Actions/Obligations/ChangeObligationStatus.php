@@ -47,14 +47,15 @@ final readonly class ChangeObligationStatus
                 default => throw new \InvalidArgumentException('Unsupported obligation status operation.'),
             };
             $closureReason = $next === ObligationStatus::Settled ? $locked->closure_reason : null;
-            $locked->forceFill(['status' => $next, 'closure_reason' => $closureReason])->save();
+            $pauseUntilOn = in_array($operation, ['pause', 'resume'], true) ? null : $locked->pause_until_on?->toDateString();
+            $locked->forceFill(['status' => $next, 'closure_reason' => $closureReason, 'pause_until_on' => $pauseUntilOn])->save();
             $this->activityLogger->record(
                 $locked->record->profile,
                 $user,
                 $locked,
                 'obligation_status_changed',
                 before: ['status' => $before->value, 'closure_reason' => $beforeClosureReason?->value],
-                after: ['status' => $next->value, 'closure_reason' => $closureReason?->value],
+                after: ['status' => $next->value, 'closure_reason' => $closureReason?->value, 'pause_until_on' => $pauseUntilOn],
             );
 
             return $locked->refresh();

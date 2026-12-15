@@ -4,16 +4,22 @@ use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
 use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordProposalData;
+use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
 use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
+use App\Features\PromiseTracker\Actions\Data\ShareProposalResponseData;
+use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
 use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Obligations\GenerateOccurrences;
 use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
 use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
 use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
 use App\Features\PromiseTracker\Actions\Proposals\CreateRecordProposal;
-use App\Features\PromiseTracker\Actions\Proposals\RespondToRecordProposal;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
+use App\Features\PromiseTracker\Actions\Shares\RequestShareVerification;
+use App\Features\PromiseTracker\Actions\Shares\RespondToShareProposal;
+use App\Features\PromiseTracker\Actions\Shares\VerifyShareVerification;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
@@ -30,12 +36,53 @@ use App\Features\PromiseTracker\Domain\Queries\PreLendingAssessment;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Party;
+use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\ProfileMember;
+use App\Features\PromiseTracker\Models\Record;
+use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Notifications\ShareVerificationCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 
 pest()->use(RefreshDatabase::class);
+
+function accVerifiedShare(User $owner, Record $record, string $partyName, string $email): RecordShare
+{
+    $party = $record->counterparties()->where('display_name', $partyName)->firstOrFail();
+    PartyContact::query()->create([
+        'party_id' => $party->getKey(),
+        'label' => 'email',
+        'value' => $email,
+        'is_primary' => true,
+        'created_by' => $owner->getKey(),
+    ]);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $party->getKey()]))['share'];
+
+    Notification::fake();
+    app(RequestShareVerification::class)->handle($share);
+    $found = null;
+    $walk = static function (mixed $value) use (&$walk, &$found): void {
+        if ($found !== null) {
+            return;
+        }
+        if ($value instanceof ShareVerificationCode) {
+            $found = $value->code;
+
+            return;
+        }
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                $walk($item);
+            }
+        }
+    };
+    $walk(Notification::sentNotifications());
+    app(VerifyShareVerification::class)->handle($share, ShareVerificationData::fromInput(['code' => $found]));
+
+    return $share->fresh();
+}
 
 function accParty(FinancialProfile $profile, string $name): Party
 {
@@ -126,7 +173,8 @@ test('waves 05-07 acceptance: shortfall, negotiation, protected pre-lending, hou
     expect($proposal->status)->toBe(ProposalStatus::Sent)
         ->and($rent->fresh()->status)->toBe(ObligationStatus::Open);
 
-    app(RespondToRecordProposal::class)->handle($member, $proposal, 'accept');
+    $rentShare = accVerifiedShare($owner, $rentRecord, 'Acceptance landlord', 'landlord@example.test');
+    app(RespondToShareProposal::class)->handle($rentShare, $proposal, ShareProposalResponseData::fromInput(['name' => 'Acceptance landlord']), 'accept');
     expect($rent->fresh()->status)->toBe(ObligationStatus::Paused);
 
     // Household fixed shares stay independent: Bala's attributed payment

@@ -36,7 +36,7 @@ final readonly class VerifyShareVerification
                 throw ValidationException::withMessages(['code' => 'Too many incorrect attempts. Request a new code.']);
             }
 
-            $expected = hash('sha256', $lockedShare->getKey().':'.$data->code);
+            $expected = RequestShareVerification::hashCode($lockedShare, $data->code);
             if (! hash_equals($expected, $lockedShare->verification_code_hash)) {
                 $lockedShare->forceFill(['verification_attempts' => $lockedShare->verification_attempts + 1])->save();
 
@@ -49,6 +49,8 @@ final readonly class VerifyShareVerification
                 'verification_code_hash' => null,
                 'verification_expires_at' => null,
                 'verification_attempts' => 0,
+                'verification_resends' => 0,
+                'verification_window_started_at' => null,
             ])->save();
 
             $this->activityLogger->record(
@@ -65,6 +67,8 @@ final readonly class VerifyShareVerification
         if ($mismatch) {
             throw ValidationException::withMessages(['code' => 'That verification code is incorrect.']);
         }
+
+        session(['record_share_verified.'.$share->getKey() => true]);
 
         return $share->refresh();
     }

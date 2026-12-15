@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\RecordShare;
@@ -43,6 +44,7 @@ final readonly class CreateRecordShare
                 'expires_at' => $data->expiresAt,
                 'recipient_party_id' => $recipient->party_id,
                 'recipient_name' => $recipient->party?->display_name,
+                'recipient_email_snapshot' => $this->recipientEmailSnapshot($recipient->party_id),
             ]);
             $this->activityLogger->record(
                 $lockedRecord->profile,
@@ -54,6 +56,16 @@ final readonly class CreateRecordShare
 
             return ['share' => $share, 'token' => $token];
         });
+    }
+
+    private function recipientEmailSnapshot(string $partyId): ?string
+    {
+        $contacts = PartyContact::query()->where('party_id', $partyId)->get();
+        $emails = $contacts->filter(static fn (PartyContact $contact): bool => filter_var(trim($contact->value), FILTER_VALIDATE_EMAIL) !== false)
+            ->sortByDesc(static fn (PartyContact $contact): int => (int) $contact->is_primary)
+            ->values();
+
+        return $emails->first()?->value;
     }
 
     private function resolveRecipient(Record $record, ?string $recipientPartyId): RecordParty

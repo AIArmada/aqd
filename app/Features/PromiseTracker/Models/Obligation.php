@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property ObligationKind $kind
  * @property Carbon|null $due_on
  * @property Carbon|null $activated_at
+ * @property Carbon|null $pause_until_on
  * @property-read Collection<int, MoneyMovement> $moneyMovements
  * @property-read Collection<int, QuantityReturn> $quantityReturns
  * @property-read Collection<int, Attachment> $attachments
@@ -46,7 +47,7 @@ final class Obligation extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['record_id', 'direction', 'title', 'status', 'closure_reason', 'due_on', 'subject_type', 'kind', 'activated_at', 'activation_note', 'parent_obligation_id', 'occurrence_sequence'];
+    protected $fillable = ['record_id', 'direction', 'title', 'status', 'closure_reason', 'due_on', 'subject_type', 'kind', 'activated_at', 'activation_note', 'parent_obligation_id', 'occurrence_sequence', 'pause_until_on'];
 
     protected function casts(): array
     {
@@ -57,6 +58,7 @@ final class Obligation extends Model
             'subject_type' => SubjectType::class,
             'kind' => ObligationKind::class,
             'due_on' => 'date',
+            'pause_until_on' => 'date',
             'activated_at' => 'datetime',
             'occurrence_sequence' => 'integer',
         ];
