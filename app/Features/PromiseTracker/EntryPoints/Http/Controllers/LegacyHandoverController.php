@@ -86,7 +86,9 @@ final class LegacyHandoverController extends Controller
             ->whereIn('attachments.quarantine_status', ['signature_checked', 'scan_clean'])
             ->latest('attachments.created_at')
             ->limit(1000)
-            ->get();
+            ->get()
+            ->filter(static fn (Attachment $file): bool => app(AttachmentDownloadPolicy::class)->canDownload($file))
+            ->values();
 
         $records = [];
         $truncated = false;
