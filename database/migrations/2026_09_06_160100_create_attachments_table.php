@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ return new class extends Migration
             $table->char('content_hash', 64)->nullable();
             $table->string('provenance', 30)->default(EvidenceProvenance::SupportingDocument->value);
             $table->boolean('is_shared')->default(false);
+            $table->string('quarantine_status', 20)->default(QuarantineStatus::Cleared->value);
             $table->uuid('recorded_by');
             $table->timestamp('created_at');
             $table->timestamp('deleted_at')->nullable();
@@ -38,6 +40,7 @@ return new class extends Migration
         DB::statement('ALTER TABLE attachments ADD CONSTRAINT attachments_single_source CHECK ((disk_path IS NOT NULL) <> (link_url IS NOT NULL))');
         DB::statement("ALTER TABLE attachments ADD CONSTRAINT attachments_category_valid CHECK (category IN ('".implode("','", array_column(AttachmentCategory::cases(), 'value'))."'))");
         DB::statement("ALTER TABLE attachments ADD CONSTRAINT attachments_provenance_valid CHECK (provenance IN ('".implode("','", array_column(EvidenceProvenance::cases(), 'value'))."'))");
+        DB::statement("ALTER TABLE attachments ADD CONSTRAINT attachments_quarantine_valid CHECK (quarantine_status IN ('".implode("','", array_column(QuarantineStatus::cases(), 'value'))."'))");
     }
 
     public function down(): void

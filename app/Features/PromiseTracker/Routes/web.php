@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AcceptInvitationController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\AttachmentController;
+use App\Features\PromiseTracker\EntryPoints\Http\Controllers\BillingWebhookController;
+use App\Features\PromiseTracker\EntryPoints\Http\Controllers\CaptureStoreController;
+use App\Features\PromiseTracker\EntryPoints\Http\Controllers\HandoverPackageController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\LegacyHandoverController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\LocaleController;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\PartyStatementController;
@@ -31,6 +34,10 @@ use App\Features\PromiseTracker\EntryPoints\Livewire\Today\Index as TodayIndex;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Support\Facades\Route;
+
+Route::post('webhooks/billing', [BillingWebhookController::class, 'store'])
+    ->middleware('throttle:60,1')
+    ->name('billing.webhook');
 
 Route::middleware('web')->prefix('/')->group(function (): void {
     Route::name('home')->group(function (): void {
@@ -114,6 +121,12 @@ Route::middleware('web')->prefix('/')->group(function (): void {
     });
 
     Route::middleware(['auth', 'verified'])->group(function (): void {
+        Route::post('legacy/handover-package', [HandoverPackageController::class, 'download'])
+            ->middleware(['password.confirm', 'throttle:5,1'])
+            ->name('legacy.package.download');
+        Route::post('legacy/handover-package/preview', [HandoverPackageController::class, 'preview'])
+            ->middleware(['password.confirm', 'throttle:10,1'])
+            ->name('legacy.package.preview');
         Route::get('settings/workspaces', ProfileMemberships::class)->name('workspaces.index');
         Route::prefix('settings/private-recovery')->name('private-recovery.')->middleware('password.confirm')->group(function (): void {
             Route::get('/', [ProfileExportController::class, 'recoveryIndex'])->name('index');
@@ -166,6 +179,9 @@ Route::middleware('web')->prefix('/')->group(function (): void {
         });
         Route::name('imports.')->group(function (): void {
             Route::get('p/{profile}/imports', ImportsIndex::class)->name('index');
+            Route::post('p/{profile}/capture-offline', [CaptureStoreController::class, 'store'])
+                ->middleware('throttle:30,1')
+                ->name('capture.offline.store');
         });
         Route::name('exchange-rates.')->group(function (): void {
             Route::get('p/{profile}/exchange-rates', ExchangeRatesIndex::class)->name('index');

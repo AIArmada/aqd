@@ -1,3 +1,5 @@
+import './offline-capture.js';
+
 let dirtyFormRegistered = false;
 
 function registerDirtyForm() {

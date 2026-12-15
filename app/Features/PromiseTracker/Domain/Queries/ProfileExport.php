@@ -768,6 +768,7 @@ final readonly class ProfileExport
                 'content_hash' => $attachment->content_hash,
                 'provenance' => $attachment->provenance->value,
                 'is_shared' => $attachment->is_shared,
+                'quarantine_status' => $attachment->quarantine_status->value,
                 'link_url' => $attachment->link_url,
                 'created_at' => $attachment->created_at->toIso8601String(),
                 'url' => $this->departedCreator ? null : URL::temporarySignedRoute('attachments.download', now()->addDays(7), [

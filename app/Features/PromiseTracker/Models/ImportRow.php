@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $suggested_entry
  * @property Carbon|null $occurred_on
  * @property array<int, string> $unknown_fields
+ * @property array<int, string> $allocated_movement_ids
  * @property-read ImportBatch $batch
  */
 final class ImportRow extends Model
@@ -31,7 +32,7 @@ final class ImportRow extends Model
     protected $fillable = [
         'import_batch_id', 'occurred_on', 'amount_minor', 'currency', 'description', 'status',
         'source', 'external_reference', 'row_hash', 'confidence_bps', 'unknown_fields', 'party_name', 'direction', 'locale',
-        'suggested_obligation_id', 'suggested_entry', 'matched_movement_id',
+        'suggested_obligation_id', 'suggested_entry', 'matched_movement_id', 'allocated_movement_ids',
     ];
 
     protected function casts(): array
@@ -41,6 +42,7 @@ final class ImportRow extends Model
             'amount_minor' => 'integer',
             'confidence_bps' => 'integer',
             'unknown_fields' => 'array',
+            'allocated_movement_ids' => 'array',
             'status' => ImportRowStatus::class,
         ];
     }
