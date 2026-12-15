@@ -5,11 +5,13 @@
     </div>
 
     <section class="app-card space-y-5 rounded-2xl p-5 sm:p-7">
-        <div><flux:heading size="lg">{{ __('help.akpk_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.akpk_body') }}</flux:text></div>
-        <div><flux:heading size="lg">{{ __('help.kasih_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.kasih_body') }}</flux:text></div>
-        <div><flux:heading size="lg">{{ __('help.befrienders_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.befrienders_body') }}</flux:text></div>
+        @if ($showMalaysiaAssistance)
+            <div><flux:heading size="lg">{{ __('help.akpk_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.akpk_body') }}</flux:text></div>
+            <div><flux:heading size="lg">{{ __('help.kasih_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.kasih_body') }}</flux:text></div>
+            <div><flux:heading size="lg">{{ __('help.befrienders_title') }}</flux:heading><flux:text class="mt-2 leading-6">{{ __('help.befrienders_body') }}</flux:text></div>
+            <flux:text class="text-sm text-zinc-500">{{ __('help.directory_reviewed', ['date' => '2026-12-14']) }}</flux:text>
+        @endif
         <flux:text class="leading-6">{{ __('help.find_local_help') }}</flux:text>
-        <flux:text class="text-sm text-zinc-500">{{ __('help.directory_reviewed', ['date' => '2026-12-14']) }}</flux:text>
     </section>
 
     <section class="app-card rounded-2xl p-5 sm:p-7">

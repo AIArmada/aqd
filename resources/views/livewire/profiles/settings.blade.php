@@ -55,4 +55,36 @@
             </div>
         </form>
     </section>
+
+    <section class="app-card space-y-4 rounded-2xl p-5 sm:p-7">
+        <flux:heading size="lg">{{ __('app.plan_title') }}</flux:heading>
+        <div class="grid gap-2 text-sm sm:grid-cols-2">
+            <div>{{ __('app.plan_current') }}: <span class="font-medium">{{ __('app.plan_tiers.'.$entitlement['tier']->value) }}</span></div>
+            <div>{{ __('app.plan_status') }}: <span class="font-medium">{{ __('app.plan_statuses.'.$entitlement['status']->value) }}</span></div>
+            @if ($entitlement['current_period_ends_at'] !== null)
+                <div>{{ __('app.plan_period_end', ['date' => $entitlement['current_period_ends_at']]) }}</div>
+            @endif
+        </div>
+        <div class="flex flex-wrap gap-2">
+            @foreach ($planTiers as $tier)
+                <span class="rounded-full border border-zinc-200 px-3 py-1 text-xs font-medium {{ $tier === $entitlement['tier'] ? 'bg-emerald-50 text-emerald-800' : 'text-zinc-600' }}">{{ __('app.plan_tiers.'.$tier->value) }}</span>
+            @endforeach
+        </div>
+        <flux:text class="text-sm">{{ __('app.plan_no_lockout') }}</flux:text>
+        <flux:text class="text-sm text-zinc-500">{{ $billingConfigured ? __('app.plan_billing_connected') : __('app.plan_billing_unavailable') }}</flux:text>
+    </section>
+
+    <section class="app-card space-y-4 rounded-2xl p-5 sm:p-7">
+        <flux:heading size="lg">{{ __('app.metrics_title') }}</flux:heading>
+        <flux:text class="text-sm text-zinc-500">{{ __('app.metrics_note') }}</flux:text>
+        <div class="grid gap-3 text-sm sm:grid-cols-2">
+            <div>{{ __('app.metric_records') }}: <span class="font-medium">{{ $metrics['records'] }}</span></div>
+            <div>{{ __('app.metric_obligations_open') }}: <span class="font-medium">{{ $metrics['obligations_open'] }}</span></div>
+            <div>{{ __('app.metric_payments_awaiting_confirmation') }}: <span class="font-medium">{{ $metrics['payments_awaiting_confirmation'] }}</span></div>
+            <div>{{ __('app.metric_stale_open_balances') }}: <span class="font-medium">{{ $metrics['stale_open_balances'] }}</span></div>
+            <div>{{ __('app.metric_pending_captures') }}: <span class="font-medium">{{ $metrics['pending_captures'] }}</span></div>
+            <div>{{ __('app.metric_trusted_contacts_verified') }}: <span class="font-medium">{{ $metrics['trusted_contacts_verified'] }}</span></div>
+            <div>{{ __('app.metric_trusted_contact_reviews_overdue') }}: <span class="font-medium">{{ $metrics['trusted_contact_reviews_overdue'] }}</span></div>
+        </div>
+    </section>
 </div>

@@ -683,6 +683,7 @@ final readonly class ProfileExport
             'recurrence' => $obligation->recurrence === null ? null : [
                 'frequency' => $obligation->recurrence->frequency->value,
                 'interval_count' => $obligation->recurrence->interval_count,
+                'due_adjustment' => $obligation->recurrence->due_adjustment->value,
                 'occurrence_amount_minor' => $obligation->recurrence->occurrence_amount_minor,
                 'currency' => $obligation->recurrence->currency,
                 'start_on' => $obligation->recurrence->start_on->toDateString(),

@@ -5,6 +5,9 @@ namespace Tests\Unit;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
+use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
+use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
 use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
@@ -95,11 +98,14 @@ class TranslationKeyCoverageTest extends TestCase
             'promises.subjects' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
             'promises.schedule_kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
             'promises.recurrence_frequency' => array_map(static fn (RecurrenceFrequency $frequency): string => $frequency->value, RecurrenceFrequency::cases()),
+            'promises.recurrence_adjustments' => array_map(static fn (DueAdjustment $adjustment): string => $adjustment->value, DueAdjustment::cases()),
             'promises.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'share.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'app.party_kinds' => array_map(static fn (PartyKind $kind): string => $kind->value, PartyKind::cases()),
             'app.destination_kinds' => array_map(static fn (PaymentDestinationKind $kind): string => $kind->value, PaymentDestinationKind::cases()),
             'app.relationship_kinds' => array_map(static fn (PartyRelationshipKind $kind): string => $kind->value, PartyRelationshipKind::cases()),
+            'app.plan_tiers' => array_map(static fn (EntitlementTier $tier): string => $tier->value, EntitlementTier::cases()),
+            'app.plan_statuses' => array_map(static fn (EntitlementStatus $status): string => $status->value, EntitlementStatus::cases()),
             'plans.strategies' => array_map(static fn (PlanStrategy $strategy): string => $strategy->value, PlanStrategy::cases()),
             'proposals.kinds' => array_map(static fn (ProposalKind $kind): string => $kind->value, ProposalKind::cases()),
             'proposals.charge.kind_values' => ['none', 'interest', 'profit'],
