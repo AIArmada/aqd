@@ -1,5 +1,5 @@
 # Waves 10–11 — Internationalization, sustainable business and quality
-Status: implemented on top of merged #20/#21/#23 (main includes W00–04 and W08–09; W05–07 #22 is owned by a parallel worker). Master: PR #20 docs/ipromise/master-plan.md.
+Status: implemented on top of merged #20/#21/#23 (main includes W00–04 and W08–09; W05–07 #22 was owned by a parallel worker and has since merged). Master: PR #20 docs/ipromise/master-plan.md.
 
 ## W10 — Global product
 - [x] Country assumptions are configuration, not code: profile `country_code` (Addressing-owned catalogue), `base_currency`, IANA `timezone` and locale are independent (trust-model regional matrix). Core flow is proven with a second-country fixture (NZ profile, Pacific/Auckland timezone, JPY zero-decimal currency) covering create → opening movement → recipient-bound acknowledgement → PDF statement without any core change (`Waves1011Test`).
@@ -17,7 +17,7 @@ Status: implemented on top of merged #20/#21/#23 (main includes W00–04 and W08
 - [x] Performance/security posture carries forward from W00–09 suites (permission-aware read projections, bounded queries, cursor/lazy batches in exports, deduped reminders, hashed share/OTP secrets, redacted notifications). No new unbounded read path was added; metrics and reconciliation queries are bounded by visible-record subqueries and explicit limits.
 - [x] UX/accessibility: guest, hardship (proposal), household-adjacent and low-literacy flows ride the W02–04/W08–09 accessible surfaces (keyboard-operable proposals/settings toggles, reduced-motion browser coverage in CI Playwright). WCAG sign-off and assisted usability studies remain external gates.
 - [ ] Production readiness: domain/trademark clearance, per-jurisdiction legal/privacy/retention review, payment/model-provider approvals, production email/push credentials, support/on-call and pilot rollout are explicit launch gates — not marked done.
-- [x] Whole-program traceability for the waves in this stack: every W00–04/W08–11 checkbox maps to code+tests or to a named external gate above. W05–07 (#22) remains with its parallel worker; this PR does not duplicate it.
+- [x] Whole-program traceability for the waves in this stack: every W00–04/W08–11 checkbox maps to code+tests or to a named external gate above. W05–07 (#22) has since merged without duplication by this PR.
 
 ## Acceptance and gates
 Second-country (NZ/JPY) end-to-end fixture passes without core changes; entitlement expiry provably cannot lock users out of records/exports; metrics provably contain counts only. Evidence (disposable PostgreSQL 19, PHP 8.6): fresh migrate/seed, full PHPUnit suite, Pint/Rector clean, Dune doctor passes, PHPStan zero errors outside the pre-existing `architecture.writeOwner.unknown` class. Exact-head CI is the merge gate. Billing-provider connection, legal/trademark review and production credentials remain launch gates.

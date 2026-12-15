@@ -69,6 +69,7 @@ final readonly class VerifyShareVerification
         }
 
         $share->refresh();
+        session()->regenerate();
         $grantExpiresAt = $share->expires_at->lessThan(now()->addDay()) ? $share->expires_at : now()->addDay();
         session(['record_share_verified.'.$share->getKey() => [
             'generation' => (int) $share->verification_generation,

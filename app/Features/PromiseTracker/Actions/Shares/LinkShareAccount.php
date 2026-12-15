@@ -30,6 +30,7 @@ final readonly class LinkShareAccount
 
     public function handle(User $user, RecordShare $share, LinkShareAccountData $data): RecordShareAccountLink
     {
+        session()->regenerate();
         if (! $user->hasVerifiedEmail()) {
             throw ValidationException::withMessages(['share' => 'Verify your account email before linking this invitation to your account.']);
         }
