@@ -257,7 +257,7 @@ test('trusted contact resend preserves attempts within the window and caps resen
     $this->travel(61)->seconds();
     $resent = app(ResendTrustedContactVerification::class)->handle($owner, $contact);
     expect($resent->verification_attempts)->toBe(4)
-        ->and($resent->verification_resends)->toBe(1);
+        ->and($resent->verification_resends)->toBe(2);
 
     expect(fn () => app(VerifyTrustedContact::class)->handle($contact, ShareVerificationData::fromInput(['code' => '000000'])))
         ->toThrow(ValidationException::class);
@@ -270,7 +270,7 @@ test('trusted contact resend preserves attempts within the window and caps resen
     expect(fn () => app(ResendTrustedContactVerification::class)->handle($owner, $contact))
         ->toThrow(ValidationException::class);
 
-    $contact->forceFill(['verification_resends' => 3, 'verification_attempts' => 5, 'verification_window_started_at' => now()->subMinutes(61)])->save();
+    $contact->forceFill(['verification_resends' => 3, 'verification_attempts' => 5, 'verification_window_started_at' => now()->subMinutes(61), 'verification_expires_at' => now()->subMinute()])->save();
     $afterWindow = app(ResendTrustedContactVerification::class)->handle($owner, $contact);
     expect($afterWindow->verification_attempts)->toBe(0)
         ->and($afterWindow->verification_resends)->toBe(1);
@@ -288,7 +288,7 @@ test('share OTP wrong-code exhaustion persists across attempts', function () {
         'is_primary' => true,
         'created_by' => $owner->getKey(),
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $party->getKey()]))['share'];
 
     app(RequestShareVerification::class)->handle($share);
     $code = null;
