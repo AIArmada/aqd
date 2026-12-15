@@ -37,7 +37,7 @@ $result = app(App\Features\PromiseTracker\Actions\Billing\ApplyBillingWebhookEve
 echo $result;
 PHP);
 
-    $env = array_filter($_ENV + $_SERVER, static fn (mixed $value): bool => is_string($value));
+    $env = array_filter($_ENV + $_SERVER, is_string(...));
     foreach (['host', 'port', 'database', 'username', 'password'] as $key) {
         $env['DB_'.strtoupper($key)] = (string) config('database.connections.pgsql.'.$key);
     }
@@ -100,7 +100,7 @@ $result = app(App\Features\PromiseTracker\Actions\Billing\ApplyBillingWebhookEve
 echo $result;
 PHP);
 
-    $env = array_filter($_ENV + $_SERVER, static fn (mixed $value): bool => is_string($value));
+    $env = array_filter($_ENV + $_SERVER, is_string(...));
     foreach (['host', 'port', 'database', 'username', 'password'] as $key) {
         $env['DB_'.strtoupper($key)] = (string) config('database.connections.pgsql.'.$key);
     }
