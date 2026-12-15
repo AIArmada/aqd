@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Data;
 
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use Illuminate\Support\Facades\Validator;
@@ -15,6 +16,7 @@ final readonly class RecurrenceRuleData
     private function __construct(
         public RecurrenceFrequency $frequency,
         public int $intervalCount,
+        public DueAdjustment $dueAdjustment,
         public int $occurrenceAmountMinor,
         public string $currency,
         public string $startOn,
@@ -27,6 +29,7 @@ final readonly class RecurrenceRuleData
         return [
             'recurrenceFrequency' => ['nullable', Rule::enum(RecurrenceFrequency::class)],
             'recurrenceInterval' => ['nullable', 'integer', 'between:1,12'],
+            'recurrenceDueAdjustment' => ['nullable', Rule::enum(DueAdjustment::class)],
             'recurrenceAmount' => ['nullable', 'string', 'regex:/^\d+(?:\.\d+)?$/'],
             'recurrenceStartOn' => ['nullable', 'date'],
             'recurrenceEndOn' => ['nullable', 'date'],
@@ -36,10 +39,11 @@ final readonly class RecurrenceRuleData
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input, string $currency): self
     {
-        /** @var array{recurrenceFrequency: string, recurrenceInterval: int|string, recurrenceAmount: string, recurrenceStartOn: string, recurrenceEndOn?: string|null} $validated */
+        /** @var array{recurrenceFrequency: string, recurrenceInterval: int|string, recurrenceDueAdjustment?: string|null, recurrenceAmount: string, recurrenceStartOn: string, recurrenceEndOn?: string|null} $validated */
         $validated = Validator::make($input, [
             'recurrenceFrequency' => ['required', Rule::enum(RecurrenceFrequency::class)],
             'recurrenceInterval' => ['required', 'integer', 'between:1,12'],
+            'recurrenceDueAdjustment' => ['nullable', Rule::enum(DueAdjustment::class)],
             'recurrenceAmount' => ['required', 'string', 'regex:/^\d+(?:\.\d+)?$/'],
             'recurrenceStartOn' => ['required', 'date'],
             'recurrenceEndOn' => ['nullable', 'date', 'after_or_equal:recurrenceStartOn'],
@@ -58,6 +62,9 @@ final readonly class RecurrenceRuleData
         return new self(
             RecurrenceFrequency::from((string) $validated['recurrenceFrequency']),
             (int) $validated['recurrenceInterval'],
+            isset($validated['recurrenceDueAdjustment']) && $validated['recurrenceDueAdjustment'] !== ''
+                ? DueAdjustment::from((string) $validated['recurrenceDueAdjustment'])
+                : DueAdjustment::None,
             $money->amountMinor,
             $money->currency,
             (string) $validated['recurrenceStartOn'],

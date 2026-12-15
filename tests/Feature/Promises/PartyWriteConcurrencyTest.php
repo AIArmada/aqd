@@ -4,6 +4,7 @@ use App\Features\PromiseTracker\Actions\Parties\AddPartyContact;
 use App\Features\PromiseTracker\Actions\Parties\AddPartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\AddPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\ArchiveParty;
+use App\Features\PromiseTracker\Actions\Parties\AttestPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyContactData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyRelationshipData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PaymentDestinationData;
@@ -13,7 +14,6 @@ use App\Features\PromiseTracker\Actions\Parties\RemovePaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\RestoreParty;
 use App\Features\PromiseTracker\Actions\Parties\RevealPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\SetPrimaryContact;
-use App\Features\PromiseTracker\Actions\Parties\VerifyPaymentDestination;
 use App\Features\PromiseTracker\Actions\Profiles\RemoveMember;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
@@ -55,7 +55,7 @@ test('party operations serialize with workspace revocation and never reveal remo
         'primary' => fn () => app(SetPrimaryContact::class)->handle($editor, $contact),
         'remove contact' => fn () => app(RemovePartyContact::class)->handle($editor, $contact),
         'destination' => fn () => app(AddPaymentDestination::class)->handle($editor, $party, $destinationData),
-        'verify' => fn () => app(VerifyPaymentDestination::class)->handle($editor, $destination),
+        'attest' => fn () => app(AttestPaymentDestination::class)->handle($editor, $destination),
         'reveal' => fn () => app(RevealPaymentDestination::class)->handle($editor, $destination),
         'remove destination' => fn () => app(RemovePaymentDestination::class)->handle($editor, $destination),
         'relationship' => fn () => app(AddPartyRelationship::class)->handle($editor, $party, PartyRelationshipData::fromInput(['toPartyId' => $third->getKey(), 'kind' => PartyRelationshipKind::Other->value])),

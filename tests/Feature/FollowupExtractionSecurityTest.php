@@ -236,8 +236,8 @@ test('offline capture endpoint creates the same inbox row idempotently', functio
     $second->assertCreated()->assertJson(['id' => $first->json('id')]);
 });
 
-test('rtl locales render right-to-left and three-decimal currencies parse exactly', function () {
-    $this->withSession(['locale' => 'ar'])->get('/')->assertOk()->assertSee('dir="rtl"', false);
+test('locales without complete catalogues fall back to english ltr and three-decimal currencies parse exactly', function () {
+    $this->withSession(['locale' => 'ar'])->get('/')->assertOk()->assertSee('dir="ltr"', false)->assertDontSee('dir="rtl"', false);
 
     expect(Currency::isSupported('BHD'))->toBeTrue()
         ->and(Money::parseMajor('1.234', 'BHD')->amountMinor)->toBe(1234)

@@ -33,4 +33,20 @@ class HelpPageTest extends TestCase
             ->assertSee('Bantuan dan sokongan iPromise')
             ->assertSee('cari bantuan setempat di kawasan anda');
     }
+
+    public function test_help_page_hides_malaysian_resources_from_non_malaysian_profiles(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $user->financialProfiles()->update(['country_code' => 'NZ']);
+
+        $this->actingAs($user)
+            ->get(route('help.promise-support'))
+            ->assertOk()
+            ->assertSee('iPromise help and support')
+            ->assertSee('find local help in your area')
+            ->assertDontSee('Agensi Kaunseling dan Pengurusan Kredit')
+            ->assertDontSee('Talian Kasih')
+            ->assertDontSee('15999')
+            ->assertDontSee('Befrienders KL');
+    }
 }

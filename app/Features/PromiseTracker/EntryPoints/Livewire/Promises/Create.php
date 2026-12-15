@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Promises;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise as CreatePromiseAction;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
@@ -70,6 +71,8 @@ final class Create extends Component
     public string $recurrenceFrequency = 'monthly';
 
     public string $recurrenceInterval = '1';
+
+    public string $recurrenceDueAdjustment = 'none';
 
     public string $recurrenceAmount = '';
 
@@ -232,6 +235,7 @@ final class Create extends Component
             'activationNote' => ['nullable', 'string', 'max:4000'],
             'recurrenceFrequency' => ['nullable', 'string', 'max:20'],
             'recurrenceInterval' => ['nullable', 'string', 'max:4'],
+            'recurrenceDueAdjustment' => ['nullable', Rule::enum(DueAdjustment::class)],
             'recurrenceAmount' => ['nullable', 'string', 'max:64'],
             'recurrenceStartOn' => ['nullable', 'date_format:Y-m-d'],
             'recurrenceEndOn' => ['nullable', 'date_format:Y-m-d'],
@@ -357,6 +361,7 @@ final class Create extends Component
             'activationNote' => $isMoney && $kind !== null && $kind->requiresActivation() ? ($this->activationNote !== '' ? $this->activationNote : null) : null,
             'recurrenceFrequency' => $isRecurring ? $this->recurrenceFrequency : null,
             'recurrenceInterval' => $isRecurring ? $this->recurrenceInterval : null,
+            'recurrenceDueAdjustment' => $isRecurring ? $this->recurrenceDueAdjustment : null,
             'recurrenceAmount' => $isRecurring ? ($this->recurrenceAmount !== '' ? $this->recurrenceAmount : null) : null,
             'recurrenceStartOn' => $isRecurring ? ($this->recurrenceStartOn !== '' ? $this->recurrenceStartOn : null) : null,
             'recurrenceEndOn' => $isRecurring ? ($this->recurrenceEndOn !== '' ? $this->recurrenceEndOn : null) : null,

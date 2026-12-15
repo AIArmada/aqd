@@ -29,9 +29,8 @@ final readonly class AddPaymentDestination
                 'kind' => $data->kind,
                 'label' => $data->label,
                 'details_encrypted' => $data->details,
-                'is_verified' => false,
-                'verified_by' => null,
-                'verified_at' => null,
+                'attested_by' => null,
+                'attested_at' => null,
                 'created_by' => $user->getKey(),
             ]);
             $lockedParty->loadMissing('profile');
