@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property int|string $aggregate_count
  * @property array<string, mixed>|null $calculation
  * @property string|null $void_reason
+ * @property string|null $recorded_by
  * @property-read Collection<int, Attachment> $attachments
  * @property-read Obligation $obligation
  */

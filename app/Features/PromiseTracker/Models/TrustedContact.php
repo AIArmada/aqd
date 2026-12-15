@@ -19,8 +19,6 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $review_due_at
  * @property Carbon|null $last_reviewed_at
  * @property Carbon|null $verification_expires_at
- * @property int $verification_attempts
- * @property int $verification_resends
  * @property Carbon|null $verification_window_started_at
  * @property-read FinancialProfile $profile
  * @property-read User $nominator

@@ -67,7 +67,7 @@ class I18nTest extends TestCase
             'direction' => Direction::Payable->value,
             'amount' => '8.00',
         ], (string) $profile->base_currency));
-        $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+        $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
         $this->get(route('shares.show', ['token' => $share['token']]))
             ->assertOk()

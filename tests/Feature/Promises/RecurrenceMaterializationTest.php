@@ -86,7 +86,14 @@ test('scheduler discovery runs due materialization exactly once', function () {
 
     $opening = $occurrences[0]->moneyMovements()->sole();
     expect($opening->calculation['materialized_by'])->toBe('scheduler')
-        ->and($opening->calculation['occurrence_sequence'])->toBe(1);
+        ->and($opening->calculation['occurrence_sequence'])->toBe(1)
+        ->and($opening->recorded_by)->toBeNull()
+        ->and($opening->occurred_on->toDateString())->toBe(rmToday($user)->toDateString());
+
+    $movementActivity = ActivityEntry::query()->where('action', 'money_movement_recorded')
+        ->where('subject_id', $opening->getKey())->get();
+    expect($movementActivity)->toHaveCount(1)
+        ->and($movementActivity->every(static fn (ActivityEntry $entry): bool => $entry->actor_user_id === null))->toBeTrue();
 });
 
 test('system materialization is bounded and retries continue catch-up', function () {
@@ -152,6 +159,8 @@ test('a failed schedule rolls back alone and does not block other tenants', func
         ->and($result['generated'])->toBe(1)
         ->and($brokenParent->occurrences()->count())->toBe(0)
         ->and($healthyParent->occurrences()->count())->toBe(1);
+
+    $this->artisan('occurrences:generate-due')->assertExitCode(1);
 });
 
 test('materialization waits for the workspace lock and then runs exactly once', function () {

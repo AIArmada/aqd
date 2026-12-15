@@ -254,6 +254,7 @@ test('trusted contact resend preserves attempts within the window and caps resen
     ]));
     $contact->forceFill(['verification_attempts' => 4])->save();
 
+    $this->travel(61)->seconds();
     $resent = app(ResendTrustedContactVerification::class)->handle($owner, $contact);
     expect($resent->verification_attempts)->toBe(4)
         ->and($resent->verification_resends)->toBe(1);

@@ -22,6 +22,8 @@ final readonly class ResendTrustedContactVerification
 
     public const int WINDOW_MINUTES = 60;
 
+    public const int COOLDOWN_SECONDS = 60;
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly OtpCodeHasher $otpHasher,
@@ -48,11 +50,20 @@ final readonly class ResendTrustedContactVerification
             $windowActive = $windowStartedAt !== null && $windowStartedAt->greaterThan($now->copy()->subMinutes(self::WINDOW_MINUTES));
             $resends = $windowActive ? (int) $locked->verification_resends : 0;
             $attempts = $windowActive ? (int) $locked->verification_attempts : 0;
-            if ($resends >= self::MAX_RESENDS) {
-                throw ValidationException::withMessages(['trustedContact' => 'Too many verification codes requested for this trusted contact. Wait before trying again.']);
+
+            if ($locked->verification_expires_at !== null) {
+                $lastIssuedAt = $locked->verification_expires_at->copy()->subMinutes(NominateTrustedContact::CODE_MINUTES);
+                if ($now->lt($lastIssuedAt->addSeconds(self::COOLDOWN_SECONDS))) {
+                    throw ValidationException::withMessages(['trustedContact' => 'Wait before requesting another verification code.']);
+                }
             }
+
+            if ($resends >= self::MAX_RESENDS) {
+                throw ValidationException::withMessages(['trustedContact' => 'Too many verification codes requested for this contact. Wait before trying again.']);
+            }
+
             if ($attempts >= VerifyTrustedContact::MAX_ATTEMPTS) {
-                throw ValidationException::withMessages(['trustedContact' => 'Too many incorrect attempts for this trusted contact. Wait before requesting another code.']);
+                throw ValidationException::withMessages(['trustedContact' => 'Too many incorrect attempts for this contact. Wait before requesting another code.']);
             }
 
             $locked->forceFill([

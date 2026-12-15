@@ -50,6 +50,8 @@ final readonly class VerifyLegacyAccessRequest
                 'verification_code_hash' => null,
                 'verification_expires_at' => null,
                 'verification_attempts' => 0,
+                'verification_resends' => 0,
+                'verification_window_started_at' => null,
             ])->save();
 
             $this->activityLogger->record(

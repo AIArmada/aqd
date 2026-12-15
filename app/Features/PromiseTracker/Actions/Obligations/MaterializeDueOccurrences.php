@@ -65,6 +65,7 @@ final readonly class MaterializeDueOccurrences
                             'obligation_id' => (string) $parent->getKey(),
                             'record_id' => (string) $parent->record_id,
                             'reason' => $exception::class,
+                            'message' => $exception->getMessage(),
                         ]);
                     }
                 });

@@ -22,6 +22,8 @@ return new class extends Migration
             $table->char('verification_code_hash', 64)->nullable();
             $table->timestamp('verification_expires_at')->nullable();
             $table->unsignedInteger('verification_attempts')->default(0);
+            $table->unsignedInteger('verification_resends')->default(0);
+            $table->timestamp('verification_window_started_at')->nullable();
             $table->timestamp('access_expires_at')->nullable();
             $table->foreignUuid('decided_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('decision_note')->nullable();
