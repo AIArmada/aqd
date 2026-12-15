@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -99,5 +100,11 @@ final class RecordProposal extends Model
     public function supersedes(): BelongsTo
     {
         return $this->belongsTo(self::class, 'supersedes_id');
+    }
+
+    /** @return HasMany<ProposalConsent, $this> */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(ProposalConsent::class, 'proposal_id')->orderBy('consented_at');
     }
 }

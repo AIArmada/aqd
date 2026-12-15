@@ -27,6 +27,23 @@
                     <li>{{ __($action) }}</li>
                 @endforeach
             </ul>
+            @if (session('proposal-prepared'))
+                <div role="status" class="mt-3 rounded-xl bg-emerald-100 px-4 py-3 text-sm font-medium text-emerald-950">{{ __('plans.proposal_prepared') }}</div>
+            @endif
+            @if ($shortfallObligations->isNotEmpty())
+                <div class="mt-4 space-y-2">
+                    <flux:heading size="sm">{{ __('plans.prepare_pause_title') }}</flux:heading>
+                    <flux:text class="text-sm">{{ __('plans.prepare_pause_note') }}</flux:text>
+                    @foreach ($shortfallObligations as $shortfallObligation)
+                        <div wire:key="shortfall-{{ $shortfallObligation->getKey() }}" class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/70 px-4 py-3 dark:bg-zinc-900/60">
+                            <span class="text-sm font-medium">{{ $shortfallObligation->record->title ?? $shortfallObligation->title }}</span>
+                            @can('createObligation', $profile)
+                                <flux:button type="button" wire:click="preparePauseProposal('{{ $shortfallObligation->getKey() }}')" wire:loading.attr="disabled" variant="primary" size="sm">{{ __('plans.prepare_pause_button') }}</flux:button>
+                            @endcan
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </section>
     @endif
 

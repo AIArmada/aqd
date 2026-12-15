@@ -63,6 +63,7 @@ final class DueDateQuery
             ->whereHas('obligations', function (Builder $obligations) use ($from, $until): void {
                 $obligations
                     ->where('status', ObligationStatus::Open->value)
+                    ->activeKind()
                     ->where(function (Builder $query) use ($from, $until): void {
                         $query->where(function (Builder $withoutInstalments) use ($from, $until): void {
                             $withoutInstalments->whereDoesntHave('instalments')->whereBetween('due_on', [$from, $until]);
@@ -115,11 +116,75 @@ final class DueDateQuery
         return $this->overdue(Record::query()->whereKey($record->getKey()), $record->profile)->exists();
     }
 
+    /**
+     * Dated household calendar entries for the next $days days: the next
+     * unpaid instalment date, or the obligation due date when there are no
+     * instalments. Conditional/contingent obligations that have not been
+     * activated never appear. The caller passes a visibility-scoped records
+     * query, so entries inherit exactly that isolation.
+     *
+     * @param  Builder<Record>  $records
+     * @return list<array{date: string, record_id: string, obligation_id: string, title: string}>
+     */
+    public function upcomingCalendar(Builder $records, FinancialProfile $profile, int $days = 30): array
+    {
+        $days = max(1, min(90, $days));
+        $today = today($profile->timezone);
+        $from = $today->toDateString();
+        $until = $today->addDays($days)->toDateString();
+
+        $obligations = Obligation::query()
+            ->whereIn('record_id', (clone $records)->where('is_archived', false)->select('records.id'))
+            ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
+            ->where(function (Builder $query) use ($from, $until): void {
+                $query->whereBetween('due_on', [$from, $until])
+                    ->orWhereHas('instalments', function (Builder $instalments) use ($from, $until): void {
+                        $instalments->whereColumn('paid_minor', '<', 'amount_minor')
+                            ->whereBetween('due_on', [$from, $until]);
+                    });
+            })
+            ->with([
+                'record' => fn ($record) => $record->select(['id', 'title']),
+                'instalments' => fn ($instalments) => $instalments
+                    ->whereColumn('paid_minor', '<', 'amount_minor')
+                    ->orderBy('sequence')
+                    ->limit(1),
+            ])
+            ->orderBy('due_on')
+            ->orderBy('id')
+            ->limit(500)
+            ->get();
+
+        $entries = [];
+        foreach ($obligations as $obligation) {
+            $date = $obligation->instalments->first()?->due_on ?? $obligation->due_on;
+            if ($date === null) {
+                continue;
+            }
+            $dateString = $date->toDateString();
+            if ($dateString < $from || $dateString > $until) {
+                continue;
+            }
+            $entries[] = [
+                'date' => $dateString,
+                'record_id' => (string) $obligation->record_id,
+                'obligation_id' => (string) $obligation->getKey(),
+                'title' => (string) ($obligation->record?->title ?? $obligation->title),
+            ];
+        }
+
+        usort($entries, static fn (array $left, array $right): int => [$left['date'], $left['title']] <=> [$right['date'], $right['title']]);
+
+        return $entries;
+    }
+
     /** @param Builder<Obligation> $obligations */
     private function applyOverdueDefinition(Builder $obligations, string $date): void
     {
         $obligations
             ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
             ->where(function (Builder $query) use ($date): void {
                 $query->where(function (Builder $withoutInstalments) use ($date): void {
                     $withoutInstalments->whereDoesntHave('instalments')

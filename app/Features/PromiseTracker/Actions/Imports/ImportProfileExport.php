@@ -20,6 +20,7 @@ use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -28,6 +29,8 @@ use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
+use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
+use App\Features\PromiseTracker\Domain\Enums\ShareMode;
 use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
@@ -176,6 +179,7 @@ final readonly class ImportProfileExport
         $pendingMovementLinks = [];
         $pendingAllocations = [];
         $pendingChargeTerms = [];
+        $pendingOccurrences = [];
 
         foreach ($payload['records'] as $recordData) {
             $oldRecordId = $this->requiredUuid($recordData, 'id');
@@ -192,9 +196,14 @@ final readonly class ImportProfileExport
                 }
                 $obligation = $this->restoreObligation($record, $obligationData);
                 $maps['obligations'][$oldObligationId] = $obligation;
+                $oldParentId = $this->optionalString($obligationData, 'parent_obligation_id');
+                if ($oldParentId !== null) {
+                    $pendingOccurrences[] = [$obligation, $oldParentId, $obligationData['occurrence_sequence'] ?? null];
+                }
+                $this->restoreRecurrence($obligation, $obligationData);
                 $this->restoreObligationShares($obligation, $obligationData, $partyIds);
                 $this->restoreInstalments($obligation, $obligationData, $maps, $pendingAllocations);
-                $this->restoreMovements($obligation, $obligationData, $user, $maps, $pendingMovementLinks, $pendingAllocations);
+                $this->restoreMovements($obligation, $obligationData, $user, $maps, $pendingMovementLinks, $pendingAllocations, $partyIds);
                 $this->restoreSubject($obligation, $obligationData);
                 $this->restoreReturns($obligation, $obligationData, $user, $maps);
                 if (is_array($obligationData['charge_terms'] ?? null)) {
@@ -216,6 +225,7 @@ final readonly class ImportProfileExport
             throw ValidationException::withMessages(['file' => __('promises.money_range_exceeded')]);
         }
         $this->restoreMovementLinks($pendingMovementLinks, $maps['movements']);
+        $this->restoreOccurrenceLinks($pendingOccurrences, $maps['obligations']);
         $this->restoreInstalmentAllocations($pendingAllocations, $maps['movements'], $maps['instalments']);
         $this->restoreChargeTerms($pendingChargeTerms);
         $this->restoreAttachments(
@@ -398,7 +408,9 @@ final readonly class ImportProfileExport
         $closure = ($obligationData['closure_reason'] ?? null) === null
             ? null
             : ClosureReason::tryFrom($this->requiredString($obligationData, 'closure_reason'));
-        if ($direction === null || $status === null || $subjectType === null
+        $kindRaw = $obligationData['kind'] ?? ObligationKind::Fixed->value;
+        $kind = is_string($kindRaw) ? ObligationKind::tryFrom($kindRaw) : null;
+        if ($direction === null || $status === null || $subjectType === null || $kind === null
             || (($obligationData['closure_reason'] ?? null) !== null && $closure === null)) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
@@ -410,7 +422,60 @@ final readonly class ImportProfileExport
             'closure_reason' => $closure,
             'subject_type' => $subjectType,
             'due_on' => $this->optionalString($obligationData, 'due_on'),
+            'kind' => $kind,
+            'activated_at' => $this->optionalString($obligationData, 'activated_at'),
+            'activation_note' => $this->optionalString($obligationData, 'activation_note'),
         ]);
+    }
+
+    /** @param array<string, mixed> $obligationData */
+    private function restoreRecurrence(Obligation $obligation, array $obligationData): void
+    {
+        $rule = $obligationData['recurrence'] ?? null;
+        if ($rule === null) {
+            return;
+        }
+        if (! is_array($rule) || $obligation->kind !== ObligationKind::Recurring) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+
+        $frequency = RecurrenceFrequency::tryFrom($this->requiredString($rule, 'frequency'));
+        $currency = strtoupper($this->requiredString($rule, 'currency'));
+        $interval = $this->requiredInt($rule, 'interval_count');
+        $amount = $this->requiredInt($rule, 'occurrence_amount_minor');
+        $generated = $this->requiredInt($rule, 'generated_through_sequence');
+        if ($frequency === null || ! Currency::isSupported($currency) || $interval < 1 || $interval > 12 || $amount <= 0 || $generated < 0) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+
+        $obligation->recurrence()->create([
+            'frequency' => $frequency,
+            'interval_count' => $interval,
+            'occurrence_amount_minor' => $amount,
+            'currency' => $currency,
+            'start_on' => $this->requiredString($rule, 'start_on'),
+            'end_on' => $this->optionalString($rule, 'end_on'),
+            'generated_through_sequence' => $generated,
+        ]);
+    }
+
+    /**
+     * @param  list<array{0: Obligation, 1: string, 2: mixed}>  $pending
+     * @param  array<string, Obligation>  $obligations
+     */
+    private function restoreOccurrenceLinks(array $pending, array $obligations): void
+    {
+        foreach ($pending as [$obligation, $oldParentId, $sequence]) {
+            $parent = $obligations[$oldParentId] ?? null;
+            if (! $parent instanceof Obligation
+                || $parent->record_id !== $obligation->record_id
+                || $parent->kind !== ObligationKind::Recurring
+                || ! is_int($sequence)
+                || $sequence < 1) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+            $obligation->forceFill(['parent_obligation_id' => $parent->getKey(), 'occurrence_sequence' => $sequence])->save();
+        }
     }
 
     /** @param array<string, mixed> $obligationData */
@@ -456,12 +521,17 @@ final readonly class ImportProfileExport
         foreach ($shares as $shareData) {
             $party = $partyIds[$this->requiredUuid($shareData, 'party_id')] ?? null;
             $shareBps = $this->requiredInt($shareData, 'share_bps');
-            if (! $party instanceof Party || $party->private_owner_id !== $obligation->record->visibility->partyOwnerId((string) $obligation->record->created_by) || $shareBps < 1 || $shareBps > 10000 || in_array($party->getKey(), $sharePartyIds, true)) {
+            $modeRaw = $shareData['mode'] ?? ShareMode::Percentage->value;
+            $mode = is_string($modeRaw) ? ShareMode::tryFrom($modeRaw) : null;
+            $fixedMinor = $shareData['fixed_minor'] ?? null;
+            if (! $party instanceof Party || $party->private_owner_id !== $obligation->record->visibility->partyOwnerId((string) $obligation->record->created_by) || $shareBps < 1 || $shareBps > 10000 || in_array($party->getKey(), $sharePartyIds, true) || $mode === null
+                || ($mode === ShareMode::Fixed && (! is_int($fixedMinor) || $fixedMinor <= 0))
+                || ($mode === ShareMode::Percentage && $fixedMinor !== null)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $sharePartyIds[] = $party->getKey();
             $shareBpsTotal += $shareBps;
-            $obligation->shares()->create(['party_id' => $party->getKey(), 'share_bps' => $shareBps]);
+            $obligation->shares()->create(['party_id' => $party->getKey(), 'share_bps' => $shareBps, 'mode' => $mode, 'fixed_minor' => $mode === ShareMode::Fixed ? $fixedMinor : null]);
         }
         if ($shares !== [] && $shareBpsTotal !== 10000) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
@@ -516,8 +586,9 @@ final readonly class ImportProfileExport
      * @param  array<string, mixed>  $maps
      * @param  list<array{movement_id: string, linked_movement_id: string}>  $pendingMovementLinks
      * @param  list<array{instalment_id: string, data: array<string, mixed>}>  $pendingAllocations
+     * @param  array<string, Party>  $partyIds
      */
-    private function restoreMovements(Obligation $obligation, array $obligationData, User $user, array &$maps, array &$pendingMovementLinks, array &$pendingAllocations): void
+    private function restoreMovements(Obligation $obligation, array $obligationData, User $user, array &$maps, array &$pendingMovementLinks, array &$pendingAllocations, array $partyIds): void
     {
         foreach ($this->listOfArrays($obligationData['confirmed_movements'] ?? null) as $movementData) {
             $oldId = $this->requiredUuid($movementData, 'id');
@@ -546,7 +617,19 @@ final readonly class ImportProfileExport
                 && ! in_array($calculation['signed_effect'] ?? null, [-1, 1], true)) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
+            $attributedPartyRaw = $movementData['attributed_party_id'] ?? null;
+            $attributedParty = null;
+            if ($attributedPartyRaw !== null) {
+                if (! is_string($attributedPartyRaw) || ! Str::isUuid($attributedPartyRaw)) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+                $attributedParty = $partyIds[strtolower($attributedPartyRaw)] ?? null;
+                if (! $attributedParty instanceof Party || ! $entry->isSettlement()) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+            }
             $movement = $obligation->moneyMovements()->create([
+                'party_id' => $attributedParty?->getKey(),
                 'entry' => $entry,
                 'amount_minor' => $amountMinor,
                 'currency' => $currency,
@@ -936,6 +1019,10 @@ final readonly class ImportProfileExport
                 $originatorUserId = $user->getKey();
             }
 
+            if ($kind === ProposalKind::TriPartySettlement) {
+                $terms = $this->remapSettlementTerms($terms, $obligations);
+            }
+
             $proposal = $record->proposals()->create([
                 'obligation_id' => $obligation->getKey(),
                 'origin' => $origin,
@@ -955,6 +1042,7 @@ final readonly class ImportProfileExport
                 'responded_at' => $this->optionalString($proposalData, 'responded_at'),
                 'applied_at' => $this->optionalString($proposalData, 'applied_at'),
             ]);
+            $this->restoreProposalConsents($proposal, $proposalData, $user, $partyIds, $shareMap);
             $created[$oldId] = [$proposal, $proposalData['supersedes_id'] ?? null];
             $proposalMap[$oldId] = $proposal;
         }
@@ -967,6 +1055,74 @@ final readonly class ImportProfileExport
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $proposal->forceFill(['supersedes_id' => $proposalMap[$supersedesRaw]->getKey()])->save();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $terms
+     * @param  array<string, Obligation>  $obligations
+     * @return array<string, mixed>
+     */
+    private function remapSettlementTerms(array $terms, array $obligations): array
+    {
+        $from = $obligations[$terms['from_obligation_id'] ?? ''] ?? null;
+        $to = $obligations[$terms['to_obligation_id'] ?? ''] ?? null;
+        if (! $from instanceof Obligation || ! $to instanceof Obligation) {
+            throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+        }
+
+        $terms['from_obligation_id'] = (string) $from->getKey();
+        $terms['to_obligation_id'] = (string) $to->getKey();
+
+        return $terms;
+    }
+
+    /**
+     * @param  array<string, mixed>  $proposalData
+     * @param  array<string, Party>  $partyIds
+     * @param  array<string, RecordShare>  $shareMap
+     */
+    private function restoreProposalConsents(RecordProposal $proposal, array $proposalData, User $user, array $partyIds, array $shareMap): void
+    {
+        foreach ($this->listOfArrays($proposalData['consents'] ?? null) as $consentData) {
+            $level = ShareVerificationLevel::tryFrom($this->requiredString($consentData, 'level'));
+            if ($level === null) {
+                throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+            }
+
+            $partyRaw = $consentData['party_id'] ?? null;
+            $party = null;
+            if ($partyRaw !== null) {
+                if (! is_string($partyRaw) || ! Str::isUuid($partyRaw)) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+                $party = $partyIds[$partyRaw] ?? null;
+                if ($party === null) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+            }
+
+            $shareRaw = $consentData['origin_share_id'] ?? null;
+            $share = null;
+            if ($shareRaw !== null) {
+                if (! is_string($shareRaw) || ! Str::isUuid($shareRaw)) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+                $share = $shareMap[$shareRaw] ?? null;
+                if ($share === null) {
+                    throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
+                }
+            }
+
+            $proposal->consents()->create([
+                'party_id' => $party?->getKey(),
+                'name' => $this->requiredString($consentData, 'name'),
+                'level' => $level,
+                'channel_note' => $this->optionalString($consentData, 'channel_note'),
+                'consented_at' => $this->requiredString($consentData, 'consented_at'),
+                'recorded_by_user_id' => $share === null ? $user->getKey() : null,
+                'origin_share_id' => $share?->getKey(),
+            ]);
         }
     }
 

@@ -46,7 +46,7 @@ final class MoneyMovement extends Model
 
     #[\Override]
     protected $fillable = [
-        'obligation_id', 'entry', 'amount_minor', 'currency', 'occurred_on',
+        'obligation_id', 'party_id', 'entry', 'amount_minor', 'currency', 'occurred_on',
         'status', 'void_reason', 'note', 'recorded_by',
         'period_key', 'source_reference', 'verification_level', 'calculation', 'linked_movement_id',
     ];
@@ -73,6 +73,12 @@ final class MoneyMovement extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function attributedParty(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'party_id');
     }
 
     /** @return BelongsTo<MoneyMovement, $this> */

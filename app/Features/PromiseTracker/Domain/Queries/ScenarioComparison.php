@@ -95,6 +95,7 @@ final readonly class ScenarioComparison
             ->whereIn('record_id', $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
             ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
             ->with(['chargeTerms', 'moneySubject'])
             ->orderBy('id')
             ->get();

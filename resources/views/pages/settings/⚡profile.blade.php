@@ -23,6 +23,8 @@ new #[Title('Profile settings')] class extends Component {
     public bool $shareDisputedNotificationsEnabled = true;
     public bool $proposalNotificationsEnabled = true;
     public bool $sharePaymentReportedNotificationsEnabled = true;
+    public string $quietHoursStart = '';
+    public string $quietHoursEnd = '';
     public string $trustedName = '';
     public string $trustedEmail = '';
 
@@ -42,6 +44,9 @@ new #[Title('Profile settings')] class extends Component {
         $this->shareDisputedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ShareDisputed);
         $this->proposalNotificationsEnabled = $preferences->isEnabled($user, NotificationType::ProposalSent);
         $this->sharePaymentReportedNotificationsEnabled = $preferences->isEnabled($user, NotificationType::SharePaymentReported);
+        $quietHours = $preferences->quietHours($user);
+        $this->quietHoursStart = $quietHours['start'] ?? '';
+        $this->quietHoursEnd = $quietHours['end'] ?? '';
     }
 
     #[Computed]
@@ -219,6 +224,17 @@ new #[Title('Profile settings')] class extends Component {
         $this->updateNotificationPreference(NotificationType::SharePaymentReported, $enabled);
     }
 
+    public function saveQuietHours(): void
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        $start = $this->quietHoursStart !== '' ? $this->quietHoursStart : null;
+        $end = $this->quietHoursEnd !== '' ? $this->quietHoursEnd : null;
+        app(SetNotificationPreference::class)->setQuietHours($user, $start, $end);
+
+        Flux::toast(variant: 'success', text: __('app.quiet_hours_saved'));
+    }
+
     private function updateNotificationPreference(NotificationType $type, bool $enabled, bool $toast = true): void
     {
         $user = Auth::user();
@@ -335,6 +351,13 @@ new #[Title('Profile settings')] class extends Component {
                 <input wire:model.live="sharePaymentReportedNotificationsEnabled" type="checkbox" class="mt-1 rounded border-zinc-300 text-emerald-600" />
                 <span><span class="font-medium">{{ __('app.share_payment_reported_label') }}</span><span class="block text-zinc-500">{{ __('app.share_payment_reported_help') }}</span></span>
             </label>
+            <form wire:submit="saveQuietHours" class="mt-5 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                <flux:input wire:model="quietHoursStart" type="time" :label="__('app.quiet_hours_start')" :description="__('app.quiet_hours_help')" />
+                <flux:input wire:model="quietHoursEnd" type="time" :label="__('app.quiet_hours_end')" />
+                <div class="flex items-end"><flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('app.quiet_hours_save') }}</flux:button></div>
+            </form>
+            @error('quietHoursStart')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+            @error('quietHoursEnd')<p class="mt-2 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
         </div>
 
         <div class="border-t border-zinc-200/80 pt-6 dark:border-zinc-700/80">

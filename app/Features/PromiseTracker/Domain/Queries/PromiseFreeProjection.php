@@ -51,7 +51,7 @@ final readonly class PromiseFreeProjection
         $obligations = $records->flatMap(static fn (Record $record): EloquentCollection => $record->obligations);
         $breakdowns = $this->balanceBreakdown->forObligations($obligations);
         $openMoneyObligations = $obligations->filter(
-            static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status === ObligationStatus::Open,
+            static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status === ObligationStatus::Open && $obligation->isActive(),
         )->values();
         $balances = $this->outstandingBalance->forObligations($openMoneyObligations);
         $recordsById = $records->keyBy('id');

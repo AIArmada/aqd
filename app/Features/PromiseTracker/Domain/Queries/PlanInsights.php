@@ -87,6 +87,7 @@ final readonly class PlanInsights
             ->whereIn('record_id', clone $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
             ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
             ->whereNotExists(function (QueryBuilder $movements) use ($staleCutoff): void {
                 $movements->selectRaw('1')->from('money_movements')
                     ->whereColumn('money_movements.obligation_id', 'obligations.id')
@@ -117,7 +118,8 @@ final readonly class PlanInsights
         $openObligations = Obligation::query()
             ->whereIn('record_id', $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
-            ->where('status', ObligationStatus::Open->value);
+            ->where('status', ObligationStatus::Open->value)
+            ->activeKind();
 
         $upcoming = [];
         $instalments = Instalment::query()

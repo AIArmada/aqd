@@ -28,6 +28,8 @@ return [
     'goal_shared' => 'Record a shared obligation',
     'goal_family' => 'Manage family sharing',
     'optional_details' => 'Optional details',
+    'upcoming' => 'Coming up in the next 14 days',
+    'upcoming_note' => 'Dated items you can see. Conditional items appear only once activated.',
     'navigation' => 'Main navigation',
     'add' => 'Add',
 ];

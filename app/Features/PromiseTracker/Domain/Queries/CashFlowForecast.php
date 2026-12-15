@@ -330,6 +330,7 @@ final readonly class CashFlowForecast
             ->whereIn('record_id', $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
             ->whereIn('status', [ObligationStatus::Open->value, ObligationStatus::Paused->value, ObligationStatus::Disputed->value])
+            ->activeKind()
             ->with(['moneyMovements' => fn ($movements) => $movements->where('status', MovementStatus::Proposed->value)->select('id', 'obligation_id', 'status')])
             ->orderBy('id')
             ->get();

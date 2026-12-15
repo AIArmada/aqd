@@ -109,6 +109,62 @@ final readonly class HouseholdSplit
     }
 
     /**
+     * Derive stored basis points from fixed amounts.
+     *
+     * Fixed shares are authoritative in minor units; the derived points only
+     * feed percentage displays and fallbacks. They always sum to exactly
+     * 10000 with at least one point per party, using exact decimal
+     * arithmetic and deterministic party ordering.
+     *
+     * @param  array<string, int>  $fixedMinorByParty
+     * @return array<string, int>
+     */
+    public function fixedToBps(array $fixedMinorByParty): array
+    {
+        if ($fixedMinorByParty === []) {
+            throw new InvalidArgumentException('A fixed split needs at least one participant.');
+        }
+        if (count($fixedMinorByParty) > 10000) {
+            throw new InvalidArgumentException('A fixed split cannot represent more than 10000 participants.');
+        }
+
+        foreach ($fixedMinorByParty as $amount) {
+            if ($amount <= 0) {
+                throw new InvalidArgumentException('Fixed shares must be positive.');
+            }
+        }
+
+        $total = Money::sumMinor(array_values($fixedMinorByParty));
+        if ($total <= 0) {
+            throw new InvalidArgumentException('Fixed shares must total a positive amount.');
+        }
+
+        $partyIds = array_keys($fixedMinorByParty);
+        sort($partyIds);
+        $pool = 10000 - count($partyIds);
+        $totalString = (string) $total;
+        $poolString = (string) $pool;
+
+        $bps = [];
+        $remainders = [];
+        $allocated = 0;
+        foreach ($partyIds as $partyId) {
+            $numerator = bcmul((string) $fixedMinorByParty[$partyId], $poolString);
+            $extra = (int) bcdiv($numerator, $totalString, 0);
+            $bps[$partyId] = 1 + $extra;
+            $remainders[] = ['party_id' => $partyId, 'remainder' => bcmod($numerator, $totalString)];
+            $allocated += $extra;
+        }
+
+        usort($remainders, static fn (array $left, array $right): int => bccomp($right['remainder'], $left['remainder']) ?: strcmp($left['party_id'], $right['party_id']));
+        for ($index = 0; $index < $pool - $allocated; $index++) {
+            $bps[$remainders[$index]['party_id']]++;
+        }
+
+        return $bps;
+    }
+
+    /**
      * Canonical percentage-to-basis-points conversion for share inputs.
      */
     public function percentToBps(string $percent): int

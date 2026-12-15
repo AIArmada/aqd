@@ -6,7 +6,11 @@ namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
+use App\Features\PromiseTracker\Domain\Enums\ShareMode;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
+use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\User;
@@ -18,21 +22,28 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class SetObligationShares
 {
-    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecordWriteLock $writeLock) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly RecordWriteLock $writeLock,
+        private readonly OutstandingBalance $outstandingBalance,
+        private readonly HouseholdSplit $split,
+    ) {}
 
     public function handle(User $user, Obligation $obligation, SetObligationSharesData $data): void
     {
         DB::transaction(function () use ($user, $obligation, $data): void {
             $lockedObligation = $this->writeLock->obligation($obligation);
-            $lockedObligation->load('record.profile', 'shares');
+            $lockedObligation->load('record.profile', 'shares', 'moneySubject');
             $record = $lockedObligation->record;
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
-            if ($lockedObligation->subject_type !== SubjectType::Money) {
+            if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {
                 throw ValidationException::withMessages(['shares' => __('promises.money_shares_only')]);
             }
 
-            if ($data->shares !== [] && array_sum(array_column($data->shares, 'shareBps')) !== 10000) {
+            $fixedMinorByParty = $this->fixedMinorByParty($lockedObligation, $data);
+
+            if ($fixedMinorByParty === null && $data->shares !== [] && array_sum(array_column($data->shares, 'shareBps')) !== 10000) {
                 throw ValidationException::withMessages(['shares' => __('promises.shares_sum_invalid')]);
             }
 
@@ -52,19 +63,26 @@ final readonly class SetObligationShares
             $before = $lockedObligation->shares->map(static fn ($share): array => [
                 'party_id' => $share->party_id,
                 'share_bps' => $share->share_bps,
+                'mode' => $share->mode->value,
+                'fixed_minor' => $share->fixed_minor,
             ])->values()->all();
             $lockedObligation->shares()->delete();
 
+            $derivedBps = $fixedMinorByParty === null ? [] : $this->split->fixedToBps($fixedMinorByParty);
             foreach ($data->shares as $share) {
                 $lockedObligation->shares()->create([
                     'party_id' => $share['partyId'],
-                    'share_bps' => $share['shareBps'],
+                    'share_bps' => $fixedMinorByParty === null ? $share['shareBps'] : $derivedBps[$share['partyId']],
+                    'mode' => $fixedMinorByParty === null ? ShareMode::Percentage : ShareMode::Fixed,
+                    'fixed_minor' => $fixedMinorByParty[$share['partyId']] ?? null,
                 ]);
             }
 
             $after = $lockedObligation->shares()->orderBy('party_id')->get()->map(static fn ($share): array => [
                 'party_id' => $share->party_id,
                 'share_bps' => $share->share_bps,
+                'mode' => $share->mode->value,
+                'fixed_minor' => $share->fixed_minor,
             ])->values()->all();
 
             $this->activityLogger->record(
@@ -76,5 +94,46 @@ final readonly class SetObligationShares
                 after: ['shares' => $after],
             );
         });
+    }
+
+    /**
+     * @return array<string, int>|null Fixed minor units by party, or null for percentage mode.
+     */
+    private function fixedMinorByParty(Obligation $obligation, SetObligationSharesData $data): ?array
+    {
+        if (! $data->isFixed()) {
+            return null;
+        }
+
+        $currency = $obligation->moneySubject->currency;
+        $amounts = [];
+        foreach ($data->shares as $share) {
+            try {
+                $money = Money::parseMajor((string) $share['fixedAmount'], $currency);
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['shares' => __($exception->getMessage())]);
+            }
+            if ($money->amountMinor <= 0) {
+                throw ValidationException::withMessages(['shares' => __('promises.fixed_share_positive')]);
+            }
+            $amounts[$share['partyId']] = $money->amountMinor;
+        }
+
+        $balances = $this->outstandingBalance->forObligation($obligation);
+        $outstanding = $balances[$currency] ?? 0;
+        foreach ($balances as $balanceCurrency => $balance) {
+            if ($balanceCurrency !== $currency && $balance !== 0) {
+                throw ValidationException::withMessages(['shares' => __('promises.fixed_share_single_currency')]);
+            }
+        }
+        if ($outstanding <= 0) {
+            throw ValidationException::withMessages(['shares' => __('promises.fixed_share_no_outstanding')]);
+        }
+
+        try {
+            return $this->split->fixed($outstanding, $amounts);
+        } catch (\InvalidArgumentException) {
+            throw ValidationException::withMessages(['shares' => __('promises.fixed_shares_sum_invalid')]);
+        }
     }
 }

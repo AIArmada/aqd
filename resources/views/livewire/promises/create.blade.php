@@ -39,6 +39,13 @@
             @endif
         </div>
 
+        <flux:select wire:model.live="template" :label="__('promises.template_label')">
+            <flux:select.option value="">{{ __('promises.template_none') }}</flux:select.option>
+            @foreach (\App\Features\PromiseTracker\Domain\Obligations\ObligationTemplates::all() as $templateKey => $templateDefinition)
+                <flux:select.option value="{{ $templateKey }}">{{ __($templateDefinition['label']) }}</flux:select.option>
+            @endforeach
+        </flux:select>
+
         <fieldset>
             <legend class="mb-2 text-sm font-medium text-zinc-900 dark:text-white">{{ __('promises.kind_of_promise') }}</legend>
             <div class="grid gap-3 sm:grid-cols-3">
@@ -70,6 +77,29 @@
                         <flux:select.option value="{{ $currencyCode }}">{{ $currencyCode }}</flux:select.option>
                     @endforeach
                 </flux:select>
+            </div>
+            <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
+                <flux:select wire:model.live="kind" :label="__('promises.kind_label')">
+                    @foreach (\App\Features\PromiseTracker\Domain\Enums\ObligationKind::cases() as $kindCase)
+                        <flux:select.option value="{{ $kindCase->value }}">{{ __('promises.kind_'.$kindCase->value) }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                @if (in_array($kind, ['conditional', 'contingent'], true))
+                    <flux:textarea wire:model="activationNote" :label="__('promises.activation_note_label')" :placeholder="__('promises.activation_note_placeholder')" rows="2" />
+                @endif
+                @if ($kind === 'recurring')
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:select wire:model="recurrenceFrequency" :label="__('promises.recurrence_frequency_label')">
+                            @foreach (\App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency::cases() as $frequencyCase)
+                                <flux:select.option value="{{ $frequencyCase->value }}">{{ __('promises.recurrence_frequency_'.$frequencyCase->value) }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                        <flux:input wire:model="recurrenceInterval" type="number" min="1" max="12" :label="__('promises.recurrence_interval_label')" />
+                        <flux:input wire:model="recurrenceAmount" type="text" inputmode="decimal" :label="__('promises.recurrence_amount_label')" placeholder="0.00" />
+                        <flux:input wire:model="recurrenceStartOn" type="date" :label="__('promises.recurrence_start_label')" />
+                        <flux:input wire:model="recurrenceEndOn" type="date" :label="__('promises.recurrence_end_label')" />
+                    </div>
+                @endif
             </div>
         @elseif ($subjectType === \App\Features\PromiseTracker\Domain\Enums\SubjectType::Quantity)
             <div class="grid gap-4 sm:grid-cols-2">

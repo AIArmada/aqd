@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Models;
 
+use App\Features\PromiseTracker\Domain\Enums\ShareMode;
 use Database\Factories\ObligationShareFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,11 +24,11 @@ final class ObligationShare extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['obligation_id', 'party_id', 'share_bps'];
+    protected $fillable = ['obligation_id', 'party_id', 'share_bps', 'mode', 'fixed_minor'];
 
     protected function casts(): array
     {
-        return ['share_bps' => 'integer'];
+        return ['share_bps' => 'integer', 'mode' => ShareMode::class, 'fixed_minor' => 'integer'];
     }
 
     /** @return BelongsTo<Obligation, $this> */

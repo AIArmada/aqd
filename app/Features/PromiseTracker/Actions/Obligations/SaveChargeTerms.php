@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
@@ -45,6 +46,9 @@ final readonly class SaveChargeTerms
 
             if ($lockedObligation->subject_type !== SubjectType::Money || $lockedObligation->moneySubject === null) {
                 throw ValidationException::withMessages(['chargeTerms' => 'Charges can only be set for a money promise.']);
+            }
+            if ($lockedObligation->kind === ObligationKind::Recurring) {
+                throw ValidationException::withMessages(['chargeTerms' => 'Charges cannot be set on a recurring schedule. Set them on its generated occurrences.']);
             }
 
             $currency = StringNormalizer::uppercaseTrimmed($lockedObligation->moneySubject->currency);

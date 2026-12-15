@@ -65,6 +65,7 @@ final readonly class GeneratePlan
                 ->whereIn('record_id', $visibleRecords)
                 ->where('subject_type', SubjectType::Money->value)
                 ->where('status', ObligationStatus::Open->value)
+                ->activeKind()
                 ->with(['chargeTerms', 'moneySubject'])
                 ->get();
             $balances = $this->outstandingBalance->forObligations($candidates);

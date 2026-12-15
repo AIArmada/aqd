@@ -98,6 +98,7 @@ final readonly class PreLendingAssessment
             ->whereIn('record_id', $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
             ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
             ->orderBy('id')
             ->get();
         $balances = $this->outstandingBalance->forObligations($obligations);

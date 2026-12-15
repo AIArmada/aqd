@@ -56,6 +56,7 @@ final class Index extends Component
                 'returns' => $attention->openReturns(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
                 'instalments' => $attention->unpaidInstalments(clone $records)->oldest('created_at')->oldest('id')->limit(5)->get(),
             ])->filter(fn ($items): bool => $items->isNotEmpty()),
+            'calendar' => $dates->upcomingCalendar(clone $records, $this->profile, 14),
             'pendingImports' => ImportRow::query()->where('status', ImportRowStatus::Pending->value)
                 ->whereHas('batch', fn (Builder $batches): Builder => $batches->where('profile_id', $this->profile->getKey())->where('created_by', $user->getKey()))
                 ->count(),

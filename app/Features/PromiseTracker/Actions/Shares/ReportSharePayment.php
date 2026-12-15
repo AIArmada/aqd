@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Actions\Data\ReportSharePaymentData;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
@@ -52,6 +53,9 @@ final readonly class ReportSharePayment
 
             if ($obligation->subject_type !== SubjectType::Money || $obligation->moneySubject === null) {
                 throw ValidationException::withMessages(['obligationId' => 'Only a money promise can receive a reported payment.']);
+            }
+            if ($obligation->kind === ObligationKind::Recurring) {
+                throw ValidationException::withMessages(['obligationId' => 'A recurring schedule carries no balance. Report payments on its generated occurrences.']);
             }
             if (! in_array($obligation->status, [ObligationStatus::Open, ObligationStatus::Paused], true)) {
                 throw ValidationException::withMessages(['obligationId' => 'Only an open or paused promise can receive a reported payment.']);
@@ -101,6 +105,7 @@ final readonly class ReportSharePayment
                 'currency' => $currency,
                 'occurred_on' => $data->occurredOn,
                 'status' => MovementStatus::Proposed,
+                'party_id' => $lockedShare->recipient_party_id,
                 'verification_level' => VerificationLevel::Reported,
                 'source_reference' => $data->reference,
                 'note' => $data->note,

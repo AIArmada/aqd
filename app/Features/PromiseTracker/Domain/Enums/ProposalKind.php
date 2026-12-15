@@ -10,4 +10,5 @@ enum ProposalKind: string
     case Pause = 'pause';
     case PartialForgiveness = 'partial_forgiveness';
     case RevisedInstalments = 'revised_instalments';
+    case TriPartySettlement = 'tri_party_settlement';
 }

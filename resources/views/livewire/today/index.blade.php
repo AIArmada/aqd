@@ -34,6 +34,21 @@
         @endif
     </section>
 
+    @if ($calendar !== [])
+        <section class="app-card space-y-3 rounded-2xl p-5" aria-label="{{ __('today.upcoming') }}">
+            <flux:heading size="lg">{{ __('today.upcoming') }}</flux:heading>
+            <flux:text>{{ __('today.upcoming_note') }}</flux:text>
+            <div class="space-y-2">
+                @foreach (array_slice($calendar, 0, 10) as $entry)
+                    <a wire:key="calendar-{{ $entry['obligation_id'] }}" href="{{ route('promises.show', [$profile, $entry['record_id']]) }}" wire:navigate class="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">
+                        <span>{{ $entry['title'] }}</span>
+                        <span class="text-sm text-zinc-500">{{ $entry['date'] }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     @can('createObligation', $profile)
         <section class="app-card space-y-3 rounded-2xl p-5">
             <flux:heading size="lg">{{ __('today.goals') }}</flux:heading>

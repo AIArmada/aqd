@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\EntryPoints\Livewire\Plans;
 
 use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
+use App\Features\PromiseTracker\Actions\Data\CreateRecordProposalData;
 use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
 use App\Features\PromiseTracker\Actions\Plans\GeneratePlan;
 use App\Features\PromiseTracker\Actions\Plans\RemoveBudgetIncome;
+use App\Features\PromiseTracker\Actions\Proposals\CreateRecordProposal;
+use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
+use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
 use App\Features\PromiseTracker\Domain\Queries\CashFlowForecast;
+use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Domain\Queries\PlanInsights;
 use App\Features\PromiseTracker\Domain\Queries\PlanProgress;
 use App\Features\PromiseTracker\Domain\Queries\PreLendingAssessment;
@@ -27,9 +34,11 @@ use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RepaymentPlan;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
@@ -117,6 +126,42 @@ final class Show extends Component
         $this->period->refresh();
     }
 
+    public function preparePauseProposal(string $obligationId, CreateRecordProposal $createProposal, RecoveryAssessment $recoveryAssessment, CashFlowForecast $forecast): void
+    {
+        abort_unless(Str::isUuid($obligationId), 404);
+        $user = Auth::user();
+        abort_unless($user instanceof User, 401);
+        Gate::authorize('view', $this->profile);
+
+        $recovery = $recoveryAssessment->forPeriod($user, $this->period);
+        if (! $recovery['in_recovery']) {
+            throw ValidationException::withMessages(['proposal' => __('plans.prepare_pause_unavailable')]);
+        }
+
+        $visibleRecordIds = app(RecordVisibilityQuery::class)->forUser(Record::query(), $user)->select('records.id');
+        $obligation = Obligation::query()
+            ->whereIn('record_id', $visibleRecordIds)
+            ->whereKey($obligationId)
+            ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
+            ->firstOrFail();
+
+        $shortfallOn = $recovery['first_shortfall_on'] ?? '—';
+        foreach ($forecast->forPeriod($user, $this->period)['days'] as $day) {
+            if ($day['shortfall'] && $day['required_minor'] > 0) {
+                $shortfallOn = $day['date'];
+                break;
+            }
+        }
+
+        $createProposal->handle($user, $obligation, CreateRecordProposalData::fromInput([
+            'kind' => ProposalKind::Pause->value,
+            'send' => false,
+            'rationale' => __('plans.pause_proposal_rationale', ['date' => $shortfallOn]),
+        ]));
+        session()->flash('proposal-prepared', true);
+    }
+
     public function render(
         PlanProgress $planProgress,
         RecordVisibilityQuery $recordVisibilityQuery,
@@ -126,6 +171,7 @@ final class Show extends Component
         RecoveryAssessment $recovery,
         PreLendingAssessment $preLending,
         PlanInsights $insights,
+        MoneyBalanceQuery $moneyBalances,
     ): View {
         abort_unless($this->period->profile_id === $this->profile->getKey(), 404);
         Gate::authorize('view', $this->profile);
@@ -162,6 +208,7 @@ final class Show extends Component
         ]);
         $cashFlow = $forecast->forPeriod($user, $this->period, $options);
         $comparison = $scenarios->forPeriod($user, $this->period, $options, $options->extraIncomeMinor, $options->incomeReductionBps);
+        $recoveryResult = $recovery->forPeriod($user, $this->period, $options);
 
         return view('livewire.plans.show', [
             'plan' => $plan,
@@ -171,11 +218,64 @@ final class Show extends Component
             'selectedStrategy' => $strategy,
             'cashFlow' => $cashFlow,
             'comparison' => $comparison,
-            'recovery' => $recovery->forPeriod($user, $this->period, $options),
+            'recovery' => $recoveryResult,
+            'shortfallObligations' => $recoveryResult['in_recovery'] ? $this->shortfallObligations($user, $visibleObligationIds, $cashFlow['days'], $moneyBalances) : collect(),
             'preLending' => $this->preLendingResult($user, $preLending),
             'planInsights' => $insights->forPeriod($user, $this->period),
             'incomeEvents' => $this->period->incomeEvents()->get(),
         ])->layout('layouts.app', ['title' => __('plans.repayment_plan')]);
+    }
+
+    /**
+     * Visible open payables whose next due date falls on or before the first
+     * shortfall day that carries a dated requirement — the obligations a
+     * pause proposal could address.
+     *
+     * @param  list<array{date: string, income_minor: int, required_minor: int, balance_minor: int, shortfall: bool}>  $days
+     * @return EloquentCollection<int, Obligation>
+     */
+    private function shortfallObligations(User $user, mixed $visibleObligationIds, array $days, MoneyBalanceQuery $moneyBalances): EloquentCollection
+    {
+        $firstShortfallOn = null;
+        foreach ($days as $day) {
+            if ($day['shortfall'] && $day['required_minor'] > 0) {
+                $firstShortfallOn = $day['date'];
+                break;
+            }
+        }
+        if ($firstShortfallOn === null) {
+            return new EloquentCollection;
+        }
+
+        $obligations = Obligation::query()
+            ->whereIn('obligations.id', $visibleObligationIds)
+            ->where('subject_type', SubjectType::Money->value)
+            ->where('status', ObligationStatus::Open->value)
+            ->activeKind()
+            ->with([
+                'record' => fn ($record) => $record->select(['id', 'title']),
+                'instalments' => fn ($instalments) => $instalments->whereColumn('paid_minor', '<', 'amount_minor')->orderBy('sequence')->limit(1),
+                'moneySubject',
+            ])
+            ->get()
+            ->filter(function (Obligation $obligation) use ($firstShortfallOn): bool {
+                $date = $obligation->instalments->first()?->due_on ?? $obligation->due_on;
+
+                return $date !== null && $date->toDateString() <= $firstShortfallOn;
+            })
+            ->values();
+
+        if ($obligations->isEmpty()) {
+            return $obligations;
+        }
+
+        $balances = $moneyBalances->forObligations($obligations->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all());
+
+        return $obligations->filter(function (Obligation $obligation) use ($balances): bool {
+            $balance = $balances[(string) $obligation->getKey()][$this->period->currency] ?? 0;
+
+            return $balance > 0 && $obligation->direction->forBalance($balance) === Direction::Payable;
+        })->take(10)->values();
     }
 
     /** @return array<string, mixed>|null */

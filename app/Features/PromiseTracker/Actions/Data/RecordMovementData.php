@@ -25,7 +25,24 @@ final readonly class RecordMovementData
         public ?array $calculation = null,
         public string $activityAction = 'money_movement_recorded',
         public ?string $sourceReference = null,
+        public ?string $attributedPartyId = null,
     ) {}
+
+    public function withAttributedParty(string $partyId): self
+    {
+        return new self(
+            $this->amountMinor,
+            $this->currency,
+            $this->entry,
+            $this->occurredOn,
+            $this->note,
+            $this->clampToOutstanding,
+            $this->calculation,
+            $this->activityAction,
+            $this->sourceReference,
+            strtolower($partyId),
+        );
+    }
 
     /** @return array<string, array<int, string>> */
     public static function settlementRules(): array
