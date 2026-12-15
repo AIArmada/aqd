@@ -660,12 +660,13 @@ test('local midnight changes instalment presentation without invalidating a revi
     $after = $view->forShare($share['share']->fresh());
     expect($after['instalments'][0]['status'])->toBe(InstalmentStatus::Overdue->value)
         ->and($after['agreement_hash'])->toBe($before['agreement_hash'])
-        ->and($after['dispute_hash'])->toBe($before['dispute_hash']);
+        ->and($after['dispute_options'][0]['dispute_hash'])->toBe($before['dispute_options'][0]['dispute_hash']);
 
     $this->post(route('shares.dispute', ['token' => $share['token']]), [
-        'name' => 'Guest',
+        'name' => 'Midnight dispute',
         'obligationId' => $obligation->getKey(),
-        'disputeHash' => $before['dispute_hash'],
+        'aspect' => 'obligation',
+        'disputeHash' => $before['dispute_options'][0]['dispute_hash'],
     ])->assertRedirect();
     expect($obligation->fresh()->status)->toBe(ObligationStatus::Disputed)
         ->and($share['share']->fresh()->disputed_obligation_id)->toBe($obligation->getKey());
@@ -694,12 +695,13 @@ test('actual instalment progress still invalidates the previous dispute revision
     $after = $view->forShare($share['share']->fresh());
     expect($after['instalments'][0]['paid_minor'])->toBe(1000)
         ->and($after['agreement_hash'])->toBe($before['agreement_hash'])
-        ->and($after['dispute_hash'])->not->toBe($before['dispute_hash']);
+        ->and($after['dispute_options'][0]['dispute_hash'])->not->toBe($before['dispute_options'][0]['dispute_hash']);
 
     $this->postJson(route('shares.dispute', ['token' => $share['token']]), [
-        'name' => 'Guest',
+        'name' => 'Instalment dispute progress',
         'obligationId' => $obligation->getKey(),
-        'disputeHash' => $before['dispute_hash'],
+        'aspect' => 'obligation',
+        'disputeHash' => $before['dispute_options'][0]['dispute_hash'],
     ])->assertUnprocessable()->assertJsonValidationErrors('disputeHash');
     expect($share['share']->fresh()->disputed_at)->toBeNull();
 });
