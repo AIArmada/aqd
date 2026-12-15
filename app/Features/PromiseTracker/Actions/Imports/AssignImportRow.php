@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\ImportRow;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
+use App\Features\PromiseTracker\Persistence\ImportMatcher;
 use App\Features\PromiseTracker\Services\ProfileAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,10 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class AssignImportRow
 {
-    public function __construct(private readonly ProfileAccess $profileAccess) {}
+    public function __construct(
+        private readonly ImportMatcher $importMatcher,
+        private readonly ProfileAccess $profileAccess,
+    ) {}
 
     public function handle(User $user, ImportRow $row, AssignImportRowData $data): ImportRow
     {
@@ -106,6 +110,14 @@ final readonly class AssignImportRow
             } elseif ($subjectCurrency !== null && $lockedRow->currency === null && $data->obligationId !== null) {
                 $updates['currency'] = $subjectCurrency;
                 $unknowns = array_values(array_diff($unknowns, ['currency']));
+                if ($data->amount === null && $lockedRow->amount_minor === null && $lockedRow->amount_major !== null) {
+                    try {
+                        $updates['amount_minor'] = Money::parseMajor($lockedRow->amount_major, $subjectCurrency)->amountMinor;
+                    } catch (\InvalidArgumentException $exception) {
+                        throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
+                    }
+                    $unknowns = array_values(array_diff($unknowns, ['amount']));
+                }
             }
             if ($data->description !== null) {
                 $updates['description'] = $data->description;
@@ -118,6 +130,16 @@ final readonly class AssignImportRow
             if ($data->direction !== null) {
                 $updates['direction'] = $data->direction;
                 $unknowns = array_values(array_diff($unknowns, ['direction']));
+            }
+
+            if ($obligation !== null) {
+                $effectiveAmount = $updates['amount_minor'] ?? $lockedRow->amount_minor;
+                $effectiveCurrency = $updates['currency'] ?? $lockedRow->currency ?? $subjectCurrency;
+                $effectiveDate = isset($updates['occurred_on']) ? (string) $updates['occurred_on'] : $lockedRow->occurred_on?->toDateString();
+                $isDuplicate = $this->importMatcher->isPossibleDuplicate($lockedRow, $obligation, $effectiveAmount, $effectiveCurrency, $effectiveDate);
+                $unknowns = $isDuplicate
+                    ? array_values(array_unique([...$unknowns, 'possible_duplicate']))
+                    : array_values(array_diff($unknowns, ['possible_duplicate']));
             }
 
             $updates['unknown_fields'] = $unknowns;

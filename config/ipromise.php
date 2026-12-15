@@ -5,7 +5,6 @@ declare(strict_types=1);
 return [
     'av' => [
         'enabled' => env('IPROMISE_AV_ENABLED', false),
-        'required' => env('IPROMISE_AV_REQUIRED', false),
         'host' => env('IPROMISE_CLAMAV_HOST', '127.0.0.1'),
         'port' => env('IPROMISE_CLAMAV_PORT', 3310),
         'timeout_ms' => env('IPROMISE_AV_TIMEOUT_MS', 10000),

@@ -15,7 +15,7 @@
             <flux:text class="mt-3 text-sm">{{ __('promises.csv_help') }}</flux:text>
             @error('file')<flux:text role="alert" class="mt-2 text-red-700">{{ $message }}</flux:text>@enderror
             <form wire:submit="extractUpload" class="mt-4 flex flex-col gap-3 border-t border-zinc-200/80 pt-4 sm:flex-row sm:items-end dark:border-zinc-700">
-                <div class="flex-1"><label for="extract-file" class="block text-sm font-medium">{{ __('app.extract_file') }}</label><input id="extract-file" wire:model="extractFile" type="file" accept=".txt,.pdf" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
+                <div class="flex-1"><label for="extract-file" class="block text-sm font-medium">{{ __('app.extract_file') }}</label><input id="extract-file" wire:model="extractFile" type="file" accept=".txt,.pdf,.png,.jpg,.jpeg,.webp,.webm,.mp3,.wav" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
                 <flux:select wire:model="extractSource" :label="__('app.extract_source')">
                     <flux:select.option value="statement">{{ __('app.capture_sources.statement') }}</flux:select.option>
                     <flux:select.option value="pdf">{{ __('app.capture_sources.pdf') }}</flux:select.option>

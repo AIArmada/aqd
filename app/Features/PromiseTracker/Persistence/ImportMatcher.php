@@ -28,6 +28,41 @@ final readonly class ImportMatcher
         private BankReferenceDuplicate $bankReferenceDuplicate,
     ) {}
 
+    public function isPossibleDuplicate(ImportRow $row, Obligation $obligation, ?int $amountMinor = null, ?string $currency = null, ?string $occurredOn = null): bool
+    {
+        $amountMinor ??= $row->amount_minor;
+        $currency ??= $row->currency;
+        $occurredOn ??= $row->occurred_on?->toDateString();
+        if ($amountMinor === null || $currency === null || $occurredOn === null) {
+            return false;
+        }
+
+        $byAmount = MoneyMovement::query()
+            ->where('obligation_id', $obligation->getKey())
+            ->where('currency', $currency)
+            ->where('amount_minor', $amountMinor)
+            ->where('occurred_on', $occurredOn)
+            ->where('status', '!=', MovementStatus::Voided->value)
+            ->exists();
+        if ($byAmount) {
+            return true;
+        }
+        $reference = $row->external_reference;
+        if ($reference === null) {
+            return false;
+        }
+        $row->loadMissing('batch');
+
+        return $this->bankReferenceDuplicate->exists(
+            (string) $row->batch->profile_id,
+            $reference,
+            $amountMinor,
+            $currency,
+            $occurredOn,
+            includeProposed: true,
+        );
+    }
+
     public function suggestForBatch(ImportBatch $batch, User $user): void
     {
         abort_unless($batch->created_by === $user->getKey(), 403);

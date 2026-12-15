@@ -67,12 +67,8 @@ final readonly class ImportCsv
                 if (! $this->profileAccess->can($user, $profile, [MemberRole::Owner, MemberRole::Editor])) {
                     throw new AuthorizationException;
                 }
-                $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('source_hash', $hash)->first();
+                $existing = ImportBatch::query()->where('profile_id', $profile->getKey())->where('created_by', $user->getKey())->where('source_hash', $hash)->first();
                 if ($existing !== null) {
-                    if ($existing->created_by !== $user->getKey()) {
-                        throw ValidationException::withMessages(['file' => __('app.import_unavailable')]);
-                    }
-
                     return $existing->load('rows');
                 }
 

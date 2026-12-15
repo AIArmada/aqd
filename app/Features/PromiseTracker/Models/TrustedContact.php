@@ -19,6 +19,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $review_due_at
  * @property Carbon|null $last_reviewed_at
  * @property Carbon|null $verification_expires_at
+ * @property int $verification_attempts
+ * @property int $verification_resends
+ * @property Carbon|null $verification_window_started_at
  * @property-read FinancialProfile $profile
  * @property-read User $nominator
  */
@@ -33,7 +36,7 @@ final class TrustedContact extends Model
     #[\Override]
     protected $fillable = [
         'financial_profile_id', 'nominated_by', 'name', 'email', 'status',
-        'verification_code_hash', 'verification_expires_at', 'verification_attempts',
+        'verification_code_hash', 'verification_expires_at', 'verification_attempts', 'verification_resends', 'verification_window_started_at',
         'verified_at', 'last_reviewed_at', 'review_due_at',
     ];
 
@@ -46,6 +49,8 @@ final class TrustedContact extends Model
             'status' => TrustedContactStatus::class,
             'verification_expires_at' => 'datetime',
             'verification_attempts' => 'integer',
+            'verification_resends' => 'integer',
+            'verification_window_started_at' => 'datetime',
             'verified_at' => 'datetime',
             'last_reviewed_at' => 'datetime',
             'review_due_at' => 'datetime',
