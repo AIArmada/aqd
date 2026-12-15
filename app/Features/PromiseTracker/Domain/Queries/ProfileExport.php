@@ -324,10 +324,11 @@ final readonly class ProfileExport
             if (stream_copy_to_stream($records, $handle) === false) {
                 throw new RuntimeException('The export records could not be copied.');
             }
+            $includeContinuity = $this->departedCreator || (string) $profile->owner_user_id === (string) $viewer->getKey();
             $this->writeBytes($handle, "\n],\n\"trusted_contacts\":[", $maxBytes);
-            $this->writeJsonRows($handle, $this->trustedContactRows($profile), $maxBytes);
+            $this->writeJsonRows($handle, $includeContinuity ? $this->trustedContactRows($profile) : [], $maxBytes);
             $this->writeBytes($handle, "],\n\"legacy_access_requests\":[", $maxBytes);
-            $this->writeJsonRows($handle, $this->legacyAccessRequestRows($profile), $maxBytes);
+            $this->writeJsonRows($handle, $includeContinuity ? $this->legacyAccessRequestRows($profile) : [], $maxBytes);
             $this->writeBytes($handle, "],\n\"attachments\":[", $maxBytes);
             $attachmentIds = $this->writeJsonRows($handle, $this->attachmentManifest($profile, $viewer, $recordIds), $maxBytes);
             $this->writeBytes($handle, "],\n\"activity\":[", $maxBytes);
@@ -443,7 +444,7 @@ final readonly class ProfileExport
                 'timezone' => $profile->timezone,
                 'interest_free_mode' => $profile->interest_free_mode,
                 'show_hijri' => $profile->show_hijri,
-                'entitlement' => $this->entitlementData($profile),
+                'entitlement' => $this->departedCreator || (string) $profile->owner_user_id === (string) $viewer->getKey() ? $this->entitlementData($profile) : null,
             ],
             'totals' => $this->totals($profile, $viewer, $recordIds),
             ...($this->departedCreator ? ['private_directory' => $this->privateDirectory($profile, $viewer), 'recovery_scope' => 'departed_creator'] : []),

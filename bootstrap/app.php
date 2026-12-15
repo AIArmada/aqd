@@ -24,7 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [SetLocale::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['code', 'recovery_code']);
+        $exceptions->dontFlash(['code', 'recovery_code', 'passphrase']);
 
         $exceptions->render(function (InvalidSignatureException $exception, Request $request): ?Response {
             if ($request->routeIs('attachments.download', 'profile.exports.download')) {

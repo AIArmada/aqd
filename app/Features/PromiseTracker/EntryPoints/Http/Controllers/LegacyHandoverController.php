@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Queries\AttachmentVisibilityQuery;
 use App\Features\PromiseTracker\Domain\Queries\MoneyBalanceQuery;
 use App\Features\PromiseTracker\Models\Attachment;
 use App\Features\PromiseTracker\Models\LegacyAccessRequest;
@@ -40,6 +41,7 @@ final class LegacyHandoverController extends Controller
     {
         $trustedContact = TrustedContact::query()->whereKey($contact)->firstOrFail();
         $created = $requestLegacyAccess->handle($trustedContact, LegacyAccessRequestData::fromInput($request->all()));
+        session(['legacy_access_request_id' => $created->getKey()]);
 
         return redirect()->route('legacy.status', ['request' => $created->getKey()])->with('legacy-message', __('legacy.code_sent'));
     }
@@ -60,6 +62,7 @@ final class LegacyHandoverController extends Controller
     public function verify(string $request, Request $httpRequest, VerifyLegacyAccessRequest $verify): RedirectResponse
     {
         $accessRequest = LegacyAccessRequest::query()->whereKey($request)->firstOrFail();
+        abort_unless(session('legacy_access_request_id') === $accessRequest->getKey(), 403);
         $verify->handle($accessRequest, ShareVerificationData::fromInput($httpRequest->all()));
         session(['legacy_access_request_id' => $accessRequest->getKey()]);
 
@@ -71,56 +74,78 @@ final class LegacyHandoverController extends Controller
         $accessRequest = $this->authorizedRequest($request);
         $profile = $accessRequest->profile;
 
-        $records = Record::query()
+        $markedRecordIds = Record::query()
             ->where('profile_id', $profile->getKey())
             ->where('is_handover_shared', true)
-            ->with(['partyLinks.party', 'obligations.moneySubject', 'obligations.moneyMovements', 'obligations.quantityReturns'])
-            ->orderBy('title')
+            ->select('records.id');
+
+        $evidence = app(AttachmentVisibilityQuery::class)
+            ->forRecords($profile, clone $markedRecordIds, false)
+            ->where('attachments.is_shared', true)
+            ->where('attachments.quarantine_status', 'cleared')
+            ->latest('attachments.created_at')
+            ->limit(1000)
             ->get();
 
-        $obligationIds = array_values(array_map(static fn (mixed $id): string => (string) $id, $records->flatMap(fn (Record $record): array => $record->obligations->modelKeys())->all()));
-        $balances = $moneyBalanceQuery->forObligations($obligationIds);
-        $handoverRecordIds = $records->modelKeys();
-
-        $evidence = Attachment::query()
+        $records = [];
+        $truncated = false;
+        $movementCount = 0;
+        $recordQuery = Record::query()
             ->where('profile_id', $profile->getKey())
-            ->where('is_shared', true)
-            ->where('quarantine_status', 'cleared')
-            ->latest('created_at')
-            ->limit(100)
-            ->get()
-            ->filter(function (Attachment $file) use ($handoverRecordIds): bool {
-                $parent = $file->attachable;
+            ->where('is_handover_shared', true)
+            ->with(['partyLinks.party', 'obligations.moneySubject'])
+            ->orderBy('records.id');
 
-                return ($parent instanceof Record && in_array($parent->getKey(), $handoverRecordIds, true))
-                    || ($parent instanceof Obligation && in_array($parent->record_id, $handoverRecordIds, true))
-                    || ($parent instanceof MoneyMovement && in_array($parent->obligation->record_id, $handoverRecordIds, true))
-                    || ($parent instanceof QuantityReturn && in_array($parent->obligation->record_id, $handoverRecordIds, true));
-            })
-            ->values();
-
-        return View::make('legacy.handover', [
-            'request' => $accessRequest,
-            'records' => $records->map(fn (Record $record): array => [
-                'title' => $record->title,
-                'is_archived' => $record->is_archived,
-                'guarantors' => $record->partyLinks->where('role', PartyRole::Guarantor)->map(fn ($link): ?string => $link->party?->display_name)->filter()->values()->all(),
-                'obligations' => $record->obligations->map(fn (Obligation $obligation): array => [
+        foreach ($recordQuery->lazyById(100) as $record) {
+            $obligationIds = $record->obligations->modelKeys();
+            $balances = $moneyBalanceQuery->forObligations($obligationIds);
+            $obligations = [];
+            foreach ($record->obligations as $obligation) {
+                $movements = [];
+                foreach ($obligation->moneyMovements()
+                    ->where('status', MovementStatus::Confirmed->value)
+                    ->orderBy('money_movements.occurred_on')
+                    ->orderBy('money_movements.id')
+                    ->lazy(500) as $movement) {
+                    $movementCount++;
+                    if ($movementCount > 50_000) {
+                        $truncated = true;
+                        break 3;
+                    }
+                    $movements[] = [
+                        'entry' => $movement->entry->value,
+                        'amount_minor' => $movement->amount_minor,
+                        'currency' => $movement->currency,
+                        'occurred_on' => $movement->occurred_on->format('d M Y'),
+                    ];
+                }
+                $lastConfirmed = $movements === [] ? null : $movements[array_key_last($movements)]['occurred_on'];
+                $obligations[] = [
                     'title' => $obligation->title,
                     'direction' => $obligation->direction->value,
                     'status' => $obligation->status->value,
                     'due_on' => $obligation->due_on?->format('d M Y'),
                     'currency' => $obligation->moneySubject?->currency,
                     'balance' => $balances[(string) $obligation->getKey()] ?? [],
-                    'last_confirmed_on' => $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->status === MovementStatus::Confirmed)->max('occurred_on')?->format('d M Y'),
-                    'movements' => $obligation->moneyMovements->filter(fn (MoneyMovement $movement): bool => $movement->status === MovementStatus::Confirmed)->map(static fn (MoneyMovement $movement): array => [
-                        'entry' => $movement->entry->value,
-                        'amount_minor' => $movement->amount_minor,
-                        'currency' => $movement->currency,
-                        'occurred_on' => $movement->occurred_on->format('d M Y'),
-                    ])->values()->all(),
-                ])->values()->all(),
-            ])->values()->all(),
+                    'last_confirmed_on' => $lastConfirmed,
+                    'movements' => $movements,
+                ];
+            }
+            $records[] = [
+                'title' => $record->title,
+                'is_archived' => $record->is_archived,
+                'guarantors' => $record->partyLinks->where('role', PartyRole::Guarantor)->map(fn ($link): ?string => $link->party?->display_name)->filter()->values()->all(),
+                'obligations' => $obligations,
+            ];
+            if ($truncated) {
+                break;
+            }
+        }
+
+        return View::make('legacy.handover', [
+            'request' => $accessRequest,
+            'truncated' => $truncated,
+            'records' => $records,
             'evidence' => $evidence->map(static fn (Attachment $file): array => [
                 'id' => $file->getKey(),
                 'category' => $file->category,
