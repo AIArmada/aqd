@@ -105,7 +105,10 @@ final readonly class SetObligationShares
             return null;
         }
 
-        $currency = $obligation->moneySubject->currency;
+        $currency = $obligation->moneySubject?->currency;
+        if ($currency === null) {
+            throw ValidationException::withMessages(['shares' => __('promises.money_shares_only')]);
+        }
         $amounts = [];
         foreach ($data->shares as $share) {
             try {

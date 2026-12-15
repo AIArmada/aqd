@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
+ * @property string $obligation_id
+ * @property string $party_id
+ * @property int $share_bps
+ * @property ShareMode $mode
+ * @property int|null $fixed_minor
  * @property-read Obligation $obligation
  * @property-read Party $party
  */

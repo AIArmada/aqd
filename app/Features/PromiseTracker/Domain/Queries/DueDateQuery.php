@@ -128,7 +128,7 @@ final class DueDateQuery
      */
     public function upcomingCalendar(Builder $records, FinancialProfile $profile, int $days = 30): array
     {
-        $days = max(1, min(90, $days));
+        $days = clamp($days, 1, 90);
         $today = today($profile->timezone);
         $from = $today->toDateString();
         $until = $today->addDays($days)->toDateString();
@@ -158,7 +158,8 @@ final class DueDateQuery
 
         $entries = [];
         foreach ($obligations as $obligation) {
-            $date = $obligation->instalments->first()?->due_on ?? $obligation->due_on;
+            $firstInstalment = $obligation->instalments->first();
+            $date = $firstInstalment !== null ? $firstInstalment->due_on : $obligation->due_on;
             if ($date === null) {
                 continue;
             }
@@ -170,7 +171,7 @@ final class DueDateQuery
                 'date' => $dateString,
                 'record_id' => (string) $obligation->record_id,
                 'obligation_id' => (string) $obligation->getKey(),
-                'title' => (string) ($obligation->record?->title ?? $obligation->title),
+                'title' => (string) $obligation->record->title,
             ];
         }
 

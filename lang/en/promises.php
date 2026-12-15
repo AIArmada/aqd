@@ -288,7 +288,7 @@ return [
     'template_label' => 'Start from a template (optional)',
     'template_none' => 'No template',
     'kind_label' => 'Schedule type',
-    'kind' => [
+    'schedule_kind' => [
         'fixed' => 'One-off',
         'recurring' => 'Repeats on a schedule',
         'conditional' => 'Counts only when activated',

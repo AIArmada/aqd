@@ -287,7 +287,7 @@ return [
     'template_label' => 'Mula daripada templat (pilihan)',
     'template_none' => 'Tiada templat',
     'kind_label' => 'Jenis jadual',
-    'kind' => [
+    'schedule_kind' => [
         'fixed' => 'Sekali sahaja',
         'recurring' => 'Berulang mengikut jadual',
         'conditional' => 'Dikira hanya apabila diaktifkan',

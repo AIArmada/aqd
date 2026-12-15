@@ -139,7 +139,7 @@ test('recurring schedules carry no balance and reject movements and charges', fu
             'basis' => 'reducing_simple',
             'period' => 'monthly',
             'rate' => '0.01',
-        ], 'MYR')))->toThrow(ValidationException::class);
+        ])))->toThrow(ValidationException::class);
 });
 
 test('unactivated promises never enter the cash forecast', function () {

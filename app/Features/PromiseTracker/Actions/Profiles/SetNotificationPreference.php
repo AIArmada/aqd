@@ -86,7 +86,7 @@ final readonly class SetNotificationPreference
                     $this->save->execute($locked, [
                         'category' => $type->value,
                         'channel' => $channel->value,
-                        'is_enabled' => $preference?->is_enabled ?? true,
+                        'is_enabled' => $preference === null ? true : $preference->is_enabled,
                         'quiet_hours_start' => $start,
                         'quiet_hours_end' => $end,
                     ], $preference?->id);

@@ -14,13 +14,7 @@ final readonly class SetObligationSharesData
 
     public function isFixed(): bool
     {
-        foreach ($this->shares as $share) {
-            if ($share['fixedAmount'] !== null) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($this->shares, fn ($share) => $share['fixedAmount'] !== null);
     }
 
     /** @return array<string, array<int, string>> */

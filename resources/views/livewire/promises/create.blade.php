@@ -81,7 +81,7 @@
             <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
                 <flux:select wire:model.live="kind" :label="__('promises.kind_label')">
                     @foreach (\App\Features\PromiseTracker\Domain\Enums\ObligationKind::cases() as $kindCase)
-                        <flux:select.option value="{{ $kindCase->value }}">{{ __('promises.kind.'.$kindCase->value) }}</flux:select.option>
+                        <flux:select.option value="{{ $kindCase->value }}">{{ __('promises.schedule_kind.'.$kindCase->value) }}</flux:select.option>
                     @endforeach
                 </flux:select>
                 @if (in_array($kind, ['conditional', 'contingent'], true))

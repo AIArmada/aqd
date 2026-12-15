@@ -36,7 +36,7 @@ final readonly class RecurrenceRuleData
     /** @param array<string, mixed> $input */
     public static function fromInput(array $input, string $currency): self
     {
-        /** @var array{recurrenceFrequency?: string, recurrenceInterval?: int|string, recurrenceAmount?: string, recurrenceStartOn?: string, recurrenceEndOn?: string|null} $validated */
+        /** @var array{recurrenceFrequency: string, recurrenceInterval: int|string, recurrenceAmount: string, recurrenceStartOn: string, recurrenceEndOn?: string|null} $validated */
         $validated = Validator::make($input, [
             'recurrenceFrequency' => ['required', Rule::enum(RecurrenceFrequency::class)],
             'recurrenceInterval' => ['required', 'integer', 'between:1,12'],

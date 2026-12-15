@@ -92,7 +92,7 @@ class TranslationKeyCoverageTest extends TestCase
             'promises.attachment_categories' => array_map(static fn (AttachmentCategory $category): string => $category->value, AttachmentCategory::cases()),
             'promises.reminder_statuses' => array_map(static fn (ReminderStatus $status): string => $status->value, ReminderStatus::cases()),
             'promises.subjects' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
-            'promises.kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
+            'promises.schedule_kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
             'promises.recurrence_frequency' => array_map(static fn (RecurrenceFrequency $frequency): string => $frequency->value, RecurrenceFrequency::cases()),
             'promises.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'share.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),

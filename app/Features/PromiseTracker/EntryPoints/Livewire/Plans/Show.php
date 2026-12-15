@@ -259,7 +259,8 @@ final class Show extends Component
             ])
             ->get()
             ->filter(function (Obligation $obligation) use ($firstShortfallOn): bool {
-                $date = $obligation->instalments->first()?->due_on ?? $obligation->due_on;
+                $firstInstalment = $obligation->instalments->first();
+                $date = $firstInstalment !== null ? $firstInstalment->due_on : $obligation->due_on;
 
                 return $date !== null && $date->toDateString() <= $firstShortfallOn;
             })
@@ -269,7 +270,7 @@ final class Show extends Component
             return $obligations;
         }
 
-        $balances = $moneyBalances->forObligations($obligations->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all());
+        $balances = $moneyBalances->forObligations(array_values($obligations->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()));
 
         return $obligations->filter(function (Obligation $obligation) use ($balances): bool {
             $balance = $balances[(string) $obligation->getKey()][$this->period->currency] ?? 0;
