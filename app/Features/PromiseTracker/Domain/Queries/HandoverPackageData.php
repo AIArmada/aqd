@@ -271,12 +271,14 @@ final readonly class HandoverPackageData
                 continue;
             }
 
-            $ownerObligationId = match ($parentKind) {
-                'obligation' => (string) $file->attachable_id,
-                'movement' => $movementObligation[(string) $file->attachable_id] ?? null,
-                'return' => $returnObligation[(string) $file->attachable_id] ?? null,
-                default => null,
-            };
+            $ownerObligationId = null;
+            if ($parentKind === 'obligation') {
+                $ownerObligationId = (string) $file->attachable_id;
+            } elseif ($parentKind === 'movement') {
+                $ownerObligationId = $movementObligation[(string) $file->attachable_id] ?? null;
+            } elseif ($parentKind === 'return') {
+                $ownerObligationId = $returnObligation[(string) $file->attachable_id] ?? null;
+            }
             $ownerIndex = $ownerObligationId === null ? null : ($obligationIndexes[$ownerObligationId] ?? null);
             if ($ownerIndex !== null) {
                 $obligations[$ownerIndex]['evidence'][] = $row;
