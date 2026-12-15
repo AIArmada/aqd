@@ -346,9 +346,7 @@ test('scheduler-generated charges are recorded by the profile owner', function (
 });
 
 test('concurrent billing webhook deliveries apply exactly once', function () {
-    if (! function_exists('pcntl_fork')) {
-        $this->markTestSkipped('pcntl is required for the parallel delivery test.');
-    }
+    expect(function_exists('pcntl_fork'))->toBeTrue('pcntl is required for the parallel delivery test.');
     config(['ipromise.billing.webhook_secret' => 'parallel-secret']);
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
