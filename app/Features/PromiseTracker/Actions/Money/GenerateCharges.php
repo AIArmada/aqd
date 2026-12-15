@@ -130,7 +130,7 @@ final readonly class GenerateCharges
                 return 0;
             }
 
-            $this->invalidateStalePenalties($lockedObligation, $terms, $currency, $termsHash);
+            $this->invalidateStalePenalties($lockedObligation, $terms, $currency, $termsHash, $actor);
 
             if ($terms->basis === 'fixed_total') {
                 $generated = $this->generateFixedTotal(
@@ -140,6 +140,7 @@ final readonly class GenerateCharges
                     $termsHash,
                     $autoApplyAllowed,
                     $today,
+                    $actor,
                 );
             } else {
                 $generated = 0;
@@ -153,6 +154,7 @@ final readonly class GenerateCharges
                     $termsHash,
                     $today,
                     $autoApplyAllowed,
+                    $actor,
                 );
             } elseif ($terms->basis !== 'fixed_total') {
                 return $generated;
@@ -164,6 +166,7 @@ final readonly class GenerateCharges
                 $currency,
                 $termsHash,
                 $today,
+                $actor,
             );
 
             return $generated;
@@ -177,6 +180,7 @@ final readonly class GenerateCharges
         string $termsHash,
         bool $autoApplyAllowed,
         CarbonInterface $today,
+        ?User $actor,
     ): int {
         if (! $this->chargeGuard->allowsFixedTotal($terms)
             || $terms->fixed_total_posted_at !== null
@@ -210,7 +214,7 @@ final readonly class GenerateCharges
             'fixed_total' => true,
             'window_start' => $openingDate,
             'window_end' => $today->toDateString(),
-        ]);
+        ], $actor);
 
         if (! $movement->wasRecentlyCreated && $movement->status === MovementStatus::Voided) {
             return 0;
@@ -219,14 +223,14 @@ final readonly class GenerateCharges
         $created = $movement->wasRecentlyCreated;
         if ($terms->mode === 'auto_apply' && $autoApplyAllowed && $movement->status === MovementStatus::Proposed) {
             $movement->setRelation('obligation', $obligation);
-            $this->movementConfirmation->confirm($movement, null, 'charge_auto_applied');
+            $this->movementConfirmation->confirm($movement, $actor, 'charge_auto_applied');
             $terms->forceFill(['fixed_total_posted_at' => now()])->save();
         } elseif ($movement->status === MovementStatus::Confirmed
             && is_string($movement->calculation['terms_hash'] ?? null)
             && hash_equals($termsHash, (string) $movement->calculation['terms_hash'])) {
             $terms->forceFill(['fixed_total_posted_at' => now()])->save();
         } elseif ($created) {
-            $this->recordProposal($obligation, $movement, $termsHash);
+            $this->recordProposal($obligation, $movement, $termsHash, $actor);
         }
 
         return $created ? 1 : 0;
@@ -239,6 +243,7 @@ final readonly class GenerateCharges
         string $termsHash,
         CarbonInterface $today,
         bool $autoApplyAllowed,
+        ?User $actor,
     ): int {
         $openingDate = $this->openingDate($obligation, $currency);
         if ($openingDate === null) {
@@ -290,15 +295,16 @@ final readonly class GenerateCharges
                 $next,
                 $periodKey,
                 $calculation['breakdown'] + ['terms_hash' => $termsHash],
+                $actor,
             );
             $created = $movement->wasRecentlyCreated;
             $wasProposed = $movement->status === MovementStatus::Proposed;
 
             if ($terms->mode === 'auto_apply' && $autoApplyAllowed && $movement->status === MovementStatus::Proposed) {
                 $movement->setRelation('obligation', $obligation);
-                $this->movementConfirmation->confirm($movement, null, 'charge_auto_applied');
+                $this->movementConfirmation->confirm($movement, $actor, 'charge_auto_applied');
             } elseif ($created) {
-                $this->recordProposal($obligation, $movement, $termsHash);
+                $this->recordProposal($obligation, $movement, $termsHash, $actor);
             }
 
             if ($wasProposed && $movement->status === MovementStatus::Confirmed) {
@@ -329,6 +335,7 @@ final readonly class GenerateCharges
         string $currency,
         string $termsHash,
         CarbonInterface $today,
+        ?User $actor,
     ): int {
         if (! $obligation->due_on instanceof CarbonInterface || $terms->penalty_kind === 'none' || $terms->penalty_value === null) {
             return 0;
@@ -369,7 +376,7 @@ final readonly class GenerateCharges
             $calculation['basis_points'] = (int) $terms->penalty_value;
         }
 
-        $this->invalidateStalePenalties($obligation, $terms, $currency, $termsHash);
+        $this->invalidateStalePenalties($obligation, $terms, $currency, $termsHash, $actor);
         $entry = MoneyEntry::Penalty;
         $periodKey = $this->periodKey($obligation, $entry, $penaltyStart->toDateString());
         $remaining = $this->chargeBudget->remaining($obligation, $terms, $currency, exceptPeriodKey: $periodKey);
@@ -390,9 +397,10 @@ final readonly class GenerateCharges
             $endOfToday,
             $periodKey,
             $calculation,
+            $actor,
         );
         if ($movement->wasRecentlyCreated) {
-            $this->recordProposal($obligation, $movement, $termsHash);
+            $this->recordProposal($obligation, $movement, $termsHash, $actor);
 
             return 1;
         }
@@ -400,14 +408,14 @@ final readonly class GenerateCharges
         return 0;
     }
 
-    private function invalidateStalePenalties(Obligation $obligation, ObligationChargeTerm $terms, string $currency, string $termsHash): void
+    private function invalidateStalePenalties(Obligation $obligation, ObligationChargeTerm $terms, string $currency, string $termsHash, ?User $actor): void
     {
         $balance = $this->outstandingBalance->forObligation($obligation)[$currency] ?? 0;
         $proposals = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)
             ->where('status', MovementStatus::Proposed->value)->whereNotNull('period_key')->lockForUpdate()->get();
         foreach ($proposals as $proposal) {
             if (! $this->eligibility->penaltyIsCurrent($obligation, $terms, $proposal, $balance, $termsHash)) {
-                $this->proposalInvalidator->invalidate($obligation, $proposal, null, 'Overdue penalty calculation changed');
+                $this->proposalInvalidator->invalidate($obligation, $proposal, $actor, 'Overdue penalty calculation changed');
             }
         }
     }
@@ -421,6 +429,7 @@ final readonly class GenerateCharges
         CarbonInterface $occurredOn,
         string $periodKey,
         array $calculation,
+        ?User $actor,
     ): MoneyMovement {
         $attributes = [
             'entry' => $entry,
@@ -429,8 +438,10 @@ final readonly class GenerateCharges
             'occurred_on' => $occurredOn->toDateString(),
             'status' => MovementStatus::Proposed,
             'note' => 'Automatically generated charge',
-            'calculation' => $calculation,
-            'recorded_by' => $obligation->record->profile->owner_user_id,
+            'calculation' => array_merge($calculation, [
+                'generated_by' => $actor === null ? 'scheduler' : 'user',
+            ]),
+            'recorded_by' => $actor?->getKey(),
         ];
         $movement = $obligation->moneyMovements()->firstOrCreate(['period_key' => $periodKey], $attributes);
         if ($movement->status === MovementStatus::Voided && $movement->void_reason === ChargeProposalInvalidator::DISMISSED_REASON
@@ -445,11 +456,11 @@ final readonly class GenerateCharges
         return $movement;
     }
 
-    private function recordProposal(Obligation $obligation, MoneyMovement $movement, string $termsHash): void
+    private function recordProposal(Obligation $obligation, MoneyMovement $movement, string $termsHash, ?User $actor): void
     {
         $this->activityLogger->record(
             $obligation->record->profile,
-            null,
+            $actor,
             $movement,
             'charge_proposed',
             after: [

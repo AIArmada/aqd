@@ -35,6 +35,7 @@ use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\EntryPoints\Http\Controllers\BillingWebhookController;
+use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\ObligationChargeTerm;
 use App\Features\PromiseTracker\Models\PartyContact;
 use App\Features\PromiseTracker\Models\ProfileMember;
@@ -320,7 +321,7 @@ test('share OTP wrong-code exhaustion persists across attempts', function () {
         ->toThrow(ValidationException::class);
 });
 
-test('scheduler-generated charges are recorded by the profile owner', function () {
+test('scheduler-generated charges carry no user recorder and a scheduler origin', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false, 'timezone' => 'UTC'])->save();
@@ -343,7 +344,14 @@ test('scheduler-generated charges are recorded by the profile owner', function (
     $this->artisan('charges:generate-due')->assertExitCode(0);
 
     $penalty = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->firstOrFail();
-    expect($penalty->recorded_by)->toBe($profile->owner_user_id);
+    expect($penalty->recorded_by)->toBeNull()
+        ->and($penalty->calculation['generated_by'])->toBe('scheduler');
+
+    $proposalActivity = ActivityEntry::query()
+        ->where('action', 'charge_proposed')
+        ->where('subject_id', $penalty->getKey())
+        ->firstOrFail();
+    expect($proposalActivity->actor_user_id)->toBeNull();
 });
 
 test('concurrent billing webhook deliveries apply exactly once', function () {
