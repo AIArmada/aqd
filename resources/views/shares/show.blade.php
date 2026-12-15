@@ -301,6 +301,7 @@
                 <h2 class="text-lg font-semibold">{{ __('share.report_payment_title') }}</h2>
                 <form method="POST" action="{{ route('shares.payments.report', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4 space-y-4">
                     @csrf
+                    <input type="hidden" name="submission_key" value="{{ \Illuminate\Support\Str::uuid() }}" />
                     <label class="block text-sm font-medium">{{ __('share.your_name') }}
                         <input name="name" required maxlength="255" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
                     </label>

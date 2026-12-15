@@ -504,3 +504,64 @@ test('only evidence marked shared is downloadable by the guest recipient and fil
     $this->get(route('shares.evidence.download', ['token' => $share['token'], 'attachment' => $private->getKey()]))
         ->assertNotFound();
 });
+
+test('guest payment report replays under its submission key without duplicating the proposed movement', function () {
+    $owner = User::factory()->create();
+    $record = wavesPromise($owner);
+    $obligation = $record->obligations()->sole();
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $snapshot = app(AgreementSnapshot::class)->forRecord($record);
+    $hash = app(AgreementSnapshot::class)->obligationDisputeHash($record, (string) $obligation->getKey(), $snapshot);
+    $payload = [
+        'name' => 'Amina Binti Ali',
+        'obligationId' => $obligation->getKey(),
+        'amount' => '25.00',
+        'occurredOn' => today()->toDateString(),
+        'reference' => 'BANK-REF-REPLAY',
+        'financialHash' => $hash,
+    ];
+
+    $first = app(ReportSharePayment::class)->handle($share, ReportSharePaymentData::fromInput($payload), 'guest-payment-key');
+    $replay = app(ReportSharePayment::class)->handle($share, ReportSharePaymentData::fromInput($payload), 'guest-payment-key');
+
+    expect($replay->getKey())->toBe($first->getKey())
+        ->and($obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->count())->toBe(1);
+
+    expect(fn () => app(ReportSharePayment::class)->handle($share, ReportSharePaymentData::fromInput([
+        ...$payload,
+        'amount' => '26.00',
+    ]), 'guest-payment-key'))->toThrow(ValidationException::class)
+        ->and($obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->count())->toBe(1);
+});
+
+test('profile proposal creation replays under its submission key and rejects changed terms', function () {
+    $owner = User::factory()->create();
+    $record = wavesPromise($owner);
+    $obligation = $record->obligations()->sole();
+
+    $first = app(CreateRecordProposal::class)->handle($owner, $obligation, wavesProposalData([
+        'kind' => 'due_date_extension',
+        'dueOn' => today()->addDays(30)->toDateString(),
+    ]), 'proposal-create-key');
+    $replay = app(CreateRecordProposal::class)->handle($owner, $obligation, wavesProposalData([
+        'kind' => 'due_date_extension',
+        'dueOn' => today()->addDays(30)->toDateString(),
+    ]), 'proposal-create-key');
+
+    expect($replay->getKey())->toBe($first->getKey())
+        ->and($record->proposals()->count())->toBe(1);
+
+    expect(fn () => app(CreateRecordProposal::class)->handle($owner, $obligation, wavesProposalData([
+        'kind' => 'due_date_extension',
+        'dueOn' => today()->addDays(31)->toDateString(),
+    ]), 'proposal-create-key'))->toThrow(ValidationException::class)
+        ->and($record->proposals()->count())->toBe(1);
+
+    $second = app(CreateRecordProposal::class)->handle($owner, $obligation, wavesProposalData([
+        'kind' => 'due_date_extension',
+        'dueOn' => today()->addDays(30)->toDateString(),
+    ]), 'proposal-create-key-2');
+
+    expect($second->getKey())->not->toBe($first->getKey())
+        ->and($record->proposals()->count())->toBe(2);
+});
