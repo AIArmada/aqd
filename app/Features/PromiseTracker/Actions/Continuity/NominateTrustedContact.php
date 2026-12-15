@@ -54,6 +54,8 @@ final readonly class NominateTrustedContact
                 'verification_code_hash' => $this->otpHasher->hash((string) $contact->getKey(), $code),
                 'verification_expires_at' => now()->addMinutes(self::CODE_MINUTES),
                 'verification_attempts' => 0,
+                'verification_resends' => 1,
+                'verification_window_started_at' => now(),
             ])->save();
 
             $this->activityLogger->record(

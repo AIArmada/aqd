@@ -223,6 +223,7 @@ test('approved handover access expires and revoking the contact revokes open req
         ->get(route('legacy.handover', ['request' => $request->getKey()]))->assertForbidden();
     expect($request->fresh()->status)->toBe(LegacyAccessStatus::Expired);
 
+    $this->travel(61)->seconds();
     $second = app(RequestLegacyAccess::class)->handle($contact, LegacyAccessRequestData::fromInput([
         'reason' => 'Renewed need',
         'proofReference' => 'Notary reference 2026-4',
