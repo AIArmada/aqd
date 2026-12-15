@@ -119,7 +119,7 @@ final class LegacyHandoverController extends Controller
                         'occurred_on' => $movement->occurred_on->format('d M Y'),
                     ];
                 }
-                $lastConfirmed = $movements === [] ? null : $movements[array_key_last($movements)]['occurred_on'];
+                $lastConfirmed = $movements === [] ? null : array_last($movements)['occurred_on'];
                 $obligations[] = [
                     'title' => $obligation->title,
                     'direction' => $obligation->direction->value,
