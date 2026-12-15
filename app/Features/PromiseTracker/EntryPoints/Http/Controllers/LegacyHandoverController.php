@@ -97,10 +97,13 @@ final class LegacyHandoverController extends Controller
             ->orderBy('records.id');
 
         foreach ($recordQuery->lazyById(100) as $record) {
-            $obligationIds = $record->obligations->modelKeys();
+            $obligationIds = array_values(array_map(static fn (mixed $id): string => (string) $id, $record->obligations->modelKeys()));
             $balances = $moneyBalanceQuery->forObligations($obligationIds);
             $obligations = [];
             foreach ($record->obligations as $obligation) {
+                if ($truncated) {
+                    break;
+                }
                 $movements = [];
                 foreach ($obligation->moneyMovements()
                     ->where('status', MovementStatus::Confirmed->value)
@@ -110,7 +113,7 @@ final class LegacyHandoverController extends Controller
                     $movementCount++;
                     if ($movementCount > 50_000) {
                         $truncated = true;
-                        break 3;
+                        break;
                     }
                     $movements[] = [
                         'entry' => $movement->entry->value,
