@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Actions\Continuity\VerifyLegacyAccessRequest;
 use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
 use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
 use App\Features\PromiseTracker\Domain\Attachments\AttachmentDownloadPolicy;
+use App\Features\PromiseTracker\Domain\Attachments\AttachmentDownloadPolicy;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -86,7 +87,9 @@ final class LegacyHandoverController extends Controller
             ->whereIn('attachments.quarantine_status', ['signature_checked', 'scan_clean'])
             ->latest('attachments.created_at')
             ->limit(1000)
-            ->get();
+            ->get()
+            ->filter(static fn (Attachment $file): bool => app(AttachmentDownloadPolicy::class)->canDownload($file))
+            ->values();
 
         $records = [];
         $truncated = false;

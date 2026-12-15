@@ -47,6 +47,10 @@ final readonly class DecryptHandoverPackage
             $valid = is_array($payload['trusted_contacts']) && array_is_list($payload['trusted_contacts']);
         }
 
+        if ($valid && isset($payload['disclosure_note'])) {
+            $valid = is_string($payload['disclosure_note']);
+        }
+
         if ($valid) {
             foreach ($payload['records'] as $record) {
                 if (! is_array($record)
@@ -56,6 +60,18 @@ final readonly class DecryptHandoverPackage
                     || ! is_array($record['obligations'] ?? null)) {
                     $valid = false;
                     break;
+                }
+                foreach ($record['obligations'] as $obligation) {
+                    if (! is_array($obligation)) {
+                        $valid = false;
+                        break;
+                    }
+                    foreach (['movements', 'returns', 'instalments', 'reminders', 'evidence'] as $section) {
+                        if (isset($obligation[$section]) && ! is_array($obligation[$section])) {
+                            $valid = false;
+                            break 2;
+                        }
+                    }
                 }
             }
         }
