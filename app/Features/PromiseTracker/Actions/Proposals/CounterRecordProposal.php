@@ -29,7 +29,9 @@ final readonly class CounterRecordProposal
     {
         $proposal->loadMissing('record.profile', 'obligation.record.profile');
         Gate::forUser($user)->authorize('recordMovement', $proposal->obligation);
-
+        if ($proposal->origin === ProposalOrigin::Profile) {
+            throw ValidationException::withMessages(['proposal' => 'This proposal was made by the recording profile. Withdraw it and create a new one instead of countering it here.']);
+        }
         $this->lifecycle->expireIfStale($proposal, $user);
 
         return DB::transaction(function () use ($user, $proposal, $data): RecordProposal {
@@ -41,8 +43,8 @@ final readonly class CounterRecordProposal
             $lockedObligation->loadMissing('record.profile', 'moneySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
-            if ($locked->origin === ProposalOrigin::Profile && $locked->originator_user_id === $user->getKey()) {
-                throw ValidationException::withMessages(['proposal' => 'The originator cannot counter their own proposal. Withdraw it and create a new one.']);
+            if ($locked->origin === ProposalOrigin::Profile) {
+                throw ValidationException::withMessages(['proposal' => 'This proposal was made by the recording profile. Withdraw it and create a new one instead of countering it here.']);
             }
             if ($locked->effectiveStatus() !== ProposalStatus::Sent) {
                 throw ValidationException::withMessages(['proposal' => 'This proposal is not awaiting a response.']);

@@ -206,6 +206,13 @@ return [
     'edit_details' => 'Edit details', 'restore_confirm' => 'Restore this promise?', 'archive_confirm' => 'Archive this promise?',
     'english' => 'English', 'bahasa_melayu' => 'Bahasa Melayu', 'not_sent_automatically' => 'Review the message before copying or opening WhatsApp. Nothing is sent automatically.',
     'share_status' => ['revoked' => 'Revoked', 'expired' => 'Expired', 'active' => 'Active'], 'created_on' => 'created :date',
+    'share_history' => [
+        'verification' => ['claimed' => 'identity claimed', 'verified' => 'email verified'],
+        'acknowledged_on' => 'acknowledged :date',
+        'dispute_open' => 'dispute open',
+        'dispute_resolved' => 'dispute resolved',
+        'accessed' => ':count open(s), last :date',
+    ],
     'borrowed' => 'Borrowed', 'charges' => 'Charges', 'paid' => 'Paid', 'remaining_principal' => 'Remaining principal', 'remaining_charges' => 'Remaining charges',
     'mark_settled' => 'Mark settled', 'settle_confirm' => 'Record the remaining balance as settled?',
     'write_off' => 'Write off', 'forgive' => 'Forgive', 'return' => 'Return', 'date' => 'Date', 'completion' => 'Completion',

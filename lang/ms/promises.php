@@ -206,6 +206,13 @@ return [
     'edit_details' => 'Edit butiran', 'restore_confirm' => 'Pulihkan janji ini?', 'archive_confirm' => 'Arkibkan janji ini?',
     'english' => 'Bahasa Inggeris', 'bahasa_melayu' => 'Bahasa Melayu', 'not_sent_automatically' => 'Semak mesej sebelum menyalin atau membuka WhatsApp. Mesej tidak dihantar secara automatik.',
     'share_status' => ['revoked' => 'Dibatalkan', 'expired' => 'Tamat tempoh', 'active' => 'Aktif'], 'created_on' => 'dicipta :date',
+    'share_history' => [
+        'verification' => ['claimed' => 'identiti didakwa', 'verified' => 'e-mel disahkan'],
+        'acknowledged_on' => 'diakui :date',
+        'dispute_open' => 'pertikaian terbuka',
+        'dispute_resolved' => 'pertikaian selesai',
+        'accessed' => ':count bukaan, terakhir :date',
+    ],
     'borrowed' => 'Dipinjam', 'charges' => 'Caj', 'paid' => 'Dibayar', 'remaining_principal' => 'Baki pokok', 'remaining_charges' => 'Baki caj',
     'mark_settled' => 'Tandakan selesai', 'settle_confirm' => 'Rekodkan baki sebagai selesai?', 'write_off' => 'Hapus kira', 'forgive' => 'Lepaskan', 'return' => 'Pulangkan', 'date' => 'Tarikh', 'completion' => 'Penyelesaian',
     'history_date_future' => 'Tarikh rekod tidak boleh melebihi hari ini dalam ruang kerja ini.',

@@ -6,9 +6,9 @@ namespace App\Features\PromiseTracker\Actions\Proposals;
 
 use App\Features\PromiseTracker\Actions\Data\RecordSettlementConsentData;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Enums\ProposalConsentLevel;
 use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
-use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\ProposalConsent;
 use App\Features\PromiseTracker\Models\RecordProposal;
@@ -54,7 +54,7 @@ final readonly class RecordSettlementConsent
                 throw ValidationException::withMessages(['party' => 'Choose a party from this profile.']);
             }
 
-            $consent = $this->consents->record($locked, $party, $party->display_name, ShareVerificationLevel::Claimed, $data->note, $user, null);
+            $consent = $this->consents->record($locked, $party, $party->display_name, ProposalConsentLevel::RecordedAttestation, $data->note, $user, null);
 
             if ($this->consents->missing($locked) === []) {
                 $actor = $locked->originatorUser;

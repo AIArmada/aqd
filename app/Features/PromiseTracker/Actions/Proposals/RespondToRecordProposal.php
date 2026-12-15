@@ -32,7 +32,9 @@ final readonly class RespondToRecordProposal
         }
         $proposal->loadMissing('record.profile', 'obligation.record.profile');
         Gate::forUser($user)->authorize('recordMovement', $proposal->obligation);
-
+        if ($proposal->origin === ProposalOrigin::Profile) {
+            throw ValidationException::withMessages(['proposal' => 'This proposal was made by the recording profile. Only the invited recipient can respond to it, through their invitation or recorded consent; withdraw it to cancel.']);
+        }
         $this->lifecycle->expireIfStale($proposal, $user);
 
         return DB::transaction(function () use ($user, $proposal, $response): RecordProposal {
@@ -44,8 +46,8 @@ final readonly class RespondToRecordProposal
             $lockedObligation->loadMissing('record.profile', 'moneySubject');
             Gate::forUser($user)->authorize('recordMovement', $lockedObligation);
 
-            if ($locked->origin === ProposalOrigin::Profile && $locked->originator_user_id === $user->getKey()) {
-                throw ValidationException::withMessages(['proposal' => 'The originator cannot accept or decline their own proposal.']);
+            if ($locked->origin === ProposalOrigin::Profile) {
+                throw ValidationException::withMessages(['proposal' => 'This proposal was made by the recording profile. Only the invited recipient can respond to it, through their invitation or recorded consent; withdraw it to cancel.']);
             }
             if ($locked->effectiveStatus() !== ProposalStatus::Sent) {
                 throw ValidationException::withMessages(['proposal' => 'This proposal is not awaiting a response.']);

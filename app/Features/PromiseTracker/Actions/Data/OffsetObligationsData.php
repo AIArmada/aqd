@@ -17,7 +17,22 @@ final readonly class OffsetObligationsData
         public int $amountMinor,
         public string $currency,
         public string $occurredOn,
+        public bool $agreementAttested = false,
+        public ?string $agreementProposalId = null,
     ) {}
+
+    public function withAgreementProposal(string $proposalId): self
+    {
+        return new self(
+            payableObligationId: $this->payableObligationId,
+            receivableObligationId: $this->receivableObligationId,
+            amountMinor: $this->amountMinor,
+            currency: $this->currency,
+            occurredOn: $this->occurredOn,
+            agreementAttested: $this->agreementAttested,
+            agreementProposalId: $proposalId,
+        );
+    }
 
     /** @return array<string, array<int, string>> */
     public static function rules(): array
@@ -55,6 +70,7 @@ final readonly class OffsetObligationsData
             $money->amountMinor,
             $money->currency,
             $validated['occurredOn'],
+            agreementAttested: filter_var($validated['agreementAttested'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
     }
 }

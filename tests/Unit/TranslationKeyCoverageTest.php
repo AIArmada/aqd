@@ -14,6 +14,7 @@ use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
 use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
+use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\RecordArchiveFilter;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
@@ -100,6 +101,9 @@ class TranslationKeyCoverageTest extends TestCase
             'app.destination_kinds' => array_map(static fn (PaymentDestinationKind $kind): string => $kind->value, PaymentDestinationKind::cases()),
             'app.relationship_kinds' => array_map(static fn (PartyRelationshipKind $kind): string => $kind->value, PartyRelationshipKind::cases()),
             'plans.strategies' => array_map(static fn (PlanStrategy $strategy): string => $strategy->value, PlanStrategy::cases()),
+            'proposals.kinds' => array_map(static fn (ProposalKind $kind): string => $kind->value, ProposalKind::cases()),
+            'proposals.charge.kind_values' => ['none', 'interest', 'profit'],
+            'promises.share_history.verification' => ['claimed', 'verified'],
             'templates' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
             'templates.labels' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
             'promises.allocation_values' => ['charges_first', 'principal_first'],

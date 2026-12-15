@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Models;
 
-use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
+use App\Features\PromiseTracker\Domain\Enums\ProposalConsentLevel;
 use Database\Factories\ProposalConsentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * @property ShareVerificationLevel $level
+ * @property ProposalConsentLevel $level
  * @property Carbon $consented_at
  * @property-read RecordProposal $proposal
  * @property-read Party|null $party
@@ -31,7 +31,7 @@ final class ProposalConsent extends Model
 
     protected function casts(): array
     {
-        return ['level' => ShareVerificationLevel::class, 'consented_at' => 'datetime'];
+        return ['level' => ProposalConsentLevel::class, 'consented_at' => 'datetime'];
     }
 
     /** @return BelongsTo<RecordProposal, $this> */

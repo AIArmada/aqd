@@ -608,6 +608,9 @@ final readonly class ProfileExport
                 'dispute_note' => $share->dispute_note,
                 'recipient_party_id' => $share->recipient_party_id,
                 'recipient_name' => $share->recipient_name ?? $share->recipientParty?->display_name,
+                'recipient_email_snapshot' => $share->recipient_email_snapshot,
+                'verification_resends' => $share->verification_resends,
+                'verification_window_started_at' => $share->verification_window_started_at?->toIso8601String(),
                 'verification_level' => $share->verification_level->value,
                 'verified_at' => $share->verified_at?->toIso8601String(),
                 'disputed_aspect' => $share->disputed_aspect?->value,
@@ -676,6 +679,7 @@ final readonly class ProfileExport
             'activation_note' => $obligation->activation_note,
             'parent_obligation_id' => $obligation->parent_obligation_id,
             'occurrence_sequence' => $obligation->occurrence_sequence,
+            'pause_until_on' => $obligation->pause_until_on?->toDateString(),
             'recurrence' => $obligation->recurrence === null ? null : [
                 'frequency' => $obligation->recurrence->frequency->value,
                 'interval_count' => $obligation->recurrence->interval_count,
