@@ -37,6 +37,7 @@ final readonly class HandoverPackageData
             ->lazy(200) as $contact) {
             $row = [
                 'name' => $contact->name,
+                'email' => $contact->reviewIsCurrent() ? $contact->email : null,
                 'status' => $contact->status->value,
                 'review_due_at' => $contact->review_due_at?->toIso8601String(),
             ];

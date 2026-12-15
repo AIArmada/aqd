@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property LegacyAccessStatus $status
  * @property Carbon|null $access_expires_at
  * @property Carbon|null $verification_expires_at
+ * @property Carbon|null $verification_window_started_at
  * @property Carbon|null $decided_at
  * @property-read FinancialProfile $profile
  * @property-read TrustedContact $trustedContact
@@ -32,7 +33,7 @@ final class LegacyAccessRequest extends Model
     #[\Override]
     protected $fillable = [
         'financial_profile_id', 'trusted_contact_id', 'status', 'reason', 'proof_reference',
-        'verification_code_hash', 'verification_expires_at', 'verification_attempts',
+        'verification_code_hash', 'verification_expires_at', 'verification_attempts', 'verification_resends', 'verification_window_started_at',
         'access_expires_at', 'decided_by', 'decision_note', 'decided_at',
     ];
 
@@ -45,6 +46,8 @@ final class LegacyAccessRequest extends Model
             'status' => LegacyAccessStatus::class,
             'verification_expires_at' => 'datetime',
             'verification_attempts' => 'integer',
+            'verification_resends' => 'integer',
+            'verification_window_started_at' => 'datetime',
             'access_expires_at' => 'datetime',
             'decided_at' => 'datetime',
         ];
