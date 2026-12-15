@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
 use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
@@ -52,10 +53,10 @@ test('file signature scanner clears known formats, rejects mismatches and emptie
     };
 
     expect($scanner->scan($make("%PDF-1.4\nbody"), 'application/pdf'))->toBe(QuarantineStatus::SignatureChecked)
-        ->and($scanner->scan($make("%PDF-1.4\nbody"), 'image/png'))->toBe(QuarantineStatus::Rejected)
+        ->and($scanner->scan($make("%PDF-1.4\nbody"), 'image/png'))->toBe(QuarantineStatus::ScanRejected)
         ->and($scanner->scan($make("\x89PNG\r\n\x1a\nbody"), 'image/png'))->toBe(QuarantineStatus::SignatureChecked)
         ->and($scanner->scan($make('plain receipt text'), 'text/plain'))->toBe(QuarantineStatus::SignatureChecked)
-        ->and($scanner->scan($make(''), 'application/pdf'))->toBe(QuarantineStatus::Rejected)
+        ->and($scanner->scan($make(''), 'application/pdf'))->toBe(QuarantineStatus::ScanRejected)
         ->and($scanner->scan($make("\x00\x01\x02\x03\xff\xfe binary"), 'application/pdf'))->toBe(QuarantineStatus::Pending);
 });
 
@@ -81,6 +82,14 @@ test('pending evidence cannot be downloaded until an owner releases it', functio
     $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), ['profile' => $profile, 'attachment' => $attachment]);
     $this->actingAs($owner)->get($url)->assertNotFound();
 
+    config(['ipromise.av.enabled' => true]);
+    app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
+    {
+        public function scan(string $path, ?string $mime): QuarantineStatus
+        {
+            return QuarantineStatus::ScanClean;
+        }
+    });
     app(ReleaseEvidenceFromQuarantine::class)->handle($owner, $attachment);
     $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), ['profile' => $profile, 'attachment' => $attachment->fresh()]);
     $this->actingAs($owner)->get($url)->assertOk();

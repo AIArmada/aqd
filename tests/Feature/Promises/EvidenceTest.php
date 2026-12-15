@@ -11,9 +11,11 @@ use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
 use App\Features\PromiseTracker\Actions\Money\VoidMovement;
 use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
+use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
 use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
+use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
 use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
 use App\Features\PromiseTracker\Models\ActivityEntry;
 use App\Features\PromiseTracker\Models\Attachment;
@@ -124,6 +126,14 @@ test('voiding a movement leaves its evidence reachable and detaching soft delete
 });
 
 test('evidence downloads require the signed profile-scoped route', function () {
+    config(['ipromise.av.enabled' => true]);
+    app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
+    {
+        public function scan(string $path, ?string $mime): QuarantineStatus
+        {
+            return QuarantineStatus::ScanClean;
+        }
+    });
     Storage::fake('private');
     $owner = User::factory()->create();
     $other = User::factory()->create();
