@@ -231,6 +231,12 @@
                                 {{ __('proposals.terms.forgive', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
                             @elseif ($proposal['kind']->value === 'revised_instalments')
                                 {{ __('proposals.terms.instalments', ['count' => $proposal['terms']['count'], 'frequency' => __('proposals.terms.'.$proposal['terms']['frequency'])]) }}
+                            @elseif ($proposal['kind']->value === 'reduced_charge')
+                                {{ __('proposals.terms.reduced_charge', ['kind' => __('proposals.charge.kind_values.'.$proposal['terms']['kind']), 'rate' => $proposal['terms']['rate'] ?? __('proposals.terms.not_set'), 'cap' => isset($proposal['terms']['cap_minor']) && $proposal['terms']['cap_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['cap_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.no_cap'), 'total' => isset($proposal['terms']['total_payable_minor']) && $proposal['terms']['total_payable_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['total_payable_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.not_set')]) }}
+                            @elseif ($proposal['kind']->value === 'alternate_settlement')
+                                {{ __('proposals.terms.alternate_settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
+                            @elseif ($proposal['kind']->value === 'tri_party_settlement')
+                                {{ __('proposals.terms.settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
                             @endif
                         </div>
                         @if ($proposal['actionable'])
@@ -262,7 +268,25 @@
                                             <option value="pause">{{ __('proposals.kinds.pause') }}</option>
                                             <option value="partial_forgiveness">{{ __('proposals.kinds.partial_forgiveness') }}</option>
                                             <option value="revised_instalments">{{ __('proposals.kinds.revised_instalments') }}</option>
+                                            <option value="reduced_charge">{{ __('proposals.kinds.reduced_charge') }}</option>
+                                            <option value="alternate_settlement">{{ __('proposals.kinds.alternate_settlement') }}</option>
                                         </select>
+                                    </label>
+                                    <label class="block text-sm font-medium">{{ __('proposals.alternate_other') }}
+                                        <input type="hidden" name="otherObligationId" value="{{ $proposal['terms']['other_obligation_id'] ?? '' }}" />
+                                        <input name="charge[mode]" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" value="manual" />
+                                        <span class="text-xs text-zinc-500">{{ __('proposals.charge.mode_help') }} · {{ __('proposals.charge.kind_label') }}: <input name="charge[kind]" class="mx-1 inline-block w-24 rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" value="none" placeholder="none|interest|profit" /></span>
+                                        <input name="charge[rate]" inputmode="decimal" placeholder="{{ __('proposals.charge.rate') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[basis]" placeholder="{{ __('proposals.charge.basis') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[period]" placeholder="{{ __('proposals.charge.period') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[graceDays]" inputmode="numeric" value="0" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[cap]" inputmode="decimal" placeholder="{{ __('proposals.charge.cap') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[totalPayable]" inputmode="decimal" placeholder="{{ __('proposals.charge.total_payable') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[penaltyKind]" value="none" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[penaltyValue]" inputmode="decimal" placeholder="{{ __('proposals.charge.penalty_value') }}" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input name="charge[allocationOrder]" value="charges_first" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />
+                                        <input type="hidden" name="charge[isFormal]" value="0" />
+                                        <input type="hidden" name="charge[fixedTotalAgreedUpfront]" value="0" />
                                     </label>
                                     <label class="block text-sm font-medium">{{ __('share.new_due_date') }}
                                         <input type="date" name="dueOn" class="mt-1 block w-full rounded-lg border-zinc-300 text-sm dark:border-zinc-700 dark:bg-zinc-900" />

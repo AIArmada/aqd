@@ -9,20 +9,7 @@
                     <flux:select.option value="{{ $kind->value }}">{{ __('proposals.kinds.'.$kind->value) }}</flux:select.option>
                 @endforeach
             </flux:select>
-            @if ($proposalKind === 'due_date_extension')
-                <flux:input type="date" wire:model="proposalDueOn" :label="__('share.new_due_date')" required />
-            @elseif ($proposalKind === 'pause')
-                <flux:input type="date" wire:model="proposalUntilOn" :label="__('share.pause_until')" />
-            @elseif ($proposalKind === 'partial_forgiveness')
-                <flux:input wire:model="proposalAmount" :label="__('share.forgive_amount')" inputmode="decimal" required />
-            @elseif ($proposalKind === 'revised_instalments')
-                <flux:input wire:model="proposalCount" :label="__('share.instalment_count')" inputmode="numeric" required />
-                <flux:select wire:model="proposalFrequency" :label="__('share.instalment_frequency')">
-                    <flux:select.option value="weekly">{{ __('proposals.terms.weekly') }}</flux:select.option>
-                    <flux:select.option value="monthly">{{ __('proposals.terms.monthly') }}</flux:select.option>
-                </flux:select>
-                <flux:input type="date" wire:model="proposalFirstDueOn" :label="__('share.first_due_date')" required />
-            @endif
+            @include('livewire.promises.detail.proposal-fields')
             <flux:input wire:model="proposalRationale" :label="__('proposals.rationale')" />
             <flux:input wire:model="proposalExpiresDays" :label="__('proposals.expires_days')" inputmode="numeric" />
             <label class="flex items-center gap-2 text-sm">
@@ -55,8 +42,23 @@
                             {{ __('proposals.terms.forgive', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal->terms['amount_minor'], (string) $proposal->terms['currency'])]) }}
                         @elseif ($proposal->kind->value === 'revised_instalments')
                             {{ __('proposals.terms.instalments', ['count' => $proposal->terms['count'], 'frequency' => __('proposals.terms.'.$proposal->terms['frequency'])]) }}
+                        @elseif ($proposal->kind->value === 'reduced_charge')
+                            {{ __('proposals.terms.reduced_charge', ['kind' => __('proposals.charge.kind_values.'.$proposal->terms['kind']), 'rate' => $proposal->terms['rate'] ?? __('proposals.terms.not_set'), 'cap' => isset($proposal->terms['cap_minor']) && $proposal->terms['cap_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal->terms['cap_minor'], (string) $proposal->terms['currency']) : __('proposals.terms.no_cap'), 'total' => isset($proposal->terms['total_payable_minor']) && $proposal->terms['total_payable_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal->terms['total_payable_minor'], (string) $proposal->terms['currency']) : __('proposals.terms.not_set')]) }}
+                        @elseif ($proposal->kind->value === 'alternate_settlement')
+                            {{ __('proposals.terms.alternate_settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal->terms['amount_minor'], (string) $proposal->terms['currency'])]) }}
+                        @elseif ($proposal->kind->value === 'tri_party_settlement')
+                            {{ __('proposals.terms.settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal->terms['amount_minor'], (string) $proposal->terms['currency'])]) }}
                         @endif
                     </div>
+                    @if ($proposal->kind->value === 'tri_party_settlement' && ($settlementMissing[$proposal->id] ?? []) !== [])
+                        <div class="mt-2 space-y-2">
+                            <flux:text class="text-sm">{{ __('proposals.settlement_awaiting') }}</flux:text>
+                            <flux:input wire:model="proposalConsentNote" :label="__('proposals.settlement_consent_note')" />
+                            @foreach ($settlementMissing[$proposal->id] as $missingParty)
+                                <flux:button type="button" wire:click="recordSettlementConsentFor('{{ $proposal->id }}', '{{ $missingParty['party_id'] }}')" wire:loading.attr="disabled">{{ __('proposals.settlement_record_consent', ['name' => $missingParty['name']]) }}</flux:button>
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="mt-2 flex flex-wrap gap-2">
                         @if ($effective->value === 'draft' && $proposal->originator_user_id === auth()->id())
                             <flux:button type="button" wire:click="sendProposal('{{ $proposal->id }}')">{{ __('proposals.send') }}</flux:button>
@@ -77,16 +79,7 @@
                                     <flux:select.option value="{{ $kind->value }}">{{ __('proposals.kinds.'.$kind->value) }}</flux:select.option>
                                 @endforeach
                             </flux:select>
-                            @if ($proposalKind === 'due_date_extension')
-                                <flux:input type="date" wire:model="proposalDueOn" :label="__('share.new_due_date')" required />
-                            @elseif ($proposalKind === 'pause')
-                                <flux:input type="date" wire:model="proposalUntilOn" :label="__('share.pause_until')" />
-                            @elseif ($proposalKind === 'partial_forgiveness')
-                                <flux:input wire:model="proposalAmount" :label="__('share.forgive_amount')" inputmode="decimal" required />
-                            @elseif ($proposalKind === 'revised_instalments')
-                                <flux:input wire:model="proposalCount" :label="__('share.instalment_count')" inputmode="numeric" required />
-                                <flux:input type="date" wire:model="proposalFirstDueOn" :label="__('share.first_due_date')" required />
-                            @endif
+                            @include('livewire.promises.detail.proposal-fields')
                             <flux:input wire:model="proposalRationale" :label="__('proposals.rationale')" />
                             <div>
                                 <flux:button type="submit" variant="primary">{{ __('proposals.counter') }}</flux:button>

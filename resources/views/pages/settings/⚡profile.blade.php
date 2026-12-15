@@ -50,6 +50,24 @@ new #[Title('Profile settings')] class extends Component {
     }
 
     #[Computed]
+    public function ownedProfiles(): array
+    {
+        $user = Auth::user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return $user->financialProfiles()
+            ->where('owner_user_id', $user->getKey())
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn ($profile): array => [
+                'id' => (string) $profile->getKey(),
+                'name' => $profile->name,
+            ])->all();
+    }
+
+    #[Computed]
     public function trustedContacts(): array
     {
         $profile = $this->legacyProfile();
@@ -415,6 +433,11 @@ new #[Title('Profile settings')] class extends Component {
                 @csrf
                 <flux:heading size="sm" class="sm:col-span-3">{{ __('legacy.package_title') }}</flux:heading>
                 <flux:text class="sm:col-span-3">{{ __('legacy.package_help') }}</flux:text>
+                <flux:select name="profile_id" :label="__('legacy.package_profile')" required>
+                    @foreach ($this->ownedProfiles as $ownedProfile)
+                        <flux:select.option value="{{ $ownedProfile['id'] }}">{{ $ownedProfile['name'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
                 <flux:input type="password" name="passphrase" :label="__('legacy.package_passphrase')" required autocomplete="new-password" />
                 <flux:input type="password" name="passphrase_confirmation" :label="__('legacy.package_passphrase_confirmation')" required autocomplete="new-password" />
                 <div class="flex items-end"><flux:button type="submit" variant="primary">{{ __('legacy.package_download') }}</flux:button></div>

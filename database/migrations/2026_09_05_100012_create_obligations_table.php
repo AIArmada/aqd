@@ -30,9 +30,11 @@ return new class extends Migration
             $table->text('activation_note')->nullable();
             $table->uuid('parent_obligation_id')->nullable();
             $table->unsignedInteger('occurrence_sequence')->nullable();
+            $table->date('pause_until_on')->nullable();
             $table->timestamps();
             $table->index(['record_id', 'direction', 'status']);
             $table->index(['record_id', 'status', 'due_on']);
+            $table->index(['status', 'pause_until_on']);
             $table->unique(['parent_obligation_id', 'occurrence_sequence']);
         });
         Schema::table('obligations', function (Blueprint $table): void {

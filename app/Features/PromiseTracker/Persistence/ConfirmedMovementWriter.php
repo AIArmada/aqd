@@ -139,6 +139,11 @@ final readonly class ConfirmedMovementWriter
                     throw ValidationException::withMessages(['occurredOn' => 'An offset cannot be recorded in the future.']);
                 }
 
+                $agreementCalculation = [
+                    'counterparty_agreement_attested' => $data->agreementAttested,
+                    'agreement_source' => $data->agreementProposalId !== null ? 'alternate_settlement_proposal' : 'direct_offset',
+                    'agreement_proposal_id' => $data->agreementProposalId,
+                ];
                 $payableMovement = $this->write(
                     $user,
                     $payable,
@@ -147,7 +152,7 @@ final readonly class ConfirmedMovementWriter
                         $data->currency,
                         MoneyEntry::Offset,
                         $data->occurredOn,
-                        calculation: ['counterparty_agreement_attested' => true],
+                        calculation: $agreementCalculation,
                         activityAction: 'offset_applied',
                     ),
                 );
@@ -159,7 +164,7 @@ final readonly class ConfirmedMovementWriter
                         $data->currency,
                         MoneyEntry::Offset,
                         $data->occurredOn,
-                        calculation: ['counterparty_agreement_attested' => true],
+                        calculation: $agreementCalculation,
                         activityAction: 'offset_applied',
                     ),
                 );

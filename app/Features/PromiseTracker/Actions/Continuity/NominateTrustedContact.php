@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Continuity;
 
 use App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData;
+use App\Features\PromiseTracker\Domain\Continuity\OtpCodeHasher;
 use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\TrustedContact;
@@ -20,13 +21,15 @@ final readonly class NominateTrustedContact
 {
     public const int CODE_MINUTES = 10;
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly OtpCodeHasher $otpHasher) {}
 
     public function handle(User $user, FinancialProfile $profile, NominateTrustedContactData $data): TrustedContact
     {
         Gate::forUser($user)->authorize('update', $profile);
 
-        return DB::transaction(function () use ($user, $profile, $data): TrustedContact {
+        $code = (string) random_int(100000, 999999);
+
+        $contact = DB::transaction(function () use ($user, $profile, $data, $code): TrustedContact {
             $profile = FinancialProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($user)->authorize('update', $profile);
 
@@ -47,9 +50,8 @@ final readonly class NominateTrustedContact
                 'status' => TrustedContactStatus::Nominated,
             ]);
 
-            $code = (string) random_int(100000, 999999);
             $contact->forceFill([
-                'verification_code_hash' => $this->hashCode($contact, $code),
+                'verification_code_hash' => $this->otpHasher->hash((string) $contact->getKey(), $code),
                 'verification_expires_at' => now()->addMinutes(self::CODE_MINUTES),
                 'verification_attempts' => 0,
             ])->save();
@@ -62,14 +64,11 @@ final readonly class NominateTrustedContact
                 after: ['name' => $data->name, 'email' => $data->email],
             );
 
-            Notification::route('mail', $data->email)->notify(new ContinuityVerificationCode($code, $profile->name));
-
             return $contact->refresh();
         });
-    }
 
-    private function hashCode(TrustedContact $contact, string $code): string
-    {
-        return hash('sha256', $contact->getKey().':'.$code);
+        Notification::route('mail', $data->email)->notify(new ContinuityVerificationCode($code, $profile->name));
+
+        return $contact;
     }
 }

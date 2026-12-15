@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Persistence;
 
-use App\Features\PromiseTracker\Domain\Enums\PartyRole;
-use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
-use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Domain\Enums\ProposalConsentLevel;
 use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\ProposalConsent;
-use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
 use App\Features\PromiseTracker\Models\User;
@@ -29,37 +26,41 @@ final readonly class SettlementConsents
 {
     public function __construct(private ActivityLogger $activityLogger) {}
 
-    /** @return array{from_party_id: string|null, to_party_id: string|null} */
+    /**
+     * Required consenting parties are read from the immutable snapshot taken
+     * into the proposal terms at creation. A missing snapshot fails closed:
+     * no party set can be derived, so nothing counts as consented.
+     *
+     * @return array{from_party_id: string|null, to_party_id: string|null}
+     */
     public function requiredParties(RecordProposal $proposal): array
     {
         $terms = $proposal->terms;
-        $from = $this->leg((string) ($terms['from_obligation_id'] ?? ''));
-        $to = $this->leg((string) ($terms['to_obligation_id'] ?? ''));
 
         return [
-            'from_party_id' => $from === null ? null : $this->primaryCounterpartyId($from),
-            'to_party_id' => $to === null ? null : $this->primaryCounterpartyId($to),
+            'from_party_id' => is_string($terms['required_from_party_id'] ?? null) ? $terms['required_from_party_id'] : null,
+            'to_party_id' => is_string($terms['required_to_party_id'] ?? null) ? $terms['required_to_party_id'] : null,
         ];
     }
 
     /** @return list<string> */
     public function missing(RecordProposal $proposal): array
     {
-        $required = array_values(array_filter($this->requiredParties($proposal)));
-        if ($required === []) {
-            return [];
+        $required = $this->requiredParties($proposal);
+        if ($required['from_party_id'] === null || $required['to_party_id'] === null) {
+            return ['unresolved-consent-snapshot'];
         }
 
         $consented = $proposal->consents()->whereNotNull('party_id')->pluck('party_id')->map(static fn (mixed $id): string => (string) $id)->all();
 
-        return array_values(array_diff($required, $consented));
+        return array_values(array_diff(array_values($required), $consented));
     }
 
     public function record(
         RecordProposal $proposal,
         Party $party,
         string $name,
-        ShareVerificationLevel $level,
+        ProposalConsentLevel $level,
         ?string $note,
         ?User $recordedBy,
         ?RecordShare $share,
@@ -97,25 +98,5 @@ final readonly class SettlementConsents
 
             return $consent;
         });
-    }
-
-    private function leg(string $obligationId): ?Obligation
-    {
-        if ($obligationId === '') {
-            return null;
-        }
-
-        return Obligation::query()->whereKey($obligationId)->first();
-    }
-
-    private function primaryCounterpartyId(Obligation $obligation): ?string
-    {
-        $id = RecordParty::query()
-            ->where('record_id', $obligation->record_id)
-            ->where('role', PartyRole::Counterparty->value)
-            ->where('is_primary', true)
-            ->value('party_id');
-
-        return $id === null ? null : (string) $id;
     }
 }

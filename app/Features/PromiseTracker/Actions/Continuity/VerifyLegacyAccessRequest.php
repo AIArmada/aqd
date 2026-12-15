@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Continuity;
 
 use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
+use App\Features\PromiseTracker\Domain\Continuity\OtpCodeHasher;
 use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
 use App\Features\PromiseTracker\Models\LegacyAccessRequest;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
@@ -15,7 +16,7 @@ final readonly class VerifyLegacyAccessRequest
 {
     public const int MAX_ATTEMPTS = 5;
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly OtpCodeHasher $otpHasher) {}
 
     public function handle(LegacyAccessRequest $request, ShareVerificationData $data): LegacyAccessRequest
     {
@@ -38,7 +39,7 @@ final readonly class VerifyLegacyAccessRequest
             if ($locked->verification_attempts >= self::MAX_ATTEMPTS) {
                 throw ValidationException::withMessages(['code' => 'Too many incorrect attempts. Submit a new request.']);
             }
-            if (! hash_equals(hash('sha256', $locked->getKey().':'.$data->code), $locked->verification_code_hash)) {
+            if (! $this->otpHasher->matches((string) $locked->getKey(), $data->code, $locked->verification_code_hash)) {
                 $locked->forceFill(['verification_attempts' => $locked->verification_attempts + 1])->save();
 
                 return true;

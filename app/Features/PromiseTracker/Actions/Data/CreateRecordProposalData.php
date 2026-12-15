@@ -59,6 +59,15 @@ final readonly class CreateRecordProposalData
                 'firstDueOn' => ['nullable', 'date'],
                 'payDayOfMonth' => ['nullable', 'integer', 'min:1', 'max:28'],
             ],
+            ProposalKind::ReducedCharge => [
+                'charge' => ['required', 'array'],
+                'currency' => ['required', 'string', 'size:3'],
+            ],
+            ProposalKind::AlternateSettlement => [
+                'otherObligationId' => ['required', 'uuid'],
+                'amount' => ['required', 'string', 'regex:/^\d+(?:\.\d+)?$/'],
+                'currency' => ['required', 'string', 'size:3'],
+            ],
             ProposalKind::TriPartySettlement => [
                 'fromObligationId' => ['required', 'uuid'],
                 'toObligationId' => ['required', 'uuid', 'different:fromObligationId'],
@@ -83,6 +92,8 @@ final readonly class CreateRecordProposalData
             ],
             ProposalKind::PartialForgiveness => self::forgivenessTerms($validated),
             ProposalKind::RevisedInstalments => self::instalmentTerms($validated),
+            ProposalKind::ReducedCharge => self::reducedChargeTerms($validated),
+            ProposalKind::AlternateSettlement => self::alternateSettlementTerms($validated),
             ProposalKind::TriPartySettlement => self::settlementTerms($validated),
         };
 
@@ -114,6 +125,62 @@ final readonly class CreateRecordProposalData
         }
 
         return ['amount_minor' => $money->amountMinor, 'currency' => $currency];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private static function reducedChargeTerms(array $validated): array
+    {
+        $currency = StringNormalizer::uppercaseTrimmed((string) $validated['currency']);
+        /** @var array<string, mixed> $charge */
+        $charge = is_array($validated['charge'] ?? null) ? $validated['charge'] : [];
+        $charge['currency'] ??= $currency;
+        $terms = SaveChargeTermsData::fromInput($charge);
+        if ($terms->currency !== $currency) {
+            throw ValidationException::withMessages(['currency' => 'Reduced charge terms must use the stated currency.']);
+        }
+
+        return [
+            'currency' => $currency,
+            'mode' => $terms->mode,
+            'kind' => $terms->kind,
+            'rate' => $terms->rate,
+            'basis' => $terms->basis,
+            'period' => $terms->period,
+            'grace_days' => $terms->graceDays,
+            'cap_minor' => $terms->capMinor,
+            'total_payable_minor' => $terms->totalPayableMinor,
+            'penalty_kind' => $terms->penaltyKind,
+            'penalty_value' => $terms->penaltyValue,
+            'allocation_order' => $terms->allocationOrder,
+            'is_formal' => $terms->isFormal,
+            'fixed_total_agreed_upfront' => $terms->fixedTotalAgreedUpfront,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private static function alternateSettlementTerms(array $validated): array
+    {
+        $currency = StringNormalizer::uppercaseTrimmed((string) $validated['currency']);
+        try {
+            $money = Money::parseMajor((string) $validated['amount'], $currency);
+        } catch (\InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
+        }
+        if ($money->amountMinor <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+        }
+
+        return [
+            'other_obligation_id' => strtolower((string) $validated['otherObligationId']),
+            'amount_minor' => $money->amountMinor,
+            'currency' => $currency,
+        ];
     }
 
     /**

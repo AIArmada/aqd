@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
+use App\Features\PromiseTracker\Domain\Enums\ProposalConsentLevel;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +26,7 @@ return new class extends Migration
             $table->unique(['proposal_id', 'party_id']);
             $table->index(['proposal_id', 'consented_at']);
         });
-        DB::statement("ALTER TABLE proposal_consents ADD CONSTRAINT proposal_consents_level_valid CHECK (level IN ('".implode("','", array_column(ShareVerificationLevel::cases(), 'value'))."'))");
+        DB::statement("ALTER TABLE proposal_consents ADD CONSTRAINT proposal_consents_level_valid CHECK (level IN ('".implode("','", array_column(ProposalConsentLevel::cases(), 'value'))."'))");
         DB::statement('ALTER TABLE proposal_consents ADD CONSTRAINT proposal_consents_origin_valid CHECK ((origin_share_id IS NOT NULL AND recorded_by_user_id IS NULL) OR (origin_share_id IS NULL AND recorded_by_user_id IS NOT NULL))');
     }
 
