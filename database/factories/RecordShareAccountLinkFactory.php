@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 final class RecordShareAccountLinkFactory extends Factory
 {
+    #[\Override]
     protected $model = RecordShareAccountLink::class;
 
     public function configure(): static
