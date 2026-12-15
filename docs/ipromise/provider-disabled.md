@@ -31,3 +31,4 @@ What works, and what is honestly unavailable, when external provider credentials
 
 - Supported currencies and minor-unit precision come from the canonical commerce-support catalogue (seeded into `currencies`); there is no second hardcoded list.
 - Converted totals are display-only estimates from saved per-profile rates. Each converted source shows its rate source and as-of date; staleness is reported when a saved rate is older than 30 days, and is unknown (never implied fresh) when no rate exists or the source is already the target currency.
+- Re-saving a rate for the same day replaces the current row but never erases evidence: the profile-locked write records the previous rate/source/date in the activity entry's `before` payload and the persisted values in `after`. Conversions read only the current row, so provenance is never ambiguous.

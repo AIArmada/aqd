@@ -230,7 +230,32 @@ final class Show extends Component
             'returns' => $obligation->quantityReturns,
             'activities' => $recordActivity->forRecord($this->record),
             'recordStatus' => $recordStatus->fromStatuses($obligations->pluck('status')),
-            'shares' => $this->record->shares()->latest('created_at')->get(),
+            'shares' => $this->record->shares()->with('accountLinks.user:id,email')->latest('created_at')->get(),
+            'shareRecipients' => $this->record->partyLinks()
+                ->where('role', PartyRole::Counterparty->value)
+                ->with('party.contacts')
+                ->orderByDesc('is_primary')
+                ->orderBy('id')
+                ->get()
+                ->map(static function ($link): array {
+                    $email = $link->party?->contacts
+                        ->filter(static fn ($contact): bool => filter_var(trim((string) $contact->value), FILTER_VALIDATE_EMAIL) !== false)
+                        ->sortByDesc(static fn ($contact): int => (int) $contact->is_primary)
+                        ->first()?->value;
+                    $masked = null;
+                    if (is_string($email) && str_contains($email, '@')) {
+                        [$local, $domain] = explode('@', $email, 2);
+                        $masked = mb_substr($local, 0, 1).'•••@'.$domain;
+                    }
+
+                    return [
+                        'party_id' => (string) $link->party_id,
+                        'name' => $link->party?->display_name,
+                        'is_primary' => $link->is_primary,
+                        'verification_available' => $masked !== null,
+                        'email_masked' => $masked,
+                    ];
+                })->values()->all(),
             'proposals' => $proposals = $this->record->proposals()->latest('created_at')->limit(20)->get(),
             'proposalCandidates' => Obligation::query()
                 ->where('subject_type', SubjectType::Money->value)
