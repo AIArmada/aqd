@@ -725,6 +725,7 @@ final readonly class ProfileExport
                 'share_bps' => $share->share_bps,
                 'mode' => $share->mode->value,
                 'fixed_minor' => $share->fixed_minor,
+                'baseline_minor' => $share->baseline_minor,
             ])->values()->all(),
             'instalments' => $obligation->instalments->map(fn (Instalment $instalment): array => [
                 'id' => $instalment->getKey(),

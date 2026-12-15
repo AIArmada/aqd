@@ -70,6 +70,8 @@ final class Show extends Component
 
     public string $horizonDays = '';
 
+    public string $incomeSubmissionKey = '';
+
     public function mount(FinancialProfile $profile, BudgetPeriod $budgetPeriod): void
     {
         abort_unless($budgetPeriod->profile_id === $profile->getKey(), 404);
@@ -81,7 +83,7 @@ final class Show extends Component
         $this->incomeDate = today($profile->timezone)->toDateString();
         $savedStrategy = $budgetPeriod->repaymentPlans()
             ->generatedBy($user)
-            ->where('status', PlanStatus::Active->value)
+            ->whereIn('status', [PlanStatus::Active->value, PlanStatus::Infeasible->value])
             ->latest('created_at')
             ->value('strategy');
         $strategy = $savedStrategy instanceof PlanStrategy
@@ -111,7 +113,8 @@ final class Show extends Component
             'occurredOn' => $this->incomeDate,
             'amount' => $this->incomeAmount,
             'label' => $this->incomeLabel,
-        ], $this->period->currency));
+        ], $this->period->currency), $this->incomeSubmissionKey !== '' ? $this->incomeSubmissionKey : $this->incomeSubmissionKey = (string) Str::uuid());
+        $this->incomeSubmissionKey = (string) Str::uuid();
         $this->reset(['incomeAmount', 'incomeLabel']);
         $this->period->refresh();
         session()->flash('income-added', true);
@@ -186,7 +189,7 @@ final class Show extends Component
             ->select('obligations.id');
         $plan = $this->period->repaymentPlans()
             ->generatedBy($user)
-            ->where('status', PlanStatus::Active->value)
+            ->whereIn('status', [PlanStatus::Active->value, PlanStatus::Infeasible->value])
             ->with([
                 'allocations' => function (Relation $allocations) use ($visibleObligationIds): void {
                     $allocations->whereIn('obligation_id', $visibleObligationIds);
@@ -212,6 +215,7 @@ final class Show extends Component
 
         return view('livewire.plans.show', [
             'plan' => $plan,
+            'planInfeasible' => $plan instanceof RepaymentPlan && $plan->status === PlanStatus::Infeasible,
             'progress' => $progress,
             'strategies' => PlanStrategy::cases(),
             'projection' => $projection,

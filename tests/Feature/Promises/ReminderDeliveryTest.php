@@ -258,7 +258,7 @@ test('archived records do not deliver reminders and restored records use effecti
     ], 'MYR'));
     $obligation = $record->obligations->firstOrFail();
     $date = today($profile->timezone)->toDateString();
-    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(1500, 'MYR', MoneyEntry::Payment, $date));
+    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(1500, 'MYR', MoneyEntry::Payment, $date, allowOverpayment: true));
     $reminder = app(ScheduleReminder::class)->handle($user, $obligation->fresh(), ScheduleReminderData::fromInput([
         'remindOn' => $date,
     ]));

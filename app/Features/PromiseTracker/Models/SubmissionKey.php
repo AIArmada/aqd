@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,11 +18,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 final class SubmissionKey extends Model
 {
-    #[\Override]
-    protected $table = 'submission_keys';
+    use HasUuids;
 
     #[\Override]
-    protected $primaryKey = 'key';
+    protected $table = 'submission_keys';
 
     #[\Override]
     public $incrementing = false;

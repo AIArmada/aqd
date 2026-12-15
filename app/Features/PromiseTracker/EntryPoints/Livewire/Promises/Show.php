@@ -11,7 +11,6 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\HijriDatePresenter;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
@@ -22,6 +21,7 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
 use App\Features\PromiseTracker\Domain\Queries\PromiseShowData;
 use App\Features\PromiseTracker\Domain\Queries\RecordActivity;
 use App\Features\PromiseTracker\Domain\Queries\RecordStatusQuery;
+use App\Features\PromiseTracker\Domain\Queries\RemainingShareAmounts;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\Instalment;
 use App\Features\PromiseTracker\Models\Obligation;
@@ -120,7 +120,7 @@ final class Show extends Component
         ChargeSchedulePreview $chargeSchedulePreview,
         ChargeTermsHash $chargeTermsHash,
         MessageTemplates $messageTemplates,
-        HouseholdSplit $shareAllocator,
+        RemainingShareAmounts $remainingShareAmounts,
         HijriDatePresenter $hijriDatePresenter,
     ): View {
         abort_unless($this->record->profile_id === $this->profile->getKey() && Gate::allows('view', $this->record), 404);
@@ -148,19 +148,7 @@ final class Show extends Component
         $positions = $obligation->subject_type === SubjectType::Money
             ? $promiseShowData->positions($obligation, $balances)
             : [];
-        $shareAmounts = [];
-        foreach ($obligations as $part) {
-            if ($part->shares->isEmpty() || $part->subject_type !== SubjectType::Money || $part->moneySubject === null) {
-                continue;
-            }
-            $shareAmounts[$part->getKey()] = $shareAllocator->custom(
-                abs($moneyBalances[(string) $part->getKey()][$part->moneySubject->currency] ?? 0),
-                array_values($part->shares->sortBy('party_id')->map(static fn ($share): array => [
-                    'party_id' => (string) $share->party_id,
-                    'share_bps' => (int) $share->share_bps,
-                ])->values()->all()),
-            );
-        }
+        $shareAmounts = $remainingShareAmounts->forObligations($obligations);
         $balanceBreakdowns = $chargeObligation instanceof Obligation
             ? $balanceBreakdown->forObligation($chargeObligation)
             : [];

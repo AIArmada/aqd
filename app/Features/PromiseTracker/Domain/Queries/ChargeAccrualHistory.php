@@ -14,15 +14,18 @@ final class ChargeAccrualHistory
 {
     public function confirmedThrough(Obligation $obligation, string $currency): ?CarbonImmutable
     {
-        $date = MoneyMovement::query()
+        $row = MoneyMovement::query()
             ->where('obligation_id', $obligation->getKey())
             ->where('currency', $currency)
             ->where('status', MovementStatus::Confirmed->value)
             ->whereIn('entry', [MoneyEntry::InterestCharge->value, MoneyEntry::ProfitCharge->value])
             ->whereNotNull('period_key')
             ->whereIn('calculation->basis', ['flat', 'reducing_simple'])
-            ->max('occurred_on');
+            ->selectRaw("MAX(CASE WHEN calculation->>'window_end' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN calculation->>'window_end' ELSE occurred_on::text END) AS frontier")
+            ->first();
 
-        return $date === null ? null : CarbonImmutable::parse((string) $date);
+        $date = $row?->getAttribute('frontier');
+
+        return is_string($date) && $date !== '' ? CarbonImmutable::parse($date) : null;
     }
 }

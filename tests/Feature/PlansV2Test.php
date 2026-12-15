@@ -450,8 +450,8 @@ test('saved repayment plans and their export activity are private to the generat
 
     expect($editorPlan->allocations()->sole()->obligation_id)->toBe($shared->getKey())
         ->and($editorPlan->allocations()->sole()->planned_minor)->toBe(10000)
-        ->and($ownerPlan->fresh()->status)->toBe(PlanStatus::Active)
-        ->and($period->repaymentPlans()->where('status', PlanStatus::Active->value)->count())->toBe(2);
+        ->and($ownerPlan->fresh()->status)->toBe(PlanStatus::Infeasible)
+        ->and($period->repaymentPlans()->where('status', PlanStatus::Active->value)->count())->toBe(1);
 
     Livewire::test(Show::class, ['profile' => $profile, 'budgetPeriod' => $period])
         ->assertSet('strategy', PlanStrategy::Avalanche->value)
@@ -481,8 +481,8 @@ test('repayment allocations and projections use the current monetary direction a
     ], 'MYR'))->obligations()->sole();
     [, $credit] = planPromise($user, 'Refund expected', '50.00', $date);
     $writer = app(RecordMoneyMovement::class);
-    $writer->handle($user, $refund, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
-    $writer->handle($user, $credit, RecordMovementData::confirmed(6000, 'MYR', MoneyEntry::Payment, $date));
+    $writer->handle($user, $refund, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date, allowOverpayment: true));
+    $writer->handle($user, $credit, RecordMovementData::confirmed(6000, 'MYR', MoneyEntry::Payment, $date, allowOverpayment: true));
     ObligationChargeTerm::factory()->create([
         'obligation_id' => $refund->getKey(),
         'kind' => 'interest',

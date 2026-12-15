@@ -6,6 +6,7 @@ namespace App\Features\PromiseTracker\Domain\Queries;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
@@ -32,6 +33,7 @@ final readonly class CashFlowForecast
     public function __construct(
         private OutstandingBalance $outstandingBalance,
         private RecordVisibilityQuery $recordVisibilityQuery,
+        private RecurrenceSchedule $recurrenceSchedule,
     ) {}
 
     /**
@@ -51,13 +53,22 @@ final readonly class CashFlowForecast
      *     shortfall_dates: list<string>,
      *     days: list<array{date: string, income_minor: int, required_minor: int, balance_minor: int, shortfall: bool}>,
      *     undated_commitments_minor: int,
+     *     undated_shortfall_minor: int,
      *     beyond_horizon_minor: int,
      *     paused_minor: int,
      *     disputed_minor: int,
+     *     contingent_exposure_minor: int,
+     *     contingent_receivables_minor: int,
+     *     conditional_exposure_minor: int,
+     *     conditional_receivables_minor: int,
+     *     recurring_commitments_minor: int,
+     *     contractual_minimums_minor: int,
+     *     ending_balance_minor: int,
      *     expected_receivables_minor: int,
      *     proposed_receivables_minor: int,
      *     included_receipts_minor: int,
      *     other_currency_commitments: array<string, int>,
+     *     other_currency_receivables: array<string, int>,
      *     assumptions: list<string>,
      * }
      */
@@ -89,8 +100,17 @@ final readonly class CashFlowForecast
         $requiredByDate = [];
         $receiptsByDate = [];
         $result = $empty;
+        $existingSequences = [];
+        foreach ($obligations as $obligation) {
+            if ($obligation->parent_obligation_id !== null && $obligation->occurrence_sequence !== null) {
+                $existingSequences[(string) $obligation->parent_obligation_id][] = $obligation->occurrence_sequence;
+            }
+        }
         foreach ($obligations as $obligation) {
             $this->accumulateObligation($obligation, $balances[(string) $obligation->getKey()] ?? [], $period->currency, $start, $end, $instalments[(string) $obligation->getKey()] ?? [], $options->includeExpectedReceipts, $requiredByDate, $receiptsByDate, $result);
+            if ($obligation->kind === ObligationKind::Recurring) {
+                $this->accumulateRecurrence($obligation, $existingSequences[(string) $obligation->getKey()] ?? [], $period->currency, $start, $end, $timezone, $options->includeExpectedReceipts, $requiredByDate, $receiptsByDate, $result);
+            }
         }
 
         $incomeByDate = $this->incomeByDate($period, $start, $end, $options);
@@ -100,20 +120,21 @@ final readonly class CashFlowForecast
         ksort($incomeByDate);
         $result['protected_minor'] = Money::addMinor($period->essential_minor, $period->reserve_minor);
         $result['total_income_minor'] = Money::sumMinor($incomeByDate);
-        $result['total_required_minor'] = Money::addMinor(Money::sumMinor($requiredByDate), $result['protected_minor']);
+        $result['contractual_minimums_minor'] = Money::sumMinor($requiredByDate);
+        $result['total_required_minor'] = Money::addMinor($result['contractual_minimums_minor'], $result['protected_minor']);
         $result['latest_activity_on'] = $this->latestActivityOn($obligationIds);
         $result['assumptions'] = $this->assumptions($period, $options, $incomeByDate !== [], $result);
 
         $balance = Money::addMinor($options->startingCashMinor, -$result['protected_minor']);
         $date = CarbonImmutable::parse($start, $timezone);
         $last = CarbonImmutable::parse($end, $timezone);
-        $minimum = $balance;
+        $minimum = null;
         while ($date->lte($last)) {
             $key = $date->toDateString();
             $income = $incomeByDate[$key] ?? 0;
             $required = $requiredByDate[$key] ?? 0;
             $balance = Money::addMinor(Money::addMinor($balance, $income), -$required);
-            $minimum = min($minimum, $balance);
+            $minimum = $minimum === null ? $balance : min($minimum, $balance);
             $shortfall = $balance < 0;
             if ($shortfall) {
                 $result['shortfall_dates'][] = $key;
@@ -128,12 +149,18 @@ final readonly class CashFlowForecast
             $date = $date->addDay();
         }
 
-        $result['minimum_balance_minor'] = $minimum;
-        $result['feasible'] = $result['shortfall_dates'] === [];
+        $result['minimum_balance_minor'] = $minimum ?? $balance;
+        $result['ending_balance_minor'] = $balance;
+        $result['undated_shortfall_minor'] = max(0, $result['undated_commitments_minor'] - max(0, $balance));
+        $result['feasible'] = $result['shortfall_dates'] === [] && $result['undated_shortfall_minor'] === 0;
         $result['first_shortfall_on'] = $result['shortfall_dates'][0] ?? null;
+        if ($result['undated_shortfall_minor'] > 0 && ! in_array('plans.assumption_undated_in_feasibility', $result['assumptions'], true)) {
+            $result['assumptions'][] = 'plans.assumption_undated_in_feasibility';
+        }
         ksort($result['other_currency_commitments']);
+        ksort($result['other_currency_receivables']);
 
-        /** @var array{currency: string, starts_on: string, ends_on: string, observed_as_of: string, latest_activity_on: string|null, starting_cash_minor: int, protected_minor: int, total_income_minor: int, total_required_minor: int, minimum_balance_minor: int, feasible: bool, first_shortfall_on: string|null, shortfall_dates: list<string>, days: list<array{date: string, income_minor: int, required_minor: int, balance_minor: int, shortfall: bool}>, undated_commitments_minor: int, beyond_horizon_minor: int, paused_minor: int, disputed_minor: int, expected_receivables_minor: int, proposed_receivables_minor: int, included_receipts_minor: int, other_currency_commitments: array<string, int>, assumptions: list<string>} $result */
+        /** @var array{currency: string, starts_on: string, ends_on: string, observed_as_of: string, latest_activity_on: string|null, starting_cash_minor: int, protected_minor: int, total_income_minor: int, total_required_minor: int, minimum_balance_minor: int, feasible: bool, first_shortfall_on: string|null, shortfall_dates: list<string>, days: list<array{date: string, income_minor: int, required_minor: int, balance_minor: int, shortfall: bool}>, undated_commitments_minor: int, undated_shortfall_minor: int, beyond_horizon_minor: int, paused_minor: int, disputed_minor: int, contingent_exposure_minor: int, contingent_receivables_minor: int, conditional_exposure_minor: int, conditional_receivables_minor: int, recurring_commitments_minor: int, contractual_minimums_minor: int, ending_balance_minor: int, expected_receivables_minor: int, proposed_receivables_minor: int, included_receipts_minor: int, other_currency_commitments: array<string, int>, other_currency_receivables: array<string, int>, assumptions: list<string>} $result */
         return $result;
     }
 
@@ -160,33 +187,113 @@ final readonly class CashFlowForecast
             if ($signedBalance === 0) {
                 continue;
             }
+            $amount = abs($signedBalance);
+            $isPayable = $obligation->direction->forBalance($signedBalance) === Direction::Payable;
             if ($balanceCurrency !== $currency) {
-                $result['other_currency_commitments'][$balanceCurrency] = Money::addMinor(
-                    $result['other_currency_commitments'][$balanceCurrency] ?? 0,
-                    abs($signedBalance)
+                $bucket = $isPayable ? 'other_currency_commitments' : 'other_currency_receivables';
+                $result[$bucket][$balanceCurrency] = Money::addMinor(
+                    $result[$bucket][$balanceCurrency] ?? 0,
+                    $amount
                 );
 
                 continue;
             }
 
+            if ($obligation->kind === ObligationKind::Recurring) {
+                continue;
+            }
+
+            if (! $obligation->isActive()) {
+                $bucket = match ($obligation->kind) {
+                    ObligationKind::Contingent => $isPayable ? 'contingent_exposure_minor' : 'contingent_receivables_minor',
+                    default => $isPayable ? 'conditional_exposure_minor' : 'conditional_receivables_minor',
+                };
+                $result[$bucket] = Money::addMinor($result[$bucket], $amount);
+
+                continue;
+            }
+
             if ($obligation->status === ObligationStatus::Paused) {
-                $result['paused_minor'] = Money::addMinor($result['paused_minor'], abs($signedBalance));
+                $result['paused_minor'] = Money::addMinor($result['paused_minor'], $amount);
 
                 continue;
             }
             if ($obligation->status === ObligationStatus::Disputed) {
-                $result['disputed_minor'] = Money::addMinor($result['disputed_minor'], abs($signedBalance));
+                $result['disputed_minor'] = Money::addMinor($result['disputed_minor'], $amount);
 
                 continue;
             }
 
-            if ($obligation->direction->forBalance($signedBalance) === Direction::Receivable) {
-                $this->accumulateReceivable($obligation, abs($signedBalance), $start, $end, $includeExpectedReceipts, $receiptsByDate, $result);
+            if (! $isPayable) {
+                $this->accumulateReceivable($obligation, $amount, $start, $end, $includeExpectedReceipts, $receiptsByDate, $result);
 
                 continue;
             }
 
-            $this->accumulatePayable($obligation, abs($signedBalance), $start, $end, $obligationInstalments, $currency, $requiredByDate, $result);
+            $this->accumulatePayable($obligation, $amount, $start, $end, $obligationInstalments, $currency, $requiredByDate, $result);
+        }
+    }
+
+    /**
+     * @param  list<int>  $existingSequences
+     * @param  array<string, int>  $requiredByDate
+     * @param  array<string, int>  $receiptsByDate
+     * @param  array<string, mixed>  $result
+     */
+    private function accumulateRecurrence(
+        Obligation $obligation,
+        array $existingSequences,
+        string $currency,
+        string $start,
+        string $end,
+        string $timezone,
+        bool $includeExpectedReceipts,
+        array &$requiredByDate,
+        array &$receiptsByDate,
+        array &$result,
+    ): void {
+        $rule = $obligation->recurrence;
+        if ($rule === null) {
+            return;
+        }
+
+        $occurrences = $this->recurrenceSchedule->occurrences($rule, $end, $rule->generated_through_sequence, $existingSequences, $timezone);
+        foreach ($occurrences as $occurrence) {
+            $amount = $rule->occurrence_amount_minor;
+            $date = max($occurrence['due_on'], $start);
+            if ($rule->currency !== $currency) {
+                $bucket = $obligation->direction === Direction::Payable ? 'other_currency_commitments' : 'other_currency_receivables';
+                $result[$bucket][$rule->currency] = Money::addMinor($result[$bucket][$rule->currency] ?? 0, $amount);
+
+                continue;
+            }
+
+            if ($obligation->status === ObligationStatus::Paused) {
+                $result['paused_minor'] = Money::addMinor($result['paused_minor'], $amount);
+
+                continue;
+            }
+            if ($obligation->status === ObligationStatus::Disputed) {
+                $result['disputed_minor'] = Money::addMinor($result['disputed_minor'], $amount);
+
+                continue;
+            }
+            if ($obligation->status !== ObligationStatus::Open) {
+                continue;
+            }
+
+            if ($obligation->direction === Direction::Payable) {
+                $requiredByDate[$date] = Money::addMinor($requiredByDate[$date] ?? 0, $amount);
+                $result['recurring_commitments_minor'] = Money::addMinor($result['recurring_commitments_minor'], $amount);
+
+                continue;
+            }
+
+            $result['expected_receivables_minor'] = Money::addMinor($result['expected_receivables_minor'], $amount);
+            if ($includeExpectedReceipts) {
+                $receiptsByDate[$date] = Money::addMinor($receiptsByDate[$date] ?? 0, $amount);
+                $result['included_receipts_minor'] = Money::addMinor($result['included_receipts_minor'], $amount);
+            }
         }
     }
 
@@ -247,15 +354,7 @@ final readonly class CashFlowForecast
             $obligationInstalments,
             static fn (array $instalment): bool => $instalment['currency'] === $currency && $instalment['outstanding_minor'] > 0
         ));
-
-        foreach ($obligationInstalments as $instalment) {
-            if ($instalment['currency'] !== $currency && $instalment['outstanding_minor'] > 0) {
-                $result['other_currency_commitments'][$instalment['currency']] = Money::addMinor(
-                    $result['other_currency_commitments'][$instalment['currency']] ?? 0,
-                    $instalment['outstanding_minor']
-                );
-            }
-        }
+        usort($dated, static fn (array $left, array $right): int => $left['due_on'] <=> $right['due_on']);
 
         if ($dated === []) {
             $dueOn = $obligation->due_on?->toDateString();
@@ -276,21 +375,24 @@ final readonly class CashFlowForecast
             return;
         }
 
-        $scheduled = 0;
+        $remaining = $amount;
         foreach ($dated as $instalment) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $take = min($instalment['outstanding_minor'], $remaining);
+            $remaining -= $take;
             if ($instalment['due_on'] > $end) {
-                $result['beyond_horizon_minor'] = Money::addMinor($result['beyond_horizon_minor'], $instalment['outstanding_minor']);
+                $result['beyond_horizon_minor'] = Money::addMinor($result['beyond_horizon_minor'], $take);
 
                 continue;
             }
             $date = max($instalment['due_on'], $start);
-            $requiredByDate[$date] = Money::addMinor($requiredByDate[$date] ?? 0, $instalment['outstanding_minor']);
-            $scheduled = Money::addMinor($scheduled, $instalment['outstanding_minor']);
+            $requiredByDate[$date] = Money::addMinor($requiredByDate[$date] ?? 0, $take);
         }
 
-        $unscheduled = $amount - $scheduled;
-        if ($unscheduled > 0) {
-            $result['undated_commitments_minor'] = Money::addMinor($result['undated_commitments_minor'], $unscheduled);
+        if ($remaining > 0) {
+            $result['undated_commitments_minor'] = Money::addMinor($result['undated_commitments_minor'], $remaining);
         }
     }
 
@@ -304,7 +406,7 @@ final readonly class CashFlowForecast
             }
             $amount = $event->amount_minor;
             if ($options->incomeReductionBps > 0) {
-                $amount = intdiv($amount * (10000 - $options->incomeReductionBps), 10000);
+                $amount = (int) bcdiv(bcmul((string) $amount, (string) (10000 - $options->incomeReductionBps), 0), '10000', 0);
             }
             $key = $event->occurred_on->toDateString();
             $incomeByDate[$key] = Money::addMinor($incomeByDate[$key] ?? 0, $amount);
@@ -330,8 +432,7 @@ final readonly class CashFlowForecast
             ->whereIn('record_id', $visibleRecords)
             ->where('subject_type', SubjectType::Money->value)
             ->whereIn('status', [ObligationStatus::Open->value, ObligationStatus::Paused->value, ObligationStatus::Disputed->value])
-            ->activeKind()
-            ->with(['moneyMovements' => fn ($movements) => $movements->where('status', MovementStatus::Proposed->value)->select('id', 'obligation_id', 'status')])
+            ->with(['recurrence', 'moneyMovements' => fn ($movements) => $movements->where('status', MovementStatus::Proposed->value)->select('id', 'obligation_id', 'status')])
             ->orderBy('id')
             ->get();
     }
@@ -424,6 +525,15 @@ final readonly class CashFlowForecast
             $assumptions[] = 'plans.assumption_paused_disputed_excluded';
         }
 
+        if (($result['contingent_exposure_minor'] ?? 0) > 0 || ($result['conditional_exposure_minor'] ?? 0) > 0
+            || ($result['contingent_receivables_minor'] ?? 0) > 0 || ($result['conditional_receivables_minor'] ?? 0) > 0) {
+            $assumptions[] = 'plans.assumption_contingent_excluded';
+        }
+
+        if (($result['recurring_commitments_minor'] ?? 0) > 0) {
+            $assumptions[] = 'plans.assumption_recurring_included';
+        }
+
         return $assumptions;
     }
 
@@ -444,13 +554,22 @@ final readonly class CashFlowForecast
      *     shortfall_dates: list<string>,
      *     days: list<array{date: string, income_minor: int, required_minor: int, balance_minor: int, shortfall: bool}>,
      *     undated_commitments_minor: int,
+     *     undated_shortfall_minor: int,
      *     beyond_horizon_minor: int,
      *     paused_minor: int,
      *     disputed_minor: int,
+     *     contingent_exposure_minor: int,
+     *     contingent_receivables_minor: int,
+     *     conditional_exposure_minor: int,
+     *     conditional_receivables_minor: int,
+     *     recurring_commitments_minor: int,
+     *     contractual_minimums_minor: int,
+     *     ending_balance_minor: int,
      *     expected_receivables_minor: int,
      *     proposed_receivables_minor: int,
      *     included_receipts_minor: int,
      *     other_currency_commitments: array<string, int>,
+     *     other_currency_receivables: array<string, int>,
      *     assumptions: list<string>,
      * }
      */
@@ -472,13 +591,22 @@ final readonly class CashFlowForecast
             'shortfall_dates' => [],
             'days' => [],
             'undated_commitments_minor' => 0,
+            'undated_shortfall_minor' => 0,
             'beyond_horizon_minor' => 0,
             'paused_minor' => 0,
             'disputed_minor' => 0,
+            'contingent_exposure_minor' => 0,
+            'contingent_receivables_minor' => 0,
+            'conditional_exposure_minor' => 0,
+            'conditional_receivables_minor' => 0,
+            'recurring_commitments_minor' => 0,
+            'contractual_minimums_minor' => 0,
+            'ending_balance_minor' => $startingCash,
             'expected_receivables_minor' => 0,
             'proposed_receivables_minor' => 0,
             'included_receipts_minor' => 0,
             'other_currency_commitments' => [],
+            'other_currency_receivables' => [],
             'assumptions' => [],
         ];
     }
