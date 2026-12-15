@@ -59,6 +59,12 @@ final readonly class CreateRecordProposalData
                 'firstDueOn' => ['nullable', 'date'],
                 'payDayOfMonth' => ['nullable', 'integer', 'min:1', 'max:28'],
             ],
+            ProposalKind::TriPartySettlement => [
+                'fromObligationId' => ['required', 'uuid'],
+                'toObligationId' => ['required', 'uuid', 'different:fromObligationId'],
+                'amount' => ['required', 'string', 'regex:/^\d+(?:\.\d+)?$/'],
+                'currency' => ['required', 'string', 'size:3'],
+            ],
         };
 
         /** @var array<string, mixed> $validated */
@@ -77,6 +83,7 @@ final readonly class CreateRecordProposalData
             ],
             ProposalKind::PartialForgiveness => self::forgivenessTerms($validated),
             ProposalKind::RevisedInstalments => self::instalmentTerms($validated),
+            ProposalKind::TriPartySettlement => self::settlementTerms($validated),
         };
 
         $days = isset($validated['expiresInDays']) ? (int) $validated['expiresInDays'] : self::DEFAULT_EXPIRY_DAYS;
@@ -107,6 +114,30 @@ final readonly class CreateRecordProposalData
         }
 
         return ['amount_minor' => $money->amountMinor, 'currency' => $currency];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private static function settlementTerms(array $validated): array
+    {
+        $currency = StringNormalizer::uppercaseTrimmed((string) $validated['currency']);
+        try {
+            $money = Money::parseMajor((string) $validated['amount'], $currency);
+        } catch (\InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['amount' => __($exception->getMessage())]);
+        }
+        if ($money->amountMinor <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter a positive amount.']);
+        }
+
+        return [
+            'from_obligation_id' => strtolower((string) $validated['fromObligationId']),
+            'to_obligation_id' => strtolower((string) $validated['toObligationId']),
+            'amount_minor' => $money->amountMinor,
+            'currency' => $currency,
+        ];
     }
 
     /**

@@ -28,6 +28,8 @@ return [
     'goal_shared' => 'Catat tanggungjawab bersama',
     'goal_family' => 'Urus perkongsian keluarga',
     'optional_details' => 'Butiran pilihan',
+    'upcoming' => 'Akan datang dalam 14 hari',
+    'upcoming_note' => 'Item bertarikh yang boleh anda lihat. Item bersyarat hanya muncul selepas diaktifkan.',
     'navigation' => 'Navigasi utama',
     'add' => 'Tambah',
 ];

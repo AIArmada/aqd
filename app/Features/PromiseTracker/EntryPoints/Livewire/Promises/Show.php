@@ -11,7 +11,7 @@ use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
+use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
 use App\Features\PromiseTracker\Domain\Money\Money;
 use App\Features\PromiseTracker\Domain\Presenters\HijriDatePresenter;
 use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
@@ -120,7 +120,7 @@ final class Show extends Component
         ChargeSchedulePreview $chargeSchedulePreview,
         ChargeTermsHash $chargeTermsHash,
         MessageTemplates $messageTemplates,
-        LargestRemainderAllocator $shareAllocator,
+        HouseholdSplit $shareAllocator,
         HijriDatePresenter $hijriDatePresenter,
     ): View {
         abort_unless($this->record->profile_id === $this->profile->getKey() && Gate::allows('view', $this->record), 404);
@@ -153,7 +153,7 @@ final class Show extends Component
             if ($part->shares->isEmpty() || $part->subject_type !== SubjectType::Money || $part->moneySubject === null) {
                 continue;
             }
-            $shareAmounts[$part->getKey()] = $shareAllocator->allocate(
+            $shareAmounts[$part->getKey()] = $shareAllocator->custom(
                 abs($moneyBalances[(string) $part->getKey()][$part->moneySubject->currency] ?? 0),
                 array_values($part->shares->sortBy('party_id')->map(static fn ($share): array => [
                     'party_id' => (string) $share->party_id,

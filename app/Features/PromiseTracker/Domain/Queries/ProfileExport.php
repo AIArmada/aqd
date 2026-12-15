@@ -28,6 +28,7 @@ use App\Features\PromiseTracker\Models\PaymentDestination;
 use App\Features\PromiseTracker\Models\ProfileEntitlement;
 use App\Features\PromiseTracker\Models\ProfileInvite;
 use App\Features\PromiseTracker\Models\ProfileMember;
+use App\Features\PromiseTracker\Models\ProposalConsent;
 use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordParty;
@@ -478,6 +479,7 @@ final readonly class ProfileExport
                     'obligations.moneySubject',
                     'obligations.quantitySubject',
                     'obligations.commitmentSubject',
+                    'obligations.recurrence',
                     'obligations.chargeTerms.fixedTotalAgreedBy',
                     'obligations.shares.party',
                     'obligations.instalments.allocations',
@@ -634,6 +636,14 @@ final readonly class ProfileExport
                 'responded_name' => $proposal->responded_name,
                 'responded_at' => $proposal->responded_at?->toIso8601String(),
                 'applied_at' => $proposal->applied_at?->toIso8601String(),
+                'consents' => $proposal->consents->map(fn (ProposalConsent $consent): array => [
+                    'party_id' => $consent->party_id,
+                    'name' => $consent->name,
+                    'level' => $consent->level->value,
+                    'channel_note' => $consent->channel_note,
+                    'consented_at' => $consent->consented_at->toIso8601String(),
+                    'origin_share_id' => $consent->origin_share_id,
+                ])->values()->all(),
             ])->values()->all(),
             'obligations' => $record->obligations->map(fn (Obligation $obligation): array => $this->obligation($obligation))->values()->all(),
         ];
@@ -661,6 +671,20 @@ final readonly class ProfileExport
             'status' => $obligation->status->value,
             'closure_reason' => $obligation->closure_reason?->value,
             'subject_type' => $obligation->subject_type->value,
+            'kind' => $obligation->kind->value,
+            'activated_at' => $obligation->activated_at?->toIso8601String(),
+            'activation_note' => $obligation->activation_note,
+            'parent_obligation_id' => $obligation->parent_obligation_id,
+            'occurrence_sequence' => $obligation->occurrence_sequence,
+            'recurrence' => $obligation->recurrence === null ? null : [
+                'frequency' => $obligation->recurrence->frequency->value,
+                'interval_count' => $obligation->recurrence->interval_count,
+                'occurrence_amount_minor' => $obligation->recurrence->occurrence_amount_minor,
+                'currency' => $obligation->recurrence->currency,
+                'start_on' => $obligation->recurrence->start_on->toDateString(),
+                'end_on' => $obligation->recurrence->end_on?->toDateString(),
+                'generated_through_sequence' => $obligation->recurrence->generated_through_sequence,
+            ],
             'due_on' => $obligation->due_on?->toDateString(),
             'currency' => $obligation->moneySubject?->currency,
             'quantity' => $obligation->quantitySubject === null ? null : [
@@ -699,6 +723,8 @@ final readonly class ProfileExport
                 'party_name' => $share->party->display_name,
                 'party_kind' => $share->party->kind->value,
                 'share_bps' => $share->share_bps,
+                'mode' => $share->mode->value,
+                'fixed_minor' => $share->fixed_minor,
             ])->values()->all(),
             'instalments' => $obligation->instalments->map(fn (Instalment $instalment): array => [
                 'id' => $instalment->getKey(),
@@ -721,6 +747,7 @@ final readonly class ProfileExport
             ])->values()->all()] : []),
             'confirmed_movements' => $obligation->moneyMovements->map(fn (MoneyMovement $movement): array => [
                 'id' => $movement->getKey(),
+                'attributed_party_id' => $movement->party_id,
                 'entry' => $movement->entry->value,
                 'status' => $movement->status->value,
                 'amount_minor' => $movement->amount_minor,

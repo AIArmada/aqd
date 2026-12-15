@@ -39,6 +39,7 @@ return new class extends Migration
         Schema::create('money_movements', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('obligation_id')->constrained()->cascadeOnDelete();
+            $table->foreignUuid('party_id')->nullable()->constrained('parties')->nullOnDelete();
             $table->string('entry', 30);
             $table->unsignedBigInteger('amount_minor');
             $table->string('currency', 3);
@@ -55,6 +56,7 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['obligation_id', 'status', 'currency']);
             $table->index(['obligation_id', 'occurred_on']);
+            $table->index(['obligation_id', 'party_id']);
         });
         Schema::table('money_movements', function (Blueprint $table): void {
             $table->foreign('linked_movement_id')->references('id')->on('money_movements')->nullOnDelete();

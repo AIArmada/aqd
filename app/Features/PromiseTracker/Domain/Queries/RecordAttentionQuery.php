@@ -31,6 +31,7 @@ final class RecordAttentionQuery
         return $records->where('is_archived', false)
             ->whereHas('obligations', fn (Builder $obligations): Builder => $obligations
                 ->where('status', ObligationStatus::Open->value)
+                ->activeKind()
                 ->where('subject_type', SubjectType::Quantity->value));
     }
 
@@ -43,6 +44,7 @@ final class RecordAttentionQuery
         return $records->where('is_archived', false)
             ->whereHas('obligations', fn (Builder $obligations): Builder => $obligations
                 ->where('status', ObligationStatus::Open->value)
+                ->activeKind()
                 ->whereHas('instalments', fn (Builder $instalments): Builder => $instalments->whereColumn('paid_minor', '<', 'amount_minor')));
     }
 }

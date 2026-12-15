@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Records;
 
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
+use App\Features\PromiseTracker\Actions\Data\RecurrenceRuleData;
 use App\Features\PromiseTracker\Actions\Data\ResolveCounterpartyData;
 use App\Features\PromiseTracker\Actions\Parties\ResolveCounterparty;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
@@ -49,6 +51,16 @@ final readonly class CreatePromise
                     'due_on' => $data->dueOn,
                     'note' => $data->note,
                     'visibility' => $data->visibility->value,
+                    'kind' => $data->kind->value,
+                    'activation_note' => $data->activationNote,
+                    'recurrence' => $data->recurrence === null ? null : [
+                        'frequency' => $data->recurrence->frequency->value,
+                        'interval_count' => $data->recurrence->intervalCount,
+                        'occurrence_amount_minor' => $data->recurrence->occurrenceAmountMinor,
+                        'currency' => $data->recurrence->currency,
+                        'start_on' => $data->recurrence->startOn,
+                        'end_on' => $data->recurrence->endOn,
+                    ],
                     'subject' => [
                         'type' => $data->subject->type->value,
                         'amount_minor' => $data->subject->amountMinor,
@@ -86,8 +98,23 @@ final readonly class CreatePromise
                         'status' => ObligationStatus::Open,
                         'subject_type' => $data->subject->type->value,
                         'due_on' => $data->dueOn,
+                        'kind' => $data->kind->value,
+                        'activation_note' => $data->activationNote,
                     ]);
-                    $this->subjectWriter->handle($user, $obligation, $data->subject, $data->note);
+
+                    if ($data->kind === ObligationKind::Recurring && $data->recurrence instanceof RecurrenceRuleData) {
+                        $obligation->moneySubject()->create(['currency' => $data->recurrence->currency]);
+                        $obligation->recurrence()->create([
+                            'frequency' => $data->recurrence->frequency->value,
+                            'interval_count' => $data->recurrence->intervalCount,
+                            'occurrence_amount_minor' => $data->recurrence->occurrenceAmountMinor,
+                            'currency' => $data->recurrence->currency,
+                            'start_on' => $data->recurrence->startOn,
+                            'end_on' => $data->recurrence->endOn,
+                        ]);
+                    } else {
+                        $this->subjectWriter->handle($user, $obligation, $data->subject, $data->note);
+                    }
 
                     $this->activityLogger->record(
                         $profile,
@@ -110,6 +137,7 @@ final readonly class CreatePromise
                         'obligations.quantitySubject',
                         'obligations.commitmentSubject',
                         'obligations.moneyMovements',
+                        'obligations.recurrence',
                     ]);
                 },
                 fn (Record $record): array => ['record_id' => (string) $record->getKey()],

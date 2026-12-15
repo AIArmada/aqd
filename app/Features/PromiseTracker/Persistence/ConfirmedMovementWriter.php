@@ -10,8 +10,10 @@ use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
+use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
@@ -20,10 +22,13 @@ use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use App\Features\PromiseTracker\Models\MoneyMovement;
 use App\Features\PromiseTracker\Models\Obligation;
+use App\Features\PromiseTracker\Models\ObligationShare;
+use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\RecordParty;
 use App\Features\PromiseTracker\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
@@ -45,6 +50,9 @@ final readonly class ConfirmedMovementWriter
     {
         if ($data->entry === MoneyEntry::Offset) {
             throw ValidationException::withMessages(['movement' => 'Use the paired offset workflow to record an agreed offset.']);
+        }
+        if ($obligation->kind === ObligationKind::Recurring) {
+            throw ValidationException::withMessages(['movement' => 'A recurring schedule carries no balance itself. Record movements on its generated occurrences.']);
         }
 
         return $this->write($user, $obligation, $data);
@@ -85,6 +93,11 @@ final readonly class ConfirmedMovementWriter
             || $payable->moneySubject?->currency !== $data->currency
             || $receivable->moneySubject?->currency !== $data->currency) {
             throw ValidationException::withMessages(['obligations' => 'Offsets require unarchived, unsplit money promises in the same profile and currency.']);
+        }
+        foreach ([$payable, $receivable] as $leg) {
+            if ($leg->kind === ObligationKind::Recurring || ! $leg->isActive()) {
+                throw ValidationException::withMessages(['obligations' => 'Offsets require active promises. Activate conditional promises before offsetting them.']);
+            }
         }
 
         $payablePartyId = $this->primaryCounterpartyId($payable);
@@ -176,6 +189,47 @@ final readonly class ConfirmedMovementWriter
         );
     }
 
+    private function attributedPartyId(Obligation $obligation, RecordMovementData $data, MoneyEntry $entry): ?string
+    {
+        if ($data->attributedPartyId === null) {
+            return null;
+        }
+
+        if (! $entry->isSettlement()) {
+            throw ValidationException::withMessages(['partyId' => 'Only a payment or collection can be attributed to a person.']);
+        }
+
+        $partyId = strtolower($data->attributedPartyId);
+        if (! Str::isUuid($partyId)) {
+            throw ValidationException::withMessages(['partyId' => 'Choose a valid person.']);
+        }
+
+        $profileId = (string) $obligation->record->profile_id;
+        $partyExists = Party::query()
+            ->whereKey($partyId)
+            ->where('profile_id', $profileId)
+            ->where('status', PartyStatus::Active->value)
+            ->exists();
+        if (! $partyExists) {
+            throw ValidationException::withMessages(['partyId' => 'Choose a valid person.']);
+        }
+
+        $involved = ObligationShare::query()
+            ->where('obligation_id', $obligation->getKey())
+            ->where('party_id', $partyId)
+            ->exists()
+            || RecordParty::query()
+                ->where('record_id', $obligation->record_id)
+                ->where('party_id', $partyId)
+                ->where('role', PartyRole::Counterparty->value)
+                ->exists();
+        if (! $involved) {
+            throw ValidationException::withMessages(['partyId' => 'Payments can only be attributed to someone on this promise.']);
+        }
+
+        return $partyId;
+    }
+
     private function primaryCounterpartyId(Obligation $obligation): ?string
     {
         return RecordParty::query()
@@ -264,6 +318,7 @@ final readonly class ConfirmedMovementWriter
             'note' => $data->note,
             'calculation' => $calculation,
             'recorded_by' => $user->getKey(),
+            'party_id' => $this->attributedPartyId($lockedObligation, $data, $entry),
         ]);
 
         $this->instalmentAllocator->allocateConfirmedReduction($movement, $currentBalance);

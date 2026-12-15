@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Reminders;
 
 use AIArmada\CommerceSupport\Features\UserPreferences\Api\NotificationChannel;
+use App\Features\PromiseTracker\Actions\Profiles\SetNotificationPreference;
+use App\Features\PromiseTracker\Domain\Communication\QuietHours;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
@@ -21,6 +23,7 @@ use App\Features\PromiseTracker\Models\Reminder;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Notifications\ReminderDue;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -30,7 +33,7 @@ use Illuminate\Support\Facades\Notification;
 
 final readonly class SendDueReminders
 {
-    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery, private readonly RecordWriteLock $writeLock) {}
+    public function __construct(private readonly MoneyBalanceQuery $moneyBalanceQuery, private readonly RecordWriteLock $writeLock, private readonly SetNotificationPreference $preferences) {}
 
     public function handle(): int
     {
@@ -75,13 +78,36 @@ final readonly class SendDueReminders
                         }
 
                         $recipients = $this->recipients($locked, $profile, $record);
+                        $channel = $locked->channel === ReminderChannel::Mail ? NotificationChannel::Email : NotificationChannel::InApp;
+                        $now = Carbon::now((string) $profile->timezone)->toImmutable();
+                        $quietRecipients = $recipients->filter(fn (User $recipient): bool => $this->preferences->isQuietNow($recipient, NotificationType::ReminderDue, $channel, $now));
+                        $sendTo = $recipients->reject(fn (User $recipient): bool => $quietRecipients->contains('id', $recipient->getKey()));
 
-                        if ($recipients->isNotEmpty()) {
-                            Notification::send($recipients, new ReminderDue(
+                        if ($quietRecipients->isNotEmpty() && $sendTo->isEmpty()) {
+                            // Every eligible recipient is in quiet hours: defer
+                            // instead of consuming the reminder silently.
+                            $deferUntil = $quietRecipients
+                                ->map(function (User $recipient) use ($channel, $now): ?CarbonImmutable {
+                                    $window = $this->preferences->quietWindowFor($recipient, NotificationType::ReminderDue, $channel);
+
+                                    return $window === null ? null : QuietHours::endsAt($window['start'], $window['end'], $now);
+                                })
+                                ->filter()
+                                ->sort()
+                                ->last();
+                            if ($deferUntil !== null) {
+                                $locked->forceFill(['status' => ReminderStatus::Snoozed, 'snoozed_until' => $deferUntil->toDateString()])->save();
+
+                                return;
+                            }
+                        }
+
+                        if ($sendTo->isNotEmpty()) {
+                            Notification::send($sendTo, new ReminderDue(
                                 $this->payload($locked, $moneyBalanceQuery),
                                 $locked->channel,
                             ));
-                            $count += $recipients->count();
+                            $count += $sendTo->count();
                         }
 
                         $locked->forceFill(['status' => ReminderStatus::Sent])->save();

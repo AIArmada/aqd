@@ -45,6 +45,12 @@ final class BudgetPeriod extends Model
         return $this->hasMany(RepaymentPlan::class);
     }
 
+    /** @return HasMany<BudgetIncomeEvent, $this> */
+    public function incomeEvents(): HasMany
+    {
+        return $this->hasMany(BudgetIncomeEvent::class)->orderBy('occurred_on')->orderBy('id');
+    }
+
     public function capacity(): int
     {
         return max(0, max(0, $this->income_minor - $this->essential_minor) - $this->reserve_minor);

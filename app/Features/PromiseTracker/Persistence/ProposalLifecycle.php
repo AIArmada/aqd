@@ -42,6 +42,8 @@ final readonly class ProposalLifecycle
         private RecordShareNotificationRecipients $recipients,
         private ReduceObligationBalance $reduceBalance,
         private RegenerateInstalments $regenerateInstalments,
+        private SettlementApplier $settlementApplier,
+        private SettlementConsents $settlementConsents,
     ) {}
 
     public function create(
@@ -58,6 +60,9 @@ final readonly class ProposalLifecycle
         $obligation->loadMissing('record.profile', 'moneySubject');
         if ($record->is_archived) {
             throw ValidationException::withMessages(['proposal' => 'An archived promise cannot be negotiated.']);
+        }
+        if ($data->kind === ProposalKind::TriPartySettlement && $origin !== ProposalOrigin::Profile) {
+            throw ValidationException::withMessages(['proposal' => 'Settlements can only be proposed by the recording profile. Guests consent to the profile offer instead.']);
         }
         $this->assertObligationNegotiable($obligation);
         $this->assertTermsValid($obligation, $data->kind, $data->terms);
@@ -135,6 +140,7 @@ final readonly class ProposalLifecycle
             ProposalKind::Pause => $obligation->forceFill(['status' => ObligationStatus::Paused])->save(),
             ProposalKind::PartialForgiveness => $this->applyForgiveness($obligation, $proposal, $actorUser),
             ProposalKind::RevisedInstalments => $this->applyInstalments($obligation, $proposal, $actorUser),
+            ProposalKind::TriPartySettlement => $this->applySettlement($proposal, $actorUser),
         };
 
         $proposal->forceFill([
@@ -247,6 +253,7 @@ final readonly class ProposalLifecycle
             ProposalKind::Pause => $this->assertPause($terms, $today),
             ProposalKind::PartialForgiveness => $this->assertForgiveness($obligation, $terms),
             ProposalKind::RevisedInstalments => $this->assertInstalments($obligation, $terms),
+            ProposalKind::TriPartySettlement => $this->assertSettlement($obligation, $terms),
         };
     }
 
@@ -337,6 +344,41 @@ final readonly class ProposalLifecycle
             'firstDueOn' => $proposal->terms['first_due_on'] ?? null,
             'payDayOfMonth' => $proposal->terms['pay_day'] ?? null,
         ]));
+    }
+
+    /** @param array<string, mixed> $terms */
+    private function assertSettlement(Obligation $obligation, array $terms): void
+    {
+        $fromId = is_string($terms['from_obligation_id'] ?? null) ? $terms['from_obligation_id'] : null;
+        $toId = is_string($terms['to_obligation_id'] ?? null) ? $terms['to_obligation_id'] : null;
+        $amountMinor = is_int($terms['amount_minor'] ?? null) ? $terms['amount_minor'] : null;
+        $currency = is_string($terms['currency'] ?? null) ? $terms['currency'] : null;
+
+        if ($fromId === null || $toId === null || $amountMinor === null || $currency === null) {
+            throw ValidationException::withMessages(['proposal' => 'This settlement no longer matches its recorded terms.']);
+        }
+        if ($toId !== (string) $obligation->getKey()) {
+            throw ValidationException::withMessages(['proposal' => 'A settlement is proposed on the promise it pays.']);
+        }
+
+        $from = Obligation::query()->whereKey($fromId)->first();
+        $to = Obligation::query()->whereKey($toId)->first();
+        if (! $from instanceof Obligation || ! $to instanceof Obligation) {
+            throw ValidationException::withMessages(['proposal' => 'This settlement no longer matches its recorded terms.']);
+        }
+
+        $obligation->loadMissing('record.profile');
+        $this->settlementApplier->assertLegsSettleable((string) $obligation->record->profile_id, $from, $to, $amountMinor, $currency);
+    }
+
+    private function applySettlement(RecordProposal $proposal, User $actorUser): void
+    {
+        $missing = $this->settlementConsents->missing($proposal);
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['proposal' => 'This settlement is still awaiting consent from every named party.']);
+        }
+
+        $this->settlementApplier->apply($actorUser, $proposal);
     }
 
     public function assertGuestRecipient(RecordShare $share, string $name): void

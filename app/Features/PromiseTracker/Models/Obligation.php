@@ -6,9 +6,11 @@ namespace App\Features\PromiseTracker\Models;
 
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use Database\Factories\ObligationFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,7 +26,9 @@ use Illuminate\Support\Carbon;
  * @property ObligationStatus $status
  * @property ClosureReason|null $closure_reason
  * @property SubjectType $subject_type
+ * @property ObligationKind $kind
  * @property Carbon|null $due_on
+ * @property Carbon|null $activated_at
  * @property-read Collection<int, MoneyMovement> $moneyMovements
  * @property-read Collection<int, QuantityReturn> $quantityReturns
  * @property-read Collection<int, Attachment> $attachments
@@ -42,7 +46,7 @@ final class Obligation extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['record_id', 'direction', 'title', 'status', 'closure_reason', 'due_on', 'subject_type'];
+    protected $fillable = ['record_id', 'direction', 'title', 'status', 'closure_reason', 'due_on', 'subject_type', 'kind', 'activated_at', 'activation_note', 'parent_obligation_id', 'occurrence_sequence'];
 
     protected function casts(): array
     {
@@ -51,8 +55,31 @@ final class Obligation extends Model
             'status' => ObligationStatus::class,
             'closure_reason' => ClosureReason::class,
             'subject_type' => SubjectType::class,
+            'kind' => ObligationKind::class,
             'due_on' => 'date',
+            'activated_at' => 'datetime',
+            'occurrence_sequence' => 'integer',
         ];
+    }
+
+    public function isActive(): bool
+    {
+        return ! $this->kind->requiresActivation() || $this->activated_at !== null;
+    }
+
+    /**
+     * @param  Builder<Obligation>  $query
+     * @return Builder<Obligation>
+     */
+    public function scopeActiveKind(Builder $query): Builder
+    {
+        return $query->where(function (Builder $nested): void {
+            $nested->where('kind', ObligationKind::Fixed->value)
+                ->orWhere(function (Builder $activated): void {
+                    $activated->whereIn('kind', [ObligationKind::Conditional->value, ObligationKind::Contingent->value])
+                        ->whereNotNull('activated_at');
+                });
+        });
     }
 
     /** @return BelongsTo<Record, $this> */
@@ -129,5 +156,23 @@ final class Obligation extends Model
     public function chargeTerms(): HasOne
     {
         return $this->hasOne(ObligationChargeTerm::class);
+    }
+
+    /** @return BelongsTo<Obligation, $this> */
+    public function parentObligation(): BelongsTo
+    {
+        return $this->belongsTo(Obligation::class, 'parent_obligation_id');
+    }
+
+    /** @return HasMany<Obligation, $this> */
+    public function occurrences(): HasMany
+    {
+        return $this->hasMany(Obligation::class, 'parent_obligation_id')->orderBy('occurrence_sequence');
+    }
+
+    /** @return HasOne<ObligationRecurrence, $this> */
+    public function recurrence(): HasOne
+    {
+        return $this->hasOne(ObligationRecurrence::class);
     }
 }

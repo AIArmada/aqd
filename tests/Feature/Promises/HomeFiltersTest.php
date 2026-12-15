@@ -251,8 +251,10 @@ test('due date partition follows the workspace date on both sides of UTC midnigh
         if ($isOverdue) {
             $page->assertSeeInOrder([__('promises.filters.overdue'), 'Midnight due promise', __('promises.filters.due-soon'), 'Seven day horizon']);
         } else {
-            $page->assertSeeInOrder([__('promises.filters.due-soon'), 'Midnight due promise'])
-                ->assertDontSee('Seven day horizon')
+            // The horizon record is outside the 7-day due-soon partition (proven
+            // by the query assertions above) but inside the separate 14-day
+            // upcoming calendar, where it must appear under that heading.
+            $page->assertSeeInOrder([__('promises.filters.due-soon'), 'Midnight due promise', __('today.upcoming'), 'Seven day horizon'])
                 ->assertDontSee(route('promises.index', ['profile' => $profile, 'statusFilter' => 'overdue']), false);
         }
     }

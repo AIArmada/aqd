@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Domain\Queries;
 
+use App\Features\PromiseTracker\Domain\Charges\AnnualRate;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
@@ -50,7 +51,7 @@ final readonly class PromiseFreeProjection
         $obligations = $records->flatMap(static fn (Record $record): EloquentCollection => $record->obligations);
         $breakdowns = $this->balanceBreakdown->forObligations($obligations);
         $openMoneyObligations = $obligations->filter(
-            static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status === ObligationStatus::Open,
+            static fn (Obligation $obligation): bool => $obligation->subject_type === SubjectType::Money && $obligation->status === ObligationStatus::Open && $obligation->isActive(),
         )->values();
         $balances = $this->outstandingBalance->forObligations($openMoneyObligations);
         $recordsById = $records->keyBy('id');
@@ -263,21 +264,7 @@ final readonly class PromiseFreeProjection
     /** @return numeric-string */
     private function annualRate(Obligation $obligation): string
     {
-        $terms = $obligation->chargeTerms;
-        if ($terms === null || $terms->rate === null || $terms->basis === 'fixed_total' || $terms->kind === 'none') {
-            return '0';
-        }
-        $multiplier = match ($terms->period) {
-            'daily' => '365',
-            'monthly' => '12',
-            default => '1',
-        };
-        $rate = (string) $terms->rate;
-        if (! is_numeric($rate)) {
-            return '0';
-        }
-
-        return bcmul($rate, $multiplier, 12);
+        return AnnualRate::fromTerms($obligation->chargeTerms);
     }
 
     private function graceMonthsRemaining(?CarbonImmutable $openingDate, int $graceDays, CarbonImmutable $today): int

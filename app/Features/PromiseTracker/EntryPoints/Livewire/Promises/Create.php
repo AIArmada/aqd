@@ -7,10 +7,12 @@ namespace App\Features\PromiseTracker\EntryPoints\Livewire\Promises;
 use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise as CreatePromiseAction;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Currency;
+use App\Features\PromiseTracker\Domain\Obligations\ObligationTemplates;
 use App\Features\PromiseTracker\Domain\Queries\PartySearch;
 use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\User;
@@ -59,6 +61,22 @@ final class Create extends Component
 
     public string $doneCriteria = '';
 
+    public string $template = '';
+
+    public string $kind = ObligationKind::Fixed->value;
+
+    public string $activationNote = '';
+
+    public string $recurrenceFrequency = 'monthly';
+
+    public string $recurrenceInterval = '1';
+
+    public string $recurrenceAmount = '';
+
+    public string $recurrenceStartOn = '';
+
+    public string $recurrenceEndOn = '';
+
     #[Locked]
     public bool $draftLoaded = false;
 
@@ -105,6 +123,23 @@ final class Create extends Component
     public function updatedPartyName(): void
     {
         $this->partyId = null;
+    }
+
+    public function updatedTemplate(?string $value): void
+    {
+        $template = $value !== null && $value !== '' ? ObligationTemplates::find($value) : null;
+        if ($template === null) {
+            return;
+        }
+        $this->subjectType = $template['subject_type'];
+        $this->kind = $template['kind']->value;
+        if ($this->purpose === '') {
+            $this->purpose = $template['purpose'];
+        }
+        if ($template['recurrence_frequency'] !== null) {
+            $this->recurrenceFrequency = $template['recurrence_frequency']->value;
+            $this->recurrenceInterval = (string) $template['recurrence_interval'];
+        }
     }
 
     public function updatedVisibility(): void
@@ -192,6 +227,14 @@ final class Create extends Component
             'quantityUnit' => ['nullable', 'string', 'max:60'],
             'isFractionable' => ['required', 'boolean'],
             'doneCriteria' => ['nullable', 'string', 'max:4000'],
+            'template' => ['nullable', 'string', Rule::in(ObligationTemplates::keys())],
+            'kind' => ['nullable', Rule::enum(ObligationKind::class)],
+            'activationNote' => ['nullable', 'string', 'max:4000'],
+            'recurrenceFrequency' => ['nullable', 'string', 'max:20'],
+            'recurrenceInterval' => ['nullable', 'string', 'max:4'],
+            'recurrenceAmount' => ['nullable', 'string', 'max:64'],
+            'recurrenceStartOn' => ['nullable', 'date_format:Y-m-d'],
+            'recurrenceEndOn' => ['nullable', 'date_format:Y-m-d'],
         ])->validate();
 
         $this->draftRevision = (string) Str::uuid();
@@ -207,7 +250,7 @@ final class Create extends Component
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
 
-        /** @var array{partyName: string, partyId: ?string, purpose: string, direction: string, subjectType: string, amount: string, currency: string, dueOn: ?string, note: string, visibility: string, quantityName: string, quantityTotal: string, quantityUnit: string, isFractionable: bool, doneCriteria: string}|null $draft */
+        /** @var array{partyName: string, partyId: ?string, purpose: string, direction: string, subjectType: string, amount: string, currency: string, dueOn: ?string, note: string, visibility: string, quantityName: string, quantityTotal: string, quantityUnit: string, isFractionable: bool, doneCriteria: string, template?: string, kind?: string, activationNote?: string, recurrenceFrequency?: string, recurrenceInterval?: string, recurrenceAmount?: string, recurrenceStartOn?: string, recurrenceEndOn?: string}|null $draft */
         $draft = session()->get($this->draftKey($user).'.input');
         $this->draftRevision = $this->storedDraftRevision($user);
         if ($draft === null || $this->draftRevision === null) {
@@ -231,6 +274,14 @@ final class Create extends Component
         $this->quantityUnit = $draft['quantityUnit'];
         $this->isFractionable = $draft['isFractionable'];
         $this->doneCriteria = $draft['doneCriteria'];
+        $this->template = $draft['template'] ?? '';
+        $this->kind = $draft['kind'] ?? ObligationKind::Fixed->value;
+        $this->activationNote = $draft['activationNote'] ?? '';
+        $this->recurrenceFrequency = $draft['recurrenceFrequency'] ?? 'monthly';
+        $this->recurrenceInterval = $draft['recurrenceInterval'] ?? '1';
+        $this->recurrenceAmount = $draft['recurrenceAmount'] ?? '';
+        $this->recurrenceStartOn = $draft['recurrenceStartOn'] ?? '';
+        $this->recurrenceEndOn = $draft['recurrenceEndOn'] ?? '';
         $this->partyId = null;
 
         if ($draft['partyId'] !== null) {
@@ -281,6 +332,10 @@ final class Create extends Component
     /** @return array<string, string|bool|null> */
     private function captureInput(): array
     {
+        $isMoney = $this->subjectType === SubjectType::Money;
+        $kind = ObligationKind::tryFrom($this->kind);
+        $isRecurring = $isMoney && $kind === ObligationKind::Recurring;
+
         return [
             'partyName' => $this->partyName,
             'purpose' => $this->purpose,
@@ -297,6 +352,14 @@ final class Create extends Component
             'isFractionable' => $this->isFractionable,
             'doneCriteria' => $this->doneCriteria,
             'currency' => $this->currency,
+            'template' => $this->template !== '' ? $this->template : null,
+            'kind' => $isMoney ? $this->kind : null,
+            'activationNote' => $isMoney && $kind !== null && $kind->requiresActivation() ? ($this->activationNote !== '' ? $this->activationNote : null) : null,
+            'recurrenceFrequency' => $isRecurring ? $this->recurrenceFrequency : null,
+            'recurrenceInterval' => $isRecurring ? $this->recurrenceInterval : null,
+            'recurrenceAmount' => $isRecurring ? ($this->recurrenceAmount !== '' ? $this->recurrenceAmount : null) : null,
+            'recurrenceStartOn' => $isRecurring ? ($this->recurrenceStartOn !== '' ? $this->recurrenceStartOn : null) : null,
+            'recurrenceEndOn' => $isRecurring ? ($this->recurrenceEndOn !== '' ? $this->recurrenceEndOn : null) : null,
         ];
     }
 

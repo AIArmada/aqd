@@ -11,6 +11,7 @@ use App\Features\PromiseTracker\Actions\Records\AddRecordGuarantor;
 use App\Features\PromiseTracker\Actions\Records\RemoveRecordGuarantor;
 use App\Features\PromiseTracker\Domain\Enums\PartyRole;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
 use App\Features\PromiseTracker\Models\Obligation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -46,7 +47,35 @@ trait ManagesPromiseParticipants
         $this->shareRows[$obligationId] = $rows;
     }
 
-    public function saveShares(string $obligationId, SetObligationShares $setObligationShares): void
+    public function splitSharesEqually(string $obligationId, HouseholdSplit $split): void
+    {
+        Gate::authorize('update', $this->record);
+        $this->shareObligation($obligationId);
+        $this->validate([
+            "shareRows.{$obligationId}" => ['sometimes', 'array', 'list'],
+            "shareRows.{$obligationId}.*" => ['array:partyId,percentage', 'required_array_keys:partyId,percentage'],
+            "shareRows.{$obligationId}.*.partyId" => ['present', 'string'],
+            "shareRows.{$obligationId}.*.percentage" => ['present', 'string'],
+        ]);
+        $partyIds = [];
+        foreach ($this->shareRows[$obligationId] ?? [] as $row) {
+            if ($row['partyId'] !== '' && ! in_array($row['partyId'], $partyIds, true)) {
+                $partyIds[] = $row['partyId'];
+            }
+        }
+
+        if ($partyIds === []) {
+            throw ValidationException::withMessages(['shares' => __('promises.split_equally_needs_parties')]);
+        }
+
+        $equalBps = $split->equal(10000, $partyIds);
+        $this->shareRows[$obligationId] = array_map(static fn (string $partyId): array => [
+            'partyId' => $partyId,
+            'percentage' => $split->bpsToPercent($equalBps[$partyId]),
+        ], $partyIds);
+    }
+
+    public function saveShares(string $obligationId, SetObligationShares $setObligationShares, HouseholdSplit $split): void
     {
         Gate::authorize('update', $this->record);
         $obligation = $this->shareObligation($obligationId);
@@ -63,11 +92,12 @@ trait ManagesPromiseParticipants
             if ($row['partyId'] === '' && $row['percentage'] === '') {
                 continue;
             }
-            if (preg_match('/^(\d{1,3})(?:\.(\d{1,2}))?$/D', $row['percentage'], $matches) !== 1) {
-                throw ValidationException::withMessages(["shareRows.{$obligationId}.{$index}.percentage" => __('promises.share_percent_invalid')]);
+            try {
+                $basisPoints = $split->percentToBps($row['percentage']);
+            } catch (\InvalidArgumentException) {
+                $basisPoints = 0;
             }
-            $basisPoints = ((int) $matches[1] * 100) + (int) str_pad($matches[2] ?? '0', 2, '0');
-            if ($basisPoints < 1 || $basisPoints > 10000 || $row['partyId'] === '') {
+            if ($basisPoints < 1 || $row['partyId'] === '') {
                 throw ValidationException::withMessages(["shareRows.{$obligationId}.{$index}.percentage" => __('promises.share_percent_invalid')]);
             }
             $shares[] = ['partyId' => $row['partyId'], 'shareBps' => $basisPoints];

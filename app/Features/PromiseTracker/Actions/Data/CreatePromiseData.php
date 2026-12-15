@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Data;
 
 use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
 use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\PromiseTracker\Domain\Obligations\ObligationTemplates;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -23,6 +25,9 @@ final readonly class CreatePromiseData
         public ?string $note,
         public PromiseSubjectData $subject,
         public RecordVisibility $visibility,
+        public ObligationKind $kind,
+        public ?string $activationNote,
+        public ?RecurrenceRuleData $recurrence,
     ) {}
 
     /** @return array<string, array<int, mixed>> */
@@ -36,7 +41,11 @@ final readonly class CreatePromiseData
             'dueOn' => ['nullable', 'date'],
             'note' => ['nullable', 'string', 'max:4000'],
             'visibility' => ['required', Rule::enum(RecordVisibility::class)],
+            'template' => ['nullable', 'string', Rule::in(ObligationTemplates::keys())],
+            'kind' => ['nullable', Rule::enum(ObligationKind::class)],
+            'activationNote' => ['nullable', 'string', 'max:4000'],
             ...PromiseSubjectData::rules(),
+            ...RecurrenceRuleData::rules(),
         ];
     }
 
@@ -45,6 +54,15 @@ final readonly class CreatePromiseData
      */
     public static function fromInput(array $input, string $currency): self
     {
+        $templateKey = $input['template'] ?? null;
+        if ($templateKey !== null && $templateKey !== '') {
+            $template = ObligationTemplates::find((string) $templateKey);
+            if ($template === null) {
+                throw ValidationException::withMessages(['template' => __('promises.template_invalid')]);
+            }
+            $input = ObligationTemplates::applyToInput((string) $templateKey, $input);
+        }
+
         $validated = Validator::make($input + [
             'subjectType' => SubjectType::Money->value,
             'visibility' => RecordVisibility::Private->value,
@@ -56,6 +74,12 @@ final readonly class CreatePromiseData
             throw ValidationException::withMessages(['partyName' => __('Enter a person or organisation.')]);
         }
 
+        $kind = isset($validated['kind']) ? ObligationKind::from((string) $validated['kind']) : ObligationKind::Fixed;
+        $subject = PromiseSubjectData::fromInput($validated, $currency);
+        if ($kind === ObligationKind::Recurring && $subject->type !== SubjectType::Money) {
+            throw ValidationException::withMessages(['kind' => 'Recurring schedules support money promises only.']);
+        }
+
         return new self(
             $partyName,
             $purpose,
@@ -63,8 +87,11 @@ final readonly class CreatePromiseData
             Direction::fromRequest($validated['direction']),
             $validated['dueOn'] ?? null,
             StringNormalizer::optionalTrimmed($validated['note'] ?? null),
-            PromiseSubjectData::fromInput($validated, $currency),
+            $subject,
             RecordVisibility::from((string) $validated['visibility']),
+            $kind,
+            $kind->requiresActivation() ? StringNormalizer::optionalTrimmed($validated['activationNote'] ?? null) : null,
+            $kind === ObligationKind::Recurring ? RecurrenceRuleData::fromInput($validated, $currency) : null,
         );
     }
 }

@@ -10,6 +10,7 @@ return [
     'befrienders_title' => 'Befrienders KL',
     'befrienders_body' => 'Befrienders KL menyediakan sokongan emosi. Hubungi mereka jika anda memerlukan seseorang untuk mendengar.',
     'find_local_help' => 'Jika anda memerlukan sokongan di tempat lain, cari bantuan setempat di kawasan anda.',
+    'directory_reviewed' => 'Entri ini terakhir disemak pada :date. Sahkan perkhidmatan semasa dengan setiap penyedia sebelum bergantung padanya.',
     'guidance_title' => 'Langkah yang boleh diambil',
     'guidance' => [
         'Bercakap lebih awal dengan pihak yang terlibat dan terangkan keadaan anda.',

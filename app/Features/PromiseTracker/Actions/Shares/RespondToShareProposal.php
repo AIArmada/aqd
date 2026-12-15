@@ -6,7 +6,9 @@ namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Actions\Data\ShareProposalResponseData;
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
+use App\Features\PromiseTracker\Models\Party;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
@@ -14,6 +16,7 @@ use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\ProposalLifecycle;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
+use App\Features\PromiseTracker\Persistence\SettlementConsents;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +26,7 @@ final readonly class RespondToShareProposal
         private readonly ActivityLogger $activityLogger,
         private readonly ProposalLifecycle $lifecycle,
         private readonly RecordWriteLock $writeLock,
+        private readonly SettlementConsents $consents,
     ) {}
 
     public function handle(RecordShare $share, RecordProposal $proposal, ShareProposalResponseData $data, string $response): RecordProposal
@@ -80,6 +84,13 @@ final readonly class RespondToShareProposal
             if ($actorUser === null) {
                 throw ValidationException::withMessages(['proposal' => 'This proposal cannot be applied.']);
             }
+            if ($locked->kind === ProposalKind::TriPartySettlement) {
+                $party = $this->consentParty($lockedShare, $locked);
+                $this->consents->record($locked, $party, $data->name, $lockedShare->verification_level, null, null, $lockedShare);
+                if ($this->consents->missing($locked) !== []) {
+                    return $locked->refresh();
+                }
+            }
             $this->lifecycle->applyAccepted($locked, $lockedObligation, $actorUser, $data->name);
             $this->notifyProfile($record, $locked, NotificationType::ProposalAccepted);
 
@@ -90,5 +101,20 @@ final readonly class RespondToShareProposal
     private function notifyProfile(Record $record, RecordProposal $proposal, NotificationType $type): void
     {
         $this->lifecycle->notifyProfile($record, $proposal, $type);
+    }
+
+    private function consentParty(RecordShare $share, RecordProposal $proposal): Party
+    {
+        $proposal->loadMissing('record.profile');
+        $party = Party::query()
+            ->where('profile_id', $proposal->record->profile_id)
+            ->whereKey((string) $share->recipient_party_id)
+            ->first();
+
+        if (! $party instanceof Party) {
+            throw ValidationException::withMessages(['share' => 'This invitation is not addressed to a party in this settlement.']);
+        }
+
+        return $party;
     }
 }

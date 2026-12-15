@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Proposals;
 
 use App\Features\PromiseTracker\Domain\Enums\NotificationType;
+use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
 use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Models\RecordProposal;
@@ -48,6 +49,9 @@ final readonly class RespondToRecordProposal
             }
             if ($locked->effectiveStatus() !== ProposalStatus::Sent) {
                 throw ValidationException::withMessages(['proposal' => 'This proposal is not awaiting a response.']);
+            }
+            if ($locked->kind === ProposalKind::TriPartySettlement && $response === 'accept') {
+                throw ValidationException::withMessages(['proposal' => 'A settlement applies automatically once every named party has consented.']);
             }
 
             if ($response === 'decline') {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\PromiseTracker\Actions\Plans;
 
+use App\Features\PromiseTracker\Domain\Charges\AnnualRate;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
@@ -11,6 +12,7 @@ use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
 use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
 use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Planning\PlanOrdering;
 use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
 use App\Features\PromiseTracker\Domain\Queries\RecordVisibilityQuery;
 use App\Features\PromiseTracker\Models\BudgetPeriod;
@@ -20,7 +22,6 @@ use App\Features\PromiseTracker\Models\RepaymentPlan;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Services\ProfileAccess;
-use Brick\Math\BigDecimal;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +32,7 @@ final readonly class GeneratePlan
         private readonly OutstandingBalance $outstandingBalance,
         private readonly ActivityLogger $activityLogger,
         private readonly RecordVisibilityQuery $recordVisibilityQuery,
+        private readonly PlanOrdering $planOrdering,
     ) {}
 
     public function handle(User $user, BudgetPeriod $period, PlanStrategy $strategy = PlanStrategy::DueDate): RepaymentPlan
@@ -63,13 +65,14 @@ final readonly class GeneratePlan
                 ->whereIn('record_id', $visibleRecords)
                 ->where('subject_type', SubjectType::Money->value)
                 ->where('status', ObligationStatus::Open->value)
+                ->activeKind()
                 ->with(['chargeTerms', 'moneySubject'])
                 ->get();
             $balances = $this->outstandingBalance->forObligations($candidates);
             $scheduledPayables = $candidates->filter(static fn (Obligation $obligation): bool => $obligation->direction === Direction::Payable
                 && ($balances[(string) $obligation->getKey()][$period->currency] ?? 0) > 0);
             $caps = $this->periodCaps(array_values($scheduledPayables->map(static fn (Obligation $obligation): string => (string) $obligation->getKey())->all()), $period);
-            $obligations = $candidates
+            $items = $candidates
                 ->map(function (Obligation $obligation) use ($period, $balances, $caps, $strategy): array {
                     $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
                     $balance = $obligation->direction->forBalance($signedBalance) === Direction::Payable ? abs($signedBalance) : 0;
@@ -80,24 +83,18 @@ final readonly class GeneratePlan
                         'balance' => $balance,
                         'cap' => $originalDirection ? min($balance, $caps[(string) $obligation->getKey()] ?? $balance) : $balance,
                         'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
-                        'annual_rate' => BigDecimal::of($strategy === PlanStrategy::Avalanche && $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $this->annualRate($obligation) : '0'),
+                        'annual_rate' => $strategy === PlanStrategy::Avalanche && $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $this->annualRate($obligation) : '0',
                     ];
                 })
                 ->filter(static fn (array $item): bool => $item['balance'] > 0 && $item['cap'] > 0)
-                ->sort(function (array $left, array $right) use ($strategy): int {
-                    $comparison = match ($strategy) {
-                        PlanStrategy::Snowball => $left['balance'] <=> $right['balance'],
-                        PlanStrategy::Avalanche => $right['annual_rate']->compareTo($left['annual_rate']),
-                        PlanStrategy::DueDate => 0,
-                    };
-                    if ($comparison !== 0) {
-                        return $comparison;
-                    }
-
-                    return $left['due_on'] <=> $right['due_on']
-                        ?: ($strategy === PlanStrategy::DueDate ? $right['balance'] <=> $left['balance'] : 0)
-                        ?: $left['obligation']->getKey() <=> $right['obligation']->getKey();
-                });
+                ->keyBy(static fn (array $item): string => (string) $item['obligation']->getKey());
+            $orderedIds = $this->planOrdering->rank(array_values($items->map(static fn (array $item): array => [
+                'obligation_id' => (string) $item['obligation']->getKey(),
+                'balance_minor' => $item['balance'],
+                'due_on' => $item['due_on'] === PHP_INT_MAX ? null : $item['due_on'],
+                'annual_rate' => $item['annual_rate'],
+            ])->all()), $strategy);
+            $obligations = collect($orderedIds)->map(static fn (string $id): array => $items[$id]);
 
             foreach ($obligations as $item) {
                 if ($capacity <= 0) {
@@ -147,21 +144,6 @@ final readonly class GeneratePlan
     /** @return numeric-string */
     private function annualRate(Obligation $obligation): string
     {
-        $terms = $obligation->chargeTerms;
-        if ($terms === null || $terms->rate === null || $terms->basis === 'fixed_total' || $terms->kind === 'none') {
-            return '0';
-        }
-
-        $multiplier = match ($terms->period) {
-            'daily' => '365',
-            'monthly' => '12',
-            default => '1',
-        };
-        $rate = (string) $terms->rate;
-        if (! is_numeric($rate)) {
-            return '0';
-        }
-
-        return bcmul($rate, $multiplier, 12);
+        return AnnualRate::fromTerms($obligation->chargeTerms);
     }
 }

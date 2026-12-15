@@ -48,7 +48,7 @@ final readonly class PartyStatement
         CsvRowWriter::write($handle, ['section', 'id', 'record_id', 'obligation_id', 'label', 'direction', 'status', 'currency', 'amount_minor', 'date', 'quantity', 'unit', 'amount_scope'], ProfileExport::MAX_SYNC_BYTES);
         CsvRowWriter::write($handle, ['statement', $party->getKey(), '', '', $party->display_name, '', '', '', '', now()->toIso8601String(), '', '', 'linked_records'], ProfileExport::MAX_SYNC_BYTES);
         $exposure = $this->exposure->forParty($party, $viewer, $recordIds);
-        foreach (['to_pay', 'to_receive'] as $bucket) {
+        foreach (['to_pay', 'to_receive', 'inactive'] as $bucket) {
             foreach ($exposure[$bucket] as $currency => $amount) {
                 CsvRowWriter::write($handle, ['current_balance', '', '', '', $bucket, '', '', $currency, $amount, '', '', '', 'party_share_non_archived'], ProfileExport::MAX_SYNC_BYTES);
             }

@@ -16,12 +16,16 @@ return new class extends Migration
             $table->foreignUuid('obligation_id')->constrained('obligations')->cascadeOnDelete();
             $table->foreignUuid('party_id')->constrained('parties')->cascadeOnDelete();
             $table->unsignedInteger('share_bps');
+            $table->string('mode', 20)->default('percentage');
+            $table->unsignedBigInteger('fixed_minor')->nullable();
             $table->timestamps();
             $table->unique(['obligation_id', 'party_id']);
             $table->index(['party_id', 'obligation_id']);
         });
 
         DB::statement('ALTER TABLE obligation_shares ADD CONSTRAINT obligation_shares_share_bps_valid CHECK (share_bps BETWEEN 1 AND 10000)');
+        DB::statement("ALTER TABLE obligation_shares ADD CONSTRAINT obligation_shares_mode_valid CHECK (mode IN ('percentage', 'fixed'))");
+        DB::statement('ALTER TABLE obligation_shares ADD CONSTRAINT obligation_shares_fixed_valid CHECK ((mode = \'percentage\' AND fixed_minor IS NULL) OR (mode = \'fixed\' AND fixed_minor IS NOT NULL AND fixed_minor > 0))');
     }
 
     public function down(): void
