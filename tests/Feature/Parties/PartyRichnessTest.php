@@ -9,6 +9,7 @@ use App\Features\PromiseTracker\Actions\Parties\AddPartyContact;
 use App\Features\PromiseTracker\Actions\Parties\AddPartyRelationship;
 use App\Features\PromiseTracker\Actions\Parties\AddPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\ArchiveParty;
+use App\Features\PromiseTracker\Actions\Parties\AttestPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyContactData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PartyRelationshipData;
 use App\Features\PromiseTracker\Actions\Parties\Data\PaymentDestinationData;
@@ -18,7 +19,6 @@ use App\Features\PromiseTracker\Actions\Parties\RemovePaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\RestoreParty;
 use App\Features\PromiseTracker\Actions\Parties\RevealPaymentDestination;
 use App\Features\PromiseTracker\Actions\Parties\SetPrimaryContact;
-use App\Features\PromiseTracker\Actions\Parties\VerifyPaymentDestination;
 use App\Features\PromiseTracker\Actions\Records\CreatePromise;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MemberRole;
@@ -165,10 +165,11 @@ test('payment destinations are encrypted masked by default audited on reveal and
         'actor_user_id' => $owner->getKey(),
     ]);
 
-    $verified = app(VerifyPaymentDestination::class)->handle($owner, $destination);
-    expect($verified->is_verified)->toBeTrue()
-        ->and($verified->verified_by)->toBe($owner->getKey())
-        ->and($verified->verified_at)->not->toBeNull();
+    $attested = app(AttestPaymentDestination::class)->handle($owner, $destination);
+    expect($attested->isAttested())->toBeTrue()
+        ->and($attested->attested_by)->toBe($owner->getKey())
+        ->and($attested->attested_at)->not->toBeNull()
+        ->and($attested->toArray())->not->toHaveKey('is_verified');
 
     $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
         'partyName' => $party->display_name,
@@ -182,8 +183,8 @@ test('payment destinations are encrypted masked by default audited on reveal and
     expect($destination->fresh()->getAttributes())->toMatchArray([
         'id' => $before['id'],
         'label' => $before['label'],
-        'is_verified' => $before['is_verified'],
-        'verified_by' => $before['verified_by'],
+        'attested_by' => $before['attested_by'],
+        'attested_at' => $before['attested_at'],
     ]);
 
     $removable = app(AddPaymentDestination::class)->handle($owner, $party, PaymentDestinationData::fromInput([

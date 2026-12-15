@@ -13,6 +13,7 @@ use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
 use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
 use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\DisputeAspect;
+use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
 use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
 use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
@@ -462,13 +463,16 @@ final readonly class ImportProfileExport
         $interval = $this->requiredInt($rule, 'interval_count');
         $amount = $this->requiredInt($rule, 'occurrence_amount_minor');
         $generated = $this->requiredInt($rule, 'generated_through_sequence');
-        if ($frequency === null || ! Currency::isSupported($currency) || $interval < 1 || $interval > 12 || $amount <= 0 || $generated < 0) {
+        $adjustmentRaw = $this->optionalString($rule, 'due_adjustment');
+        $adjustment = $adjustmentRaw === null ? DueAdjustment::None : DueAdjustment::tryFrom($adjustmentRaw);
+        if ($frequency === null || $adjustment === null || ! Currency::isSupported($currency) || $interval < 1 || $interval > 12 || $amount <= 0 || $generated < 0) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
         }
 
         $obligation->recurrence()->create([
             'frequency' => $frequency,
             'interval_count' => $interval,
+            'due_adjustment' => $adjustment,
             'occurrence_amount_minor' => $amount,
             'currency' => $currency,
             'start_on' => $this->requiredString($rule, 'start_on'),

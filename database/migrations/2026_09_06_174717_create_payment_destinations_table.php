@@ -20,9 +20,8 @@ return new class extends Migration
             $table->string('kind', 40);
             $table->string('label', 255);
             $table->text('details_encrypted');
-            $table->boolean('is_verified')->default(false);
-            $table->uuid('verified_by')->nullable();
-            $table->timestamp('verified_at')->nullable();
+            $table->uuid('attested_by')->nullable();
+            $table->timestamp('attested_at')->nullable();
             $table->uuid('created_by');
             $table->timestamps();
             $table->index(['party_id', 'kind']);

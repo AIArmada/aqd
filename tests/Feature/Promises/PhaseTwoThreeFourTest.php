@@ -386,8 +386,15 @@ test('currency estimates respect native precision and disclose every source and 
     $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);
     expect($converted['to_pay']['amount_minor'])->toBeNull()
         ->and($converted['to_pay']['sources']['JPY']['amount_minor'])->toBe(975)
+        ->and($converted['to_pay']['sources']['JPY']['source'])->toBe('manual')
+        ->and($converted['to_pay']['sources']['JPY']['rated_on'])->toBe(today($profile->timezone)->toDateString())
         ->and($converted['to_pay']['sources']['MYR']['amount_minor'])->toBeNull()
-        ->and($converted['to_pay']['sources']['USD']['amount_minor'])->toBe(1000);
+        ->and($converted['to_pay']['sources']['MYR']['source'])->toBeNull()
+        ->and($converted['to_pay']['sources']['MYR']['stale'])->toBeNull()
+        ->and($converted['to_pay']['sources']['USD']['amount_minor'])->toBe(1000)
+        ->and($converted['to_pay']['sources']['USD']['source'])->toBeNull()
+        ->and($converted['to_pay']['sources']['USD']['rated_on'])->toBeNull()
+        ->and($converted['to_pay']['sources']['USD']['stale'])->toBeNull();
 
     $save('MYR', 'USD', '0.25', today($profile->timezone)->subDays(31)->toDateString());
     $converted = app(ConvertedView::class)->forProfile($profile, 'USD', $user);

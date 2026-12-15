@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Domain\Money;
 
 use AIArmada\CommerceSupport\Support\MoneyFormatter;
-use Akaunting\Money\Currency as AkauntingCurrency;
 use App\Features\PromiseTracker\Domain\StringNormalizer;
 use Brick\Math\BigInteger;
 use InvalidArgumentException;
@@ -103,7 +102,9 @@ final readonly class Money
 
     public static function display(int $amountMinor, string $currency): string
     {
-        return MoneyFormatter::formatMinor($amountMinor, StringNormalizer::uppercase($currency));
+        $currency = StringNormalizer::uppercase($currency);
+
+        return MoneyFormatter::formatMinorWithScale($amountMinor, self::precisionFor($currency), $currency);
     }
 
     public static function majorString(int $amountMinor, string $currency): string
@@ -120,17 +121,21 @@ final readonly class Money
 
     public function format(): string
     {
-        return MoneyFormatter::formatMinor($this->amountMinor, $this->currency);
+        return MoneyFormatter::formatMinorWithScale($this->amountMinor, self::precisionFor($this->currency), $this->currency);
     }
 
     public function formatWithCode(): string
     {
-        return MoneyFormatter::formatMinorWithCode($this->amountMinor, $this->currency);
+        $major = self::majorString($this->amountMinor, $this->currency);
+        [$whole, $fraction] = array_pad(explode('.', $major, 2), 2, null);
+        $grouped = number_format((int) $whole, 0, '.', ',');
+
+        return ($fraction === null || $fraction === '' ? $grouped : $grouped.'.'.$fraction).' '.$this->currency;
     }
 
     public static function precisionFor(string $currency): int
     {
-        return new AkauntingCurrency(StringNormalizer::uppercaseTrimmed($currency))->getPrecision();
+        return Currency::precisionFor($currency);
     }
 
     private function ensureSameCurrency(self $other): void

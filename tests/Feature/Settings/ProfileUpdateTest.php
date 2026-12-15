@@ -237,15 +237,14 @@ test('account deletion preserves fixed-total attestation in another workspace', 
         ->and(auth()->check())->toBeTrue();
 });
 
-test('account deletion preserves external payment destination verification attribution', function () {
+test('account deletion preserves external payment destination attestation attribution', function () {
     $user = User::factory()->create();
     $owner = User::factory()->create();
     $party = Party::factory()->create(['profile_id' => $owner->financialProfiles()->firstOrFail()->getKey()]);
     $destination = PaymentDestination::factory()->for($party)->create([
         'created_by' => $owner->getKey(),
-        'is_verified' => true,
-        'verified_by' => $user->getKey(),
-        'verified_at' => now(),
+        'attested_by' => $user->getKey(),
+        'attested_at' => now(),
     ]);
 
     $this->actingAs($user);
@@ -255,7 +254,7 @@ test('account deletion preserves external payment destination verification attri
         ->assertHasErrors(['account'])
         ->assertSee(__('app.account_deletion_history_review'));
 
-    expect($destination->fresh()->verified_by)->toBe($user->getKey())
+    expect($destination->fresh()->attested_by)->toBe($user->getKey())
         ->and($user->fresh())->not->toBeNull();
 });
 
