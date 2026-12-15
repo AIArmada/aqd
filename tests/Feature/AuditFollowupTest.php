@@ -64,11 +64,12 @@ test('trusted contact verification can be resent after nomination and old codes 
         'email' => 'resend@example.test',
     ]));
     $firstCode = auditOtpCode();
-    $contact->forceFill(['verification_attempts' => 4, 'verification_expires_at' => now()->addMinutes(10)])->save();
+    $contact->forceFill(['verification_attempts' => 3, 'verification_expires_at' => now()->addMinutes(10)])->save();
 
+    $this->travel(61)->seconds();
     $resent = app(ResendTrustedContactVerification::class)->handle($owner, $contact);
     expect($resent->status)->toBe(TrustedContactStatus::Nominated)
-        ->and($resent->verification_attempts)->toBe(0);
+        ->and($resent->verification_attempts)->toBe(3);
 
     if ($firstCode !== null) {
         // The first code may collide by chance (1/900k); only assert rejection when it differs.
