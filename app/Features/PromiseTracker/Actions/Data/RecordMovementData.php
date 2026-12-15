@@ -21,7 +21,7 @@ final readonly class RecordMovementData
         public ?MoneyEntry $entry,
         public string $occurredOn,
         public ?string $note,
-        public bool $clampToOutstanding = false,
+        public bool $allowOverpayment = false,
         public ?array $calculation = null,
         public string $activityAction = 'money_movement_recorded',
         public ?string $sourceReference = null,
@@ -36,7 +36,7 @@ final readonly class RecordMovementData
             $this->entry,
             $this->occurredOn,
             $this->note,
-            $this->clampToOutstanding,
+            $this->allowOverpayment,
             $this->calculation,
             $this->activityAction,
             $this->sourceReference,
@@ -96,8 +96,9 @@ final readonly class RecordMovementData
         ?array $calculation = null,
         string $activityAction = 'money_movement_recorded',
         ?string $sourceReference = null,
+        bool $allowOverpayment = false,
     ): self {
-        return new self($amountMinor, $currency, $entry, $occurredOn, $note, false, $calculation, $activityAction, $sourceReference);
+        return new self($amountMinor, $currency, $entry, $occurredOn, $note, $allowOverpayment, $calculation, $activityAction, $sourceReference);
     }
 
     public static function settlement(
@@ -106,6 +107,6 @@ final readonly class RecordMovementData
         string $occurredOn,
         ?string $note = null,
     ): self {
-        return new self($amountMinor, $currency, null, $occurredOn, $note, true);
+        return new self($amountMinor, $currency, null, $occurredOn, $note, false);
     }
 }

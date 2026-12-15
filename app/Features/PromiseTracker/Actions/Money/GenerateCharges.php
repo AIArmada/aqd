@@ -278,20 +278,7 @@ final readonly class GenerateCharges
                 $anchor,
             );
             if ($calculation['amount_minor'] <= 0) {
-                if ($calculation['breakdown']['cap_remaining_before_minor'] === 0
-                    || $calculation['breakdown']['whole_periods'] > 0
-                    || $calculation['breakdown']['remainder_days'] === 0) {
-                    break;
-                }
-
-                $start = $next;
-                $next = $this->nextPeriod($anchor, $start, (string) $terms->period);
-                $terms->forceFill([
-                    'last_charge_on' => $start->toDateString(),
-                    'next_charge_on' => $next->toDateString(),
-                ])->save();
-
-                continue;
+                break;
             }
 
             $periodKey = $this->periodKey($obligation, $entry, $start->toDateString());

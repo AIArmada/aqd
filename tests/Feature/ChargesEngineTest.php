@@ -863,7 +863,7 @@ test('balance breakdown nets reverse cash movements and signed reductions agains
     ], 'MYR'))->obligations()->sole();
     $writer = app(RecordMoneyMovement::class);
     $query = app(BalanceBreakdown::class);
-    $writer->handle($user, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date));
+    $writer->handle($user, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date, allowOverpayment: true));
 
     expect($query->forCurrency($obligation, 'MYR')['settled_total'])->toBe(12500)
         ->and(app(OutstandingBalance::class)->forObligation($obligation)['MYR'])->toBe(-2500);
@@ -927,6 +927,7 @@ test('automatic accrual and preview do not treat a refund balance as debt in the
         'MYR',
         $direction === Direction::Payable ? MoneyEntry::Payment : MoneyEntry::Collection,
         today($profile->timezone)->toDateString(),
+        allowOverpayment: true,
     ));
     $obligation->refresh();
     $asOf = CarbonImmutable::parse('2026-03-01');
@@ -1008,7 +1009,7 @@ test('charge proposals cannot be confirmed after the promise becomes ineligible'
         'record archived' => $record->forceFill(['is_archived' => true])->save(),
         'profile archived' => $profile->forceFill(['is_archived' => true])->save(),
         'settled', 'refund' => app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(
-            $change === 'settled' ? 1000 : 1500, 'MYR', MoneyEntry::Payment, today($profile->timezone)->toDateString(),
+            $change === 'settled' ? 1000 : 1500, 'MYR', MoneyEntry::Payment, today($profile->timezone)->toDateString(), allowOverpayment: true,
         )),
     };
 

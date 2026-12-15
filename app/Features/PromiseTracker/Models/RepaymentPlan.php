@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property PlanStrategy $strategy
+ * @property PlanStatus $status
  * @property-read BudgetPeriod $budgetPeriod
  */
 final class RepaymentPlan extends Model

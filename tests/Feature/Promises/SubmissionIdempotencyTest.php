@@ -84,7 +84,7 @@ test('a rolled back money write leaves no durable submission key', function () {
         'rollback-key',
     ))->toThrow(ValidationException::class);
 
-    expect(SubmissionKey::query()->whereKey('rollback-key')->exists())->toBeFalse()
+    expect(SubmissionKey::query()->where('key', 'rollback-key')->exists())->toBeFalse()
         ->and($obligation->moneyMovements()->where('entry', MoneyEntry::Payment->value)->count())->toBe(0);
 
     $movement = app(RecordMoneyMovement::class)->handle(
@@ -253,9 +253,16 @@ test('submission keys are scoped to the actor and replay rechecks authorization'
         'amount' => '80.00',
     ], 'MYR'))->obligations->firstOrFail();
 
-    expect(fn () => app(RecordMoneyMovement::class)->handle($other, $otherObligation, $data, 'scoped-key'))
-        ->toThrow(ValidationException::class)
-        ->and($otherObligation->moneyMovements()->where('entry', MoneyEntry::Payment->value)->count())->toBe(0);
+    $otherMovement = app(RecordMoneyMovement::class)->handle($other, $otherObligation, $data, 'scoped-key');
+
+    expect($otherMovement->amount_minor)->toBe(700)
+        ->and($otherObligation->moneyMovements()->where('entry', MoneyEntry::Payment->value)->count())->toBe(1);
+
+    $ownerMovement = app(RecordMoneyMovement::class)->handle($owner, $obligation, $data, 'scoped-key');
+
+    expect($ownerMovement->getKey())->not->toBe($otherMovement->getKey())
+        ->and($obligation->moneyMovements()->where('entry', MoneyEntry::Payment->value)->count())->toBe(2)
+        ->and(SubmissionKey::query()->where('key', 'scoped-key')->count())->toBe(3);
 });
 
 test('api writes require an idempotency key and replay the original response', function () {

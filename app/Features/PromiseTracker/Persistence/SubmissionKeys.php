@@ -8,6 +8,7 @@ use App\Features\PromiseTracker\Models\FinancialProfile;
 use App\Features\PromiseTracker\Models\SubmissionKey;
 use App\Features\PromiseTracker\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -65,11 +66,12 @@ final readonly class SubmissionKeys
                 throw $exception;
             }
 
-            $stored = SubmissionKey::query()->whereKey($key)->firstOrFail();
-            if ((string) $stored->profile_id !== (string) $profile->getKey()
-                || (string) $stored->user_id !== (string) $user->getKey()
-                || $stored->action !== $action
-                || ! hash_equals($stored->request_hash, $hash)) {
+            $stored = $this->scoped($profile, $user, $action, $key)->first();
+            if ($stored === null) {
+                throw $exception;
+            }
+
+            if (! hash_equals($stored->request_hash, $hash)) {
                 throw ValidationException::withMessages(['submission' => __('promises.submission_key_conflict')]);
             }
 
@@ -81,11 +83,21 @@ final readonly class SubmissionKeys
         }
 
         $value = $write();
-        SubmissionKey::query()->whereKey($key)->update([
+        $this->scoped($profile, $user, $action, $key)->update([
             'result' => json_encode($store($value), JSON_THROW_ON_ERROR),
         ]);
 
         return $value;
+    }
+
+    /** @return Builder<SubmissionKey> */
+    private function scoped(FinancialProfile $profile, User $user, string $action, string $key): Builder
+    {
+        return SubmissionKey::query()
+            ->where('profile_id', $profile->getKey())
+            ->where('user_id', $user->getKey())
+            ->where('action', $action)
+            ->where('key', $key);
     }
 
     private function isUniqueViolation(QueryException $exception): bool

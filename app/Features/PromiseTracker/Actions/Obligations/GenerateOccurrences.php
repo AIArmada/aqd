@@ -6,10 +6,9 @@ namespace App\Features\PromiseTracker\Actions\Obligations;
 
 use App\Features\PromiseTracker\Actions\Data\AddObligationData;
 use App\Features\PromiseTracker\Actions\Data\PromiseSubjectData;
-use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
 use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
-use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
 use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\PromiseTracker\Domain\Queries\RecurrenceSchedule;
 use App\Features\PromiseTracker\Models\Obligation;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
@@ -27,6 +26,7 @@ final readonly class GenerateOccurrences
     public function __construct(
         private readonly AddObligation $addObligation,
         private readonly RecordWriteLock $writeLock,
+        private readonly RecurrenceSchedule $recurrenceSchedule,
     ) {}
 
     /** @return array<int, Obligation> */
@@ -61,7 +61,7 @@ final readonly class GenerateOccurrences
 
             while (count($created) < self::MAX_PER_RUN) {
                 $sequence++;
-                $dueOn = $this->dueOn($rule->start_on, $rule->frequency, $rule->interval_count, $sequence, $timezone, $rule->due_adjustment);
+                $dueOn = $this->recurrenceSchedule->dueOn($rule, $sequence, $timezone);
                 if ($dueOn->gt($horizonEnd)) {
                     $sequence--;
                     break;
@@ -89,50 +89,5 @@ final readonly class GenerateOccurrences
 
             return $created;
         });
-    }
-
-    private function dueOn(\DateTimeInterface $start, RecurrenceFrequency $frequency, int $interval, int $sequence, string $timezone, DueAdjustment $adjustment): CarbonImmutable
-    {
-        $base = CarbonImmutable::instance($start)->setTimezone($timezone)->startOfDay();
-        $due = $frequency === RecurrenceFrequency::Weekly
-            ? $base->addWeeks(($sequence - 1) * $interval)
-            : $base->addMonthsNoOverflow(($sequence - 1) * $interval);
-
-        return $this->adjustForWeekend($due, $adjustment);
-    }
-
-    private function adjustForWeekend(CarbonImmutable $due, DueAdjustment $adjustment): CarbonImmutable
-    {
-        if (! $due->isWeekend() || $adjustment === DueAdjustment::None) {
-            return $due;
-        }
-
-        if ($adjustment === DueAdjustment::Preceding) {
-            $adjusted = $due;
-
-            while ($adjusted->isWeekend()) {
-                $adjusted = $adjusted->subDay();
-            }
-
-            return $adjusted;
-        }
-
-        $following = $due;
-
-        while ($following->isWeekend()) {
-            $following = $following->addDay();
-        }
-
-        if ($adjustment === DueAdjustment::ModifiedFollowing && $following->month !== $due->month) {
-            $adjusted = $due;
-
-            while ($adjusted->isWeekend()) {
-                $adjusted = $adjusted->subDay();
-            }
-
-            return $adjusted;
-        }
-
-        return $following;
     }
 }

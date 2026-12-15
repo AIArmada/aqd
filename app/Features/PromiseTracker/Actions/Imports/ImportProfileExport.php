@@ -558,14 +558,16 @@ final readonly class ImportProfileExport
             $modeRaw = $shareData['mode'] ?? ShareMode::Percentage->value;
             $mode = is_string($modeRaw) ? ShareMode::tryFrom($modeRaw) : null;
             $fixedMinor = $shareData['fixed_minor'] ?? null;
+            $baselineMinor = $shareData['baseline_minor'] ?? null;
             if (! $party instanceof Party || $party->private_owner_id !== $obligation->record->visibility->partyOwnerId((string) $obligation->record->created_by) || $shareBps < 1 || $shareBps > 10000 || in_array($party->getKey(), $sharePartyIds, true) || $mode === null
                 || ($mode === ShareMode::Fixed && (! is_int($fixedMinor) || $fixedMinor <= 0))
-                || ($mode === ShareMode::Percentage && $fixedMinor !== null)) {
+                || ($mode === ShareMode::Percentage && $fixedMinor !== null)
+                || ($baselineMinor !== null && (! is_int($baselineMinor) || $baselineMinor < 0))) {
                 throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);
             }
             $sharePartyIds[] = $party->getKey();
             $shareBpsTotal += $shareBps;
-            $obligation->shares()->create(['party_id' => $party->getKey(), 'share_bps' => $shareBps, 'mode' => $mode, 'fixed_minor' => $mode === ShareMode::Fixed ? $fixedMinor : null]);
+            $obligation->shares()->create(['party_id' => $party->getKey(), 'share_bps' => $shareBps, 'mode' => $mode, 'fixed_minor' => $mode === ShareMode::Fixed ? $fixedMinor : null, 'baseline_minor' => $baselineMinor]);
         }
         if ($shares !== [] && $shareBpsTotal !== 10000) {
             throw ValidationException::withMessages(['file' => __('promises.restore_zip_invalid')]);

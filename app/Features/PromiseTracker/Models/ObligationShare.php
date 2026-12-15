@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $share_bps
  * @property ShareMode $mode
  * @property int|null $fixed_minor
+ * @property int|null $baseline_minor
  * @property-read Obligation $obligation
  * @property-read Party $party
  */
@@ -29,11 +30,11 @@ final class ObligationShare extends Model
     use HasFactory, HasUuids;
 
     #[\Override]
-    protected $fillable = ['obligation_id', 'party_id', 'share_bps', 'mode', 'fixed_minor'];
+    protected $fillable = ['obligation_id', 'party_id', 'share_bps', 'mode', 'fixed_minor', 'baseline_minor'];
 
     protected function casts(): array
     {
-        return ['share_bps' => 'integer', 'mode' => ShareMode::class, 'fixed_minor' => 'integer'];
+        return ['share_bps' => 'integer', 'mode' => ShareMode::class, 'fixed_minor' => 'integer', 'baseline_minor' => 'integer'];
     }
 
     /** @return BelongsTo<Obligation, $this> */

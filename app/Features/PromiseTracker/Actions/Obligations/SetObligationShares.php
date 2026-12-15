@@ -65,9 +65,11 @@ final readonly class SetObligationShares
                 'share_bps' => $share->share_bps,
                 'mode' => $share->mode->value,
                 'fixed_minor' => $share->fixed_minor,
+                'baseline_minor' => $share->baseline_minor,
             ])->values()->all();
             $lockedObligation->shares()->delete();
 
+            $baselineByParty = $fixedMinorByParty ?? $this->percentageBaselineByParty($lockedObligation, $data);
             $derivedBps = $fixedMinorByParty === null ? [] : $this->split->fixedToBps($fixedMinorByParty);
             foreach ($data->shares as $share) {
                 $lockedObligation->shares()->create([
@@ -75,6 +77,7 @@ final readonly class SetObligationShares
                     'share_bps' => $fixedMinorByParty === null ? $share['shareBps'] : $derivedBps[$share['partyId']],
                     'mode' => $fixedMinorByParty === null ? ShareMode::Percentage : ShareMode::Fixed,
                     'fixed_minor' => $fixedMinorByParty[$share['partyId']] ?? null,
+                    'baseline_minor' => $baselineByParty[$share['partyId']] ?? null,
                 ]);
             }
 
@@ -83,6 +86,7 @@ final readonly class SetObligationShares
                 'share_bps' => $share->share_bps,
                 'mode' => $share->mode->value,
                 'fixed_minor' => $share->fixed_minor,
+                'baseline_minor' => $share->baseline_minor,
             ])->values()->all();
 
             $this->activityLogger->record(
@@ -94,6 +98,32 @@ final readonly class SetObligationShares
                 after: ['shares' => $after],
             );
         });
+    }
+
+    /**
+     * Immutable exact allocation of the current outstanding balance for
+     * percentage shares, stored once so later payments by one party can
+     * never reallocate another party's share.
+     *
+     * @return array<string, int>
+     */
+    private function percentageBaselineByParty(Obligation $obligation, SetObligationSharesData $data): array
+    {
+        if ($data->shares === []) {
+            return [];
+        }
+
+        $currency = $obligation->moneySubject?->currency;
+        if ($currency === null) {
+            return [];
+        }
+
+        $outstanding = abs($this->outstandingBalance->forObligation($obligation)[$currency] ?? 0);
+
+        return $this->split->custom($outstanding, array_map(static fn (array $share): array => [
+            'party_id' => $share['partyId'],
+            'share_bps' => (int) $share['shareBps'],
+        ], $data->shares));
     }
 
     /**

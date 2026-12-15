@@ -6,9 +6,11 @@ namespace App\Features\PromiseTracker\Persistence;
 
 use App\Features\PromiseTracker\Domain\Charges\ChargeEligibility;
 use App\Features\PromiseTracker\Domain\Charges\ChargeGuard;
+use App\Features\PromiseTracker\Domain\Enums\Direction;
 use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
 use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
 use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
+use App\Features\PromiseTracker\Domain\Enums\SubjectType;
 use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
 use App\Features\PromiseTracker\Domain\Obligations\ObligationStatusMachine;
 use App\Features\PromiseTracker\Domain\Queries\ChargeBudget;
@@ -37,10 +39,11 @@ final readonly class MovementConfirmation
         ?User $actor,
         string $activityAction = 'proposed_movement_confirmed',
     ): MoneyMovement {
-        $movement->loadMissing('obligation.record.profile');
+        $movement->loadMissing('obligation.record.profile', 'obligation.moneySubject');
         $obligation = $movement->obligation;
         $this->outstandingBalance->forget($obligation);
         $beforeBalances = $this->outstandingBalance->forObligation($obligation);
+        $this->assertSubjectCurrency($movement, $beforeBalances[$movement->currency] ?? 0);
         $this->assertChargeTermsAreCurrent($movement, $beforeBalances[$movement->currency] ?? 0);
 
         $updates = ['status' => MovementStatus::Confirmed];
@@ -85,6 +88,48 @@ final readonly class MovementConfirmation
         );
 
         return $movement->refresh();
+    }
+
+    private function assertSubjectCurrency(MoneyMovement $movement, int $balance): void
+    {
+        $obligation = $movement->obligation;
+        if ($obligation->subject_type === SubjectType::Money) {
+            $subjectCurrency = $obligation->moneySubject?->currency;
+            if ($subjectCurrency === null || strtoupper($movement->currency) !== strtoupper($subjectCurrency)) {
+                throw ValidationException::withMessages(['movement' => 'Movements must use the currency of this promise.']);
+            }
+        }
+
+        if (($movement->calculation['allow_overpayment'] ?? false) === true) {
+            return;
+        }
+
+        if (! $this->reducesBalance($movement->entry, $obligation->direction, $balance)) {
+            return;
+        }
+
+        if ((int) $movement->amount_minor > abs($balance)) {
+            throw ValidationException::withMessages(['movement' => 'The amount cannot exceed the outstanding balance. Record an explicit overpayment or refund only when the excess is intended.']);
+        }
+    }
+
+    private function reducesBalance(MoneyEntry $entry, Direction $direction, int $currentBalance): bool
+    {
+        if (in_array($entry, [MoneyEntry::Forgiveness, MoneyEntry::WriteOff, MoneyEntry::Offset], true)) {
+            return true;
+        }
+
+        if (! in_array($entry, [MoneyEntry::Payment, MoneyEntry::Collection, MoneyEntry::AdjustmentDown], true)) {
+            return false;
+        }
+
+        if ($currentBalance === 0) {
+            return true;
+        }
+
+        $signedEffect = $entry->signedEffectForBalance($direction, $currentBalance);
+
+        return $currentBalance > 0 ? $signedEffect < 0 : $signedEffect > 0;
     }
 
     private function assertChargeTermsAreCurrent(MoneyMovement $movement, int $balance): void

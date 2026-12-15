@@ -224,6 +224,7 @@ test('an overpayment reverses the current position without a dashboard special c
         MoneyEntry::Payment,
         today()->toDateString(),
         null,
+        allowOverpayment: true,
     ));
 
     expect(app(OutstandingBalance::class)->forObligation($obligation->fresh()))->toBe(['MYR' => -5000]);
@@ -300,7 +301,7 @@ test('a user cannot resolve a record from another accessible profile under the w
         ->assertNotFound();
 });
 
-test('native currency exposures are never summed together', function () {
+test('movements in another currency are rejected instead of creating a second balance', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $this->actingAs($user);
@@ -314,15 +315,15 @@ test('native currency exposures are never summed together', function () {
     ], 'MYR'));
     $obligation = $record->obligations->firstOrFail();
 
-    app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(
+    expect(fn () => app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::confirmed(
         5000,
         'USD',
         MoneyEntry::Advance,
         today()->toDateString(),
         null,
-    ));
+    )))->toThrow(ValidationException::class);
 
-    expect(app(OutstandingBalance::class)->forObligation($obligation->fresh()))->toBe(['MYR' => 10000, 'USD' => 5000]);
+    expect(app(OutstandingBalance::class)->forObligation($obligation->fresh()))->toBe(['MYR' => 10000]);
 });
 
 test('money parsing rejects fractional values for zero decimal currencies', function () {

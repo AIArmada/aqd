@@ -50,7 +50,7 @@ final readonly class GeneratePlan
                 throw new AuthorizationException;
             }
 
-            $period->repaymentPlans()->generatedBy($user)->where('status', PlanStatus::Active->value)->update(['status' => PlanStatus::Superseded]);
+            $period->repaymentPlans()->generatedBy($user)->whereIn('status', [PlanStatus::Active->value, PlanStatus::Infeasible->value])->update(['status' => PlanStatus::Superseded]);
             $plan = $period->repaymentPlans()->create([
                 'generated_by' => $user->getKey(),
                 'status' => PlanStatus::Active,
@@ -77,11 +77,13 @@ final readonly class GeneratePlan
                     $signedBalance = $balances[(string) $obligation->getKey()][$period->currency] ?? 0;
                     $balance = $obligation->direction->forBalance($signedBalance) === Direction::Payable ? abs($signedBalance) : 0;
                     $originalDirection = $signedBalance > 0;
+                    $minimum = $this->contractualMinimum($obligation, $balance, $originalDirection, $caps, $period);
 
                     return [
                         'obligation' => $obligation,
                         'balance' => $balance,
                         'cap' => $originalDirection ? min($balance, $caps[(string) $obligation->getKey()] ?? $balance) : $balance,
+                        'minimum' => $minimum,
                         'due_on' => $originalDirection ? ($obligation->due_on?->getTimestamp() ?? PHP_INT_MAX) : PHP_INT_MAX,
                         'annual_rate' => $strategy === PlanStrategy::Avalanche && $originalDirection && $obligation->moneySubject?->currency === $period->currency ? $this->annualRate($obligation) : '0',
                     ];
@@ -96,22 +98,76 @@ final readonly class GeneratePlan
             ])->all()), $strategy);
             $obligations = collect($orderedIds)->map(static fn (string $id): array => $items[$id]);
 
+            $totalMinimums = 0;
+            foreach ($obligations as $item) {
+                $totalMinimums = Money::addMinor($totalMinimums, $item['minimum']);
+            }
+            $feasible = $totalMinimums <= $capacity;
+
+            $allocations = [];
             foreach ($obligations as $item) {
                 if ($capacity <= 0) {
                     break;
                 }
-                $planned = min($capacity, $item['balance'], $item['cap']);
-                $plan->allocations()->create(['obligation_id' => $item['obligation']->getKey(), 'planned_minor' => $planned]);
-                $capacity -= $planned;
+                $forMinimum = min($capacity, $item['minimum']);
+                $allocations[(string) $item['obligation']->getKey()] = $forMinimum;
+                $capacity -= $forMinimum;
+            }
+            foreach ($obligations as $item) {
+                if ($capacity <= 0) {
+                    break;
+                }
+                $key = (string) $item['obligation']->getKey();
+                $extra = min($capacity, $item['balance'] - ($allocations[$key] ?? 0), $item['cap'] - ($allocations[$key] ?? 0));
+                if ($extra <= 0) {
+                    continue;
+                }
+                $allocations[$key] = ($allocations[$key] ?? 0) + $extra;
+                $capacity -= $extra;
+            }
+            foreach ($allocations as $obligationId => $planned) {
+                if ($planned > 0) {
+                    $plan->allocations()->create(['obligation_id' => $obligationId, 'planned_minor' => $planned]);
+                }
+            }
+            if (! $feasible) {
+                $plan->forceFill(['status' => PlanStatus::Infeasible])->save();
             }
             $this->activityLogger->record($period->profile, $user, $plan, 'repayment_plan_generated', after: [
                 'plan_id' => $plan->getKey(),
                 'capacity_minor' => $period->capacity(),
                 'strategy' => $strategy->value,
+                'contractual_minimums_minor' => $totalMinimums,
+                'feasible' => $feasible,
             ]);
 
             return $plan->load('allocations');
         });
+    }
+
+    /**
+     * Contractual amount due in this period: instalments due in the period
+     * for scheduled obligations, otherwise the full balance when the
+     * obligation's due date falls on or before the period end.
+     *
+     * @param  array<string, int>  $caps
+     */
+    private function contractualMinimum(Obligation $obligation, int $balance, bool $originalDirection, array $caps, BudgetPeriod $period): int
+    {
+        if (! $originalDirection || $balance <= 0) {
+            return 0;
+        }
+
+        $id = (string) $obligation->getKey();
+        if (array_key_exists($id, $caps)) {
+            return min($balance, $caps[$id]);
+        }
+
+        if ($obligation->due_on !== null && $obligation->due_on->toDateString() <= $period->ends_on->toDateString()) {
+            return $balance;
+        }
+
+        return 0;
     }
 
     /**
