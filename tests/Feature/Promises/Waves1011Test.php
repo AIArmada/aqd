@@ -39,7 +39,7 @@ test('second-country fixture runs the core flow with zero-decimal currency and a
 
     expect(fn () => Money::parseMajor('1500.50', 'JPY'))->toThrow(InvalidArgumentException::class);
 
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $hash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
     app(AcknowledgeShare::class)->handle($share, AcknowledgeShareData::fromInput([
         'name' => 'Aroha MacLeod',
@@ -78,7 +78,7 @@ test('entitlements resolve without a billing provider and never lock out records
 
     $this->actingAs($owner)->get(route('profile.exports.csv', ['profile' => $profile]))->assertOk()->assertSee('Lockout Check', false);
 
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]))['share'];
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]))['share'];
     $hash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
     app(AcknowledgeShare::class)->handle($share, AcknowledgeShareData::fromInput([
         'name' => 'Lockout Check',

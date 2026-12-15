@@ -68,28 +68,16 @@ final readonly class CreateRecordShare
         return $emails->first()?->value;
     }
 
-    private function resolveRecipient(Record $record, ?string $recipientPartyId): RecordParty
+    private function resolveRecipient(Record $record, string $recipientPartyId): RecordParty
     {
-        $links = $record->partyLinks()
+        $selected = $record->partyLinks()
             ->where('role', PartyRole::Counterparty->value)
+            ->where('party_id', $recipientPartyId)
             ->with('party')
-            ->orderByDesc('is_primary')
-            ->orderBy('id')
-            ->get();
+            ->first();
 
-        if ($recipientPartyId !== null) {
-            $selected = $links->firstWhere('party_id', $recipientPartyId);
-            if ($selected === null) {
-                throw ValidationException::withMessages(['recipientPartyId' => 'Choose a counterparty on this promise as the recipient.']);
-            }
-
-            return $selected;
-        }
-
-        $primary = $links->where('is_primary', true)->values();
-        $selected = $primary->first();
-        if ($primary->count() !== 1 || $selected === null) {
-            throw ValidationException::withMessages(['recipientPartyId' => 'Choose who this invitation is for. This promise does not have exactly one primary counterparty.']);
+        if ($selected === null) {
+            throw ValidationException::withMessages(['recipientPartyId' => 'Choose a counterparty on this promise as the recipient.']);
         }
 
         return $selected;

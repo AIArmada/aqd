@@ -129,7 +129,7 @@ test('share page exposes confirmed history and terms without private evidence na
         'currency' => 'MYR',
         'paid_minor' => 500,
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     $response = $this->get(route('shares.show', ['token' => $share['token']]));
     expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
@@ -185,7 +185,7 @@ test('share pages translate stored flat and reducing-simple charge bases', funct
         'period' => 'monthly',
         'rate' => '0.01500000',
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     $this->get(route('shares.show', ['token' => $share['token']]))
         ->assertOk()
@@ -219,7 +219,7 @@ test('unverified guest acknowledgement preserves evidence without authorizing or
         'fixed_total_agreed_upfront_by' => $owner->getKey(),
         'fixed_total_posted_at' => null,
     ]);
-    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $hash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
 
     $this->post(route('shares.acknowledge', ['token' => $shareResult['token']]), [
@@ -260,7 +260,7 @@ test('acceptance refuses a stale versioned terms hash', function () {
         'basis' => 'principal',
         'period' => 'monthly',
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $oldHash = app(AgreementSnapshot::class)->hash(app(AgreementSnapshot::class)->forRecord($record));
     $term->forceFill(['rate' => '0.04000000'])->save();
 
@@ -282,7 +282,7 @@ test('plain acknowledgement works without charge terms and records share notific
         'direction' => Direction::Receivable->value,
         'amount' => '25.00',
     ], 'MYR'));
-    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $shareResult = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     $this->get(route('shares.show', ['token' => $shareResult['token']]))
         ->assertSee('Acknowledge this promise')
@@ -334,18 +334,18 @@ test('private promise sharing is limited to its creator and disputed notices res
     ], 'MYR'));
     ProfileMember::query()->where('profile_id', $profile->getKey())->where('user_id', $creator->getKey())
         ->update(['role' => MemberRole::Viewer->value]);
-    expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([])))->toThrow(AuthorizationException::class);
+    expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()])))->toThrow(AuthorizationException::class);
     expect(fn () => app(CreateRecordShare::class)->handle(
         $otherEditor,
         $record,
-        CreateRecordShareData::fromInput([]),
+        CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]),
     ))->toThrow(AuthorizationException::class);
-    $share = app(CreateRecordShare::class)->handle($creator, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($creator, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     expect(fn () => app(CreateRecordShare::class)->handle(
         $viewer,
         $record,
-        CreateRecordShareData::fromInput([]),
+        CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]),
     ))->toThrow(AuthorizationException::class);
 
     $snapshots = app(AgreementSnapshot::class);
@@ -378,7 +378,7 @@ test('share revocation is activity logged and immediately disables its public to
         'direction' => Direction::Payable->value,
         'amount' => '2.00',
     ], 'MYR'));
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     app(RevokeRecordShare::class)->handle($owner, $share['share']);
 
@@ -472,7 +472,7 @@ test('new share links expire after seven days by default', function () {
         'amount' => '50.00',
     ], 'MYR'));
 
-    $result = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $result = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     expect($result['share']->fresh()->expires_at->toDateTimeString())->toBe(now()->addDays(7)->toDateTimeString());
     $url = route('shares.show', ['token' => $result['token']]);
     $this->get($url)->assertOk();
@@ -505,7 +505,7 @@ test('guest disputes affect only a selected unsettled obligation on the shared r
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'))->obligations->firstOrFail();
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $url = route('shares.dispute', ['token' => $share['token']]);
     $snapshots = app(AgreementSnapshot::class);
     $hash = $snapshots->obligationDisputeHash($record, (string) $other->getKey(), $snapshots->forRecord($record));
@@ -541,7 +541,7 @@ test('agreement acknowledgements are single-use snapshots and due date changes r
     $snapshots = app(AgreementSnapshot::class);
     $original = $snapshots->forRecord($record);
     $hash = $snapshots->hash($original);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $url = route('shares.acknowledge', ['token' => $share['token']]);
     $obligation = $record->obligations->firstOrFail();
     $obligation->forceFill(['due_on' => today()->addDays(2)])->save();
@@ -570,7 +570,7 @@ test('public share describes reverse settlements as net settled and preserves th
     $writer = app(RecordMoneyMovement::class);
     $writer->handle($owner, $obligation, RecordMovementData::confirmed(12500, 'MYR', MoneyEntry::Collection, $date, allowOverpayment: true));
     $writer->handle($owner, $obligation, RecordMovementData::settlement(500, 'MYR', $date));
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
         ->assertOk()
@@ -593,7 +593,7 @@ test('guest dispute state changes after a partial settlement without changing ac
         'amount' => '100.00',
     ], 'MYR'));
     $obligation = $record->obligations()->sole();
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $snapshots = app(AgreementSnapshot::class);
     $agreement = $snapshots->forRecord($record);
     $agreementHash = $snapshots->hash($agreement);
@@ -619,7 +619,7 @@ test('guest dispute state changes after a partial settlement without changing ac
 
 test('share lifetimes cannot exceed the bounded expiry window or issue expired links', function () {
     $this->travelTo(now()->startOfSecond());
-    expect(fn () => CreateRecordShareData::fromInput(['expiresAt' => now()->addDays(31)->toIso8601String()]))->toThrow(ValidationException::class);
+    expect(fn () => CreateRecordShareData::fromInput(['expiresAt' => now()->addDays(31)->toIso8601String(), 'recipientPartyId' => '00000000-0000-0000-0000-000000000001']))->toThrow(ValidationException::class);
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
@@ -627,7 +627,7 @@ test('share lifetimes cannot exceed the bounded expiry window or issue expired l
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'));
-    $data = CreateRecordShareData::fromInput(['expiresAt' => now()->addMinute()->toIso8601String()]);
+    $data = CreateRecordShareData::fromInput(['expiresAt' => now()->addMinute()->toIso8601String(), 'recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]);
     $this->travel(2)->minutes();
     expect(fn () => app(CreateRecordShare::class)->handle($owner, $record, $data))->toThrow(ValidationException::class)
         ->and($record->shares()->count())->toBe(0);
@@ -651,7 +651,7 @@ test('local midnight changes instalment presentation without invalidating a revi
         'currency' => 'MYR',
         'paid_minor' => 0,
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $view = app(RecordShareView::class);
     $before = $view->forShare($share['share']);
     expect($before['instalments'][0]['status'])->toBe(InstalmentStatus::Pending->value);
@@ -688,7 +688,7 @@ test('actual instalment progress still invalidates the previous dispute revision
         'currency' => 'MYR',
         'paid_minor' => 0,
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     $view = app(RecordShareView::class);
     $before = $view->forShare($share['share']);
     app(RecordMoneyMovement::class)->handle($owner, $obligation, RecordMovementData::settlement(1000, 'MYR', today($profile->timezone)->toDateString()));
@@ -723,7 +723,7 @@ test('public share rate labels are localized without exposing record social prev
         'rate' => '0.01000000',
         'period' => 'monthly',
     ]);
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
 
     $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
         ->assertOk()

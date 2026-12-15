@@ -132,7 +132,7 @@ test('public share rejects revocation committed while its financial snapshot was
         'amount' => '10.00',
         'direction' => Direction::Payable->value,
     ], 'MYR'));
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     config(['database.connections.snapshot_writer' => config('database.connections.pgsql')]);
     $writer = DB::connection('snapshot_writer');
     $revoked = false;
@@ -167,7 +167,7 @@ test('public share does not mix material terms and balances from different commi
         'direction' => Direction::Payable->value,
     ], 'MYR'));
     $movement = $record->obligations()->sole()->moneyMovements()->sole();
-    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput([]));
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $record->counterparties()->firstOrFail()->getKey()]));
     config(['database.connections.snapshot_writer' => config('database.connections.pgsql')]);
     $writer = DB::connection('snapshot_writer');
     $changed = false;
