@@ -7,6 +7,7 @@
         "table:activity_entries",
         "table:api_tokens",
         "table:attachments",
+        "table:billing_events",
         "table:budget_income_events",
         "table:budget_periods",
         "table:commitment_subjects",

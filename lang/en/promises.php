@@ -163,6 +163,7 @@ return [
     'export_zip' => 'Export ZIP',
     'export_zip_too_large' => 'This ZIP exceeds the supported archive limits (100 MB, 16 MB manifest, 10,000 entries). Use CSV or JSON export for records without attachment files.',
     'export_too_large' => 'This export exceeds the maximum supported size (100 MB). Narrow the workspace or contact support if you need a larger export.',
+    'handover_too_large' => 'This handover package exceeds the maximum supported size. Unmark some promises or contact support for a larger handover.',
     'export_queued' => 'This export is being prepared. Use the download link when it is ready.',
     'restore_help' => 'Upload a version 3 ZIP export with complete visible offset pairs to restore its profile, promises, history, and attachment files into a new profile. Automatic charging authority and public share access are not restored.',
     'restore_file' => 'ZIP export file',
