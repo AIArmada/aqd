@@ -7,6 +7,7 @@ namespace App\Features\PromiseTracker\EntryPoints\Http\Controllers;
 use App\Features\PromiseTracker\Actions\Data\AcknowledgeShareData;
 use App\Features\PromiseTracker\Actions\Data\CreateRecordProposalData;
 use App\Features\PromiseTracker\Actions\Data\DisputeShareData;
+use App\Features\PromiseTracker\Actions\Data\LinkShareAccountData;
 use App\Features\PromiseTracker\Actions\Data\ReportSharePaymentData;
 use App\Features\PromiseTracker\Actions\Data\ShareProposalResponseData;
 use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
@@ -14,9 +15,11 @@ use App\Features\PromiseTracker\Actions\Exports\ReadSnapshot;
 use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
 use App\Features\PromiseTracker\Actions\Shares\CounterShareProposal;
 use App\Features\PromiseTracker\Actions\Shares\DisputeShare;
+use App\Features\PromiseTracker\Actions\Shares\LinkShareAccount;
 use App\Features\PromiseTracker\Actions\Shares\ReportSharePayment;
 use App\Features\PromiseTracker\Actions\Shares\RequestShareVerification;
 use App\Features\PromiseTracker\Actions\Shares\RespondToShareProposal;
+use App\Features\PromiseTracker\Actions\Shares\UnlinkShareAccount;
 use App\Features\PromiseTracker\Actions\Shares\VerifyShareVerification;
 use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
 use App\Features\PromiseTracker\Domain\Queries\RecordShareView;
@@ -27,6 +30,7 @@ use App\Features\PromiseTracker\Models\QuantityReturn;
 use App\Features\PromiseTracker\Models\Record;
 use App\Features\PromiseTracker\Models\RecordProposal;
 use App\Features\PromiseTracker\Models\RecordShare;
+use App\Features\PromiseTracker\Models\User;
 use Illuminate\Contracts\View\View as ViewResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -134,6 +138,28 @@ final class RecordShareController extends Controller
         $reportPayment->handle($share, ReportSharePaymentData::fromInput($request->all()), trim($submissionKey));
 
         return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', __('share.payment_reported'));
+    }
+
+    public function linkAccount(string $token, Request $request, LinkShareAccount $linkShareAccount): RedirectResponse
+    {
+        $share = $this->shareForToken($token);
+        $locale = $this->setShareLocale($share, $request->query('lang'));
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+        $linkShareAccount->handle($user, $share, LinkShareAccountData::fromInput($request->all()));
+
+        return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', __('share.account_linked'));
+    }
+
+    public function unlinkAccount(string $token, Request $request, UnlinkShareAccount $unlinkShareAccount): RedirectResponse
+    {
+        $share = $this->shareForToken($token);
+        $locale = $this->setShareLocale($share, $request->query('lang'));
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+        $unlinkShareAccount->handle($user, $share);
+
+        return redirect()->route('shares.show', $this->showParameters($token, $locale, $request))->with('share-message', __('share.account_unlinked'));
     }
 
     public function evidence(string $token, string $attachment, Request $request): RedirectResponse|StreamedResponse

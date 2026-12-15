@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\PromiseTracker\Actions\Shares;
 
 use App\Features\PromiseTracker\Models\RecordShare;
+use App\Features\PromiseTracker\Models\RecordShareAccountLink;
 use App\Features\PromiseTracker\Models\User;
 use App\Features\PromiseTracker\Persistence\ActivityLogger;
 use App\Features\PromiseTracker\Persistence\RecordWriteLock;
@@ -32,6 +33,10 @@ final readonly class RevokeRecordShare
             }
 
             $locked->forceFill(['revoked_at' => now()])->save();
+            RecordShareAccountLink::query()
+                ->where('record_share_id', $locked->getKey())
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
             $this->activityLogger->record(
                 $locked->record->profile,
                 $user,

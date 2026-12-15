@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -50,7 +51,7 @@ final class RecordShare extends Model
         'recipient_party_id', 'recipient_name', 'last_accessed_at', 'access_count',
         'disputed_aspect', 'disputed_amount_minor', 'disputed_currency', 'disputed_claimed_on',
         'verification_level', 'verification_code_hash', 'verification_expires_at', 'verification_attempts', 'verified_at',
-        'recipient_email_snapshot', 'verification_resends', 'verification_window_started_at',
+        'recipient_email_snapshot', 'verification_resends', 'verification_window_started_at', 'verification_generation',
         'disputed_resolved_at', 'disputed_resolved_by', 'dispute_resolution_note',
     ];
 
@@ -74,6 +75,7 @@ final class RecordShare extends Model
             'verification_expires_at' => 'datetime',
             'verification_attempts' => 'integer',
             'verification_resends' => 'integer',
+            'verification_generation' => 'integer',
             'verification_window_started_at' => 'datetime',
             'verified_at' => 'datetime',
             'disputed_resolved_at' => 'datetime',
@@ -116,18 +118,53 @@ final class RecordShare extends Model
 
     public function requireVerifiedForAcceptance(): void
     {
+        if ($this->linkedAccountMatchesCurrentUser()) {
+            return;
+        }
         if (! $this->verification_level->isVerified()) {
             throw ValidationException::withMessages(['share' => 'Confirm the code sent to the named recipient before accepting changes. Acknowledging or reporting a claim does not verify your identity.']);
         }
-        if (session('record_share_verified.'.$this->getKey()) !== true) {
+        $grant = session('record_share_verified.'.$this->getKey());
+        if (! is_array($grant)
+            || ($grant['generation'] ?? null) !== (int) $this->verification_generation
+            || ! isset($grant['expires_at'])
+            || now()->greaterThanOrEqualTo(Carbon::parse((string) $grant['expires_at']))) {
             throw ValidationException::withMessages(['share' => 'Verification must be completed in this browser session before responding. A copied link alone does not carry verification.']);
         }
+    }
+
+    /**
+     * A guest account linked to this invitation proves recipient email
+     * ownership through its own verified account email, which must still
+     * match the immutable snapshot taken at share creation.
+     */
+    public function linkedAccountMatchesCurrentUser(): bool
+    {
+        $user = auth()->user();
+        if (! $user instanceof User || $this->recipient_email_snapshot === null || $this->recipient_party_id === null) {
+            return false;
+        }
+        if (mb_strtolower(trim((string) $user->email)) !== mb_strtolower(trim($this->recipient_email_snapshot))) {
+            return false;
+        }
+
+        return RecordShareAccountLink::query()
+            ->where('record_share_id', $this->getKey())
+            ->where('user_id', $user->getKey())
+            ->whereNull('revoked_at')
+            ->exists();
     }
 
     /** @return BelongsTo<Record, $this> */
     public function record(): BelongsTo
     {
         return $this->belongsTo(Record::class);
+    }
+
+    /** @return HasMany<RecordShareAccountLink, $this> */
+    public function accountLinks(): HasMany
+    {
+        return $this->hasMany(RecordShareAccountLink::class, 'record_share_id');
     }
 
     /** @return BelongsTo<User, $this> */

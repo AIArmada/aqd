@@ -795,6 +795,43 @@ test('schedule preview shows six projected periods and promise UI records fixed 
         ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(102500);
 });
 
+test('schedule preview matches the generator on a sub-minor partial window', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $profile->forceFill(['interest_free_mode' => false])->save();
+    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        'partyName' => 'Tiny principal',
+        'direction' => Direction::Payable->value,
+        'amount' => '1.00',
+    ], 'MYR'));
+    $obligation = $record->obligations->firstOrFail();
+    $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-31']);
+    ObligationChargeTerm::factory()->create([
+        'obligation_id' => $obligation->getKey(),
+        'mode' => 'auto_propose',
+        'kind' => 'interest',
+        'basis' => 'flat',
+        'period' => 'monthly',
+        'rate' => '0.00010000',
+        'allocation_order' => 'charges_first',
+    ]);
+
+    $preview = app(ChargeSchedulePreview::class)->forTerms(
+        $obligation->fresh(),
+        $obligation->fresh()->chargeTerms,
+        'MYR',
+        CarbonImmutable::parse('2026-03-15'),
+    );
+    $generated = app(GenerateCharges::class)->forObligation(
+        $obligation->fresh(),
+        CarbonImmutable::parse('2026-03-15'),
+    );
+
+    expect($preview)->toBe([])
+        ->and($generated)->toBe(0)
+        ->and($obligation->moneyMovements()->whereIn('entry', [MoneyEntry::InterestCharge->value, MoneyEntry::ProfitCharge->value])->count())->toBe(0);
+});
+
 test('interactive charge generation denies read-only members at the action boundary', function () {
     $owner = User::factory()->create();
     $viewer = User::factory()->create();

@@ -1,5 +1,5 @@
 # Waves 08–09 — Continuity, mobile and payment reconciliation
-Status: implemented on top of merged #20/#21 (this branch is based on main including W00–04; W05–07, PR #22, is owned by a parallel worker and is not required by the continuity/reconciliation contracts here). Master: PR #20 docs/ipromise/master-plan.md.
+Status: implemented on top of merged #20/#21 (this branch is based on main including W00–04; W05–07, PR #22, was owned by a parallel worker and has since merged; it is not required by the continuity/reconciliation contracts here). Master: PR #20 docs/ipromise/master-plan.md.
 
 ## W08 — iPromise Legacy / financial continuity
 - [x] Threat model and boundaries are encoded, not just documented: nomination is never authorization, no automatic release on inactivity/device loss, and approval records workspace authorization only — never legal executor status (copy in `legacy.*` lang files and the handover workspace). Jurisdiction/legal/privacy review of release wording remains an external launch gate.

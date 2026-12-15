@@ -72,6 +72,7 @@ final readonly class RequestShareVerification
                 'verification_attempts' => $attempts,
                 'verification_resends' => $resends + 1,
                 'verification_window_started_at' => $windowActive ? $windowStartedAt : $now,
+                'verification_generation' => (int) $lockedShare->verification_generation + 1,
             ])->save();
 
             $this->activityLogger->record(

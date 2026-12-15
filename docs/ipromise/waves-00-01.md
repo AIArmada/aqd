@@ -33,7 +33,7 @@ Implementation ledger (10 December 2026):
 - 6c5ffe3b: movement API checks record visibility before inspecting obligation type, with same-workspace owner privacy regression test. Verified in later exact-head runs recorded below.
 - Remaining scope and current release gates are tracked in the PR #20 continuation ledger. No acceptance checkbox is completed solely on CI.
 - Historical clean-cut blocker resolved: the additional application-owned Authz pivot migration was removed in 34d1a202; native definition and assignment lifecycle tests passed. Actual staging/production data status remains unverified. No reset/deployment or backfill authorized/executed.
-- All unchecked tasks remain mandatory. #21–24 depend on #20 and remain implementation drafts; no premature merge. Exact-head verification and next actionable steps belong in the PR body. (Superseded 15 December 2026: #21, #23 and #24 have merged; see the completion-hardening integration update below. #22 remains open with its parallel worker.)
+- All unchecked tasks remain mandatory. #21–24 depend on #20 and remain implementation drafts; no premature merge. Exact-head verification and next actionable steps belong in the PR body. (Superseded 15 December 2026: #21–#24 have since merged; see the completion-hardening integration update below.)
 
 ## Verified implementation continuation (14 December 2026)
 
@@ -70,7 +70,7 @@ The original compound acceptance items for complete brand sweep, measured captur
 
 ## Completion hardening for the merged W00–01 baseline (14 December 2026)
 
-Implemented on top of merged #20 (`4383f89`) in the single completion PR. Integration update (15 December 2026): this branch has been merged with current `origin/main` (`f65e1fd`) after #21 (W02–04), #23 (W08–09) and #24 (W10–11) merged. Overlaps were reconciled without losing either contract: import confirmation keeps the merged source-reference/verification handling alongside per-row submission identity; exports/restores carry the merged trusted-contact and legacy-access sections under the same byte bounds and failure cleanup; the dispute hash keeps the merged per-obligation recipient-bound structure while excluding the derived instalment presentation status; and the new guest payment-report and profile proposal-creation paths gained stable submission keys. #22 (W05–07) is owned by a parallel worker and was not modified. Evidence below is code plus automated tests in a disposable PostgreSQL 19 environment; exact-head CI results are recorded in the PR body, not claimed here.
+Implemented on top of merged #20 (`4383f89`) in the single completion PR. Integration update (15 December 2026): this branch has been merged with current `origin/main` (`f65e1fd`) after #21 (W02–04), #23 (W08–09) and #24 (W10–11) merged. Overlaps were reconciled without losing either contract: import confirmation keeps the merged source-reference/verification handling alongside per-row submission identity; exports/restores carry the merged trusted-contact and legacy-access sections under the same byte bounds and failure cleanup; the dispute hash keeps the merged per-obligation recipient-bound structure while excluding the derived instalment presentation status; and the new guest payment-report and profile proposal-creation paths gained stable submission keys. #22 (W05–07) was owned by a parallel worker and was integrated by merge without modifying its branch from here. Evidence below is code plus automated tests in a disposable PostgreSQL 19 environment; exact-head CI results are recorded in the PR body, not claimed here.
 
 | Item | Implementation | Automated evidence |
 | --- | --- | --- |
@@ -96,4 +96,4 @@ Implemented on top of merged #20 (`4383f89`) in the single completion PR. Integr
 | Production deploy/storage/scheduler/backup verification | Open | Authorized production access and a real restore drill; only disposable-environment checks are evidenced |
 | Independent threat/authorization audit | Open | External reviewer sign-off; automated matrix only |
 
-W02–04, W08–09 and W10–11 have since merged into main and are integrated above; W05–07 (#22) remains with its parallel worker. No production data was created, migrated or touched; all verification used disposable PostgreSQL 19 databases.
+W02–04, W08–09 and W10–11 have since merged into main and are integrated above; W05–07 (#22) has since merged and is integrated above. No production data was created, migrated or touched; all verification used disposable PostgreSQL 19 databases.

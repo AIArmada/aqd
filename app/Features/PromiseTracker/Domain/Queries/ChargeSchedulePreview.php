@@ -183,16 +183,10 @@ final readonly class ChargeSchedulePreview
                 $calculationAnchor,
             );
             if ($calculation['amount_minor'] <= 0) {
-                if ($calculation['breakdown']['cap_remaining_before_minor'] === 0
-                    || $calculation['breakdown']['whole_periods'] > 0
-                    || $calculation['breakdown']['remainder_days'] === 0) {
-                    break;
-                }
-
-                $start = $next;
-                $next = $this->nextPeriod($calculationAnchor, $start, (string) $terms->period);
-
-                continue;
+                // Parity with GenerateCharges: a zero-amount window stops the
+                // schedule instead of advancing past it, so the preview never
+                // shows charges the generator will not post.
+                break;
             }
 
             $preview[] = [

@@ -994,6 +994,7 @@ final readonly class ImportProfileExport
                 'recipient_party_id' => $recipientParty?->getKey(),
                 'recipient_name' => $this->optionalString($shareData, 'recipient_name'),
                 'recipient_email_snapshot' => $this->optionalString($shareData, 'recipient_email_snapshot'),
+                'verification_generation' => is_int($shareData['verification_generation'] ?? null) ? $shareData['verification_generation'] : 0,
                 'verification_resends' => is_int($shareData['verification_resends'] ?? null) ? $shareData['verification_resends'] : 0,
                 'verification_window_started_at' => $this->optionalString($shareData, 'verification_window_started_at'),
                 'verification_level' => $verification,

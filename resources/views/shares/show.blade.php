@@ -209,6 +209,30 @@
             </section>
         @endif
 
+        @auth
+            <section class="app-card rounded-2xl p-6 sm:p-8">
+                <h2 class="text-lg font-semibold">{{ __('share.account_link_title') }}</h2>
+                <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{{ __('share.account_link_explain') }}</p>
+                @if (($account_link ?? null) !== null)
+                    <form method="POST" action="{{ route('shares.unlink-account', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4">
+                        @csrf
+                        <button type="submit" class="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold">{{ __('share.account_unlink') }}</button>
+                    </form>
+                @else
+                    <form method="POST" action="{{ route('shares.link-account', ['token' => request()->route('token'), 'lang' => app()->getLocale()]) }}" class="mt-4 space-y-3">
+                        @csrf
+                        <label class="flex items-start gap-2 text-sm">
+                            <input type="checkbox" name="consent" value="1" required class="mt-1 rounded border-zinc-300 text-emerald-600" />
+                            <span>{{ __('share.account_link_consent') }}</span>
+                        </label>
+                        <button type="submit" class="app-primary-link rounded-lg px-4 py-2.5 text-sm font-semibold">{{ __('share.account_link') }}</button>
+                        @error('share')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                        @error('consent')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                    </form>
+                @endif
+            </section>
+        @endauth
+
         <section class="app-card rounded-2xl p-6 sm:p-8">
             <h2 class="text-lg font-semibold">{{ __('share.proposals_title') }}</h2>
             <div class="mt-4 space-y-4">

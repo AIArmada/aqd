@@ -610,6 +610,7 @@ final readonly class ProfileExport
                 'recipient_party_id' => $share->recipient_party_id,
                 'recipient_name' => $share->recipient_name ?? $share->recipientParty?->display_name,
                 'recipient_email_snapshot' => $share->recipient_email_snapshot,
+                'verification_generation' => $share->verification_generation,
                 'verification_resends' => $share->verification_resends,
                 'verification_window_started_at' => $share->verification_window_started_at?->toIso8601String(),
                 'verification_level' => $share->verification_level->value,
