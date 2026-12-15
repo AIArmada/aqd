@@ -61,7 +61,7 @@ final readonly class RequestLegacyAccess
             $resends = $windowActive ? (int) $previous->verification_resends : 0;
             $attempts = $windowActive ? (int) $previous->verification_attempts : 0;
 
-            if ($previous !== null && $now->lt($previous->created_at->addSeconds(self::COOLDOWN_SECONDS))) {
+            if ($previous !== null && $previous->created_at !== null && $now->lt($previous->created_at->addSeconds(self::COOLDOWN_SECONDS))) {
                 throw ValidationException::withMessages(['proofReference' => 'Wait before requesting another verification code.']);
             }
             if ($resends >= self::MAX_RESENDS) {
