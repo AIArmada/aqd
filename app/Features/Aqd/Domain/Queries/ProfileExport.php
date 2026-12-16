@@ -435,6 +435,7 @@ final readonly class ProfileExport
     private function header(FinancialProfile $profile, User $viewer, array $recordIds, bool $restorable): array
     {
         return [
+            'format' => 'aqd-profile-export',
             'version' => 3,
             'restorable' => ! $this->departedCreator && $restorable,
             'profile' => [

@@ -308,6 +308,7 @@ test('restored continuity and entitlement data never resurrects authority or pai
     $user = User::factory()->create();
     $contactId = (string) Str::uuid();
     $payload = [
+        'format' => 'aqd-profile-export',
         'version' => 3,
         'restorable' => true,
         'profile' => [

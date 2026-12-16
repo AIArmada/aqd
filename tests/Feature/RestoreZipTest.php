@@ -629,6 +629,7 @@ class RestoreZipTest extends TestCase
         $zip = new ZipArchive;
         self::assertSame(true, $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
         $zip->addFromString('export.json', json_encode([
+            'format' => 'aqd-profile-export',
             'version' => 3,
             'restorable' => true,
             'profile' => [],

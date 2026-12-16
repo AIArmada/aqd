@@ -5,6 +5,7 @@ if (process.env.APP_ENV !== 'testing' || process.env.DB_CONNECTION !== 'pgsql' |
 }
 
 export default defineConfig({
+    globalSetup: './tests/Browser/global-setup.js',
     testDir: './tests/Browser',
     workers: 1,
     timeout: 60000,

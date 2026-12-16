@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('offline capture encrypts drafts at rest and syncs only after review', async ({ page, context }) => {
     await page.goto('/login');
-    await page.locator('input[name="email"]').fill('test@example.com');
+    await page.locator('input[name="email"]').fill('browser-offline@example.com');
     await page.locator('input[name="password"]').fill('password');
     await page.getByTestId('login-button').click();
     await expect(page).toHaveURL(/\/p\/[^/]+\/today$/);

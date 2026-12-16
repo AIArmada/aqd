@@ -2,14 +2,19 @@
 
 use App\Features\Aqd\Actions\Continuity\DecryptHandoverPackage;
 use App\Features\Aqd\Actions\Continuity\ExportEncryptedHandover;
+use App\Features\Aqd\Actions\Data\ImportProfileExportData;
+use App\Features\Aqd\Actions\Imports\ImportProfileExport;
+use App\Features\Aqd\Domain\Queries\ProfileExport;
 use App\Features\Aqd\Models\User;
 use App\Features\Aqd\Persistence\HandoverPackageCrypto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 pest()->use(RefreshDatabase::class);
 
@@ -148,4 +153,39 @@ test('canonical handover envelope marker and filename are aqd branded', function
 
     expect($result['filename'])->toStartWith('aqd-handover-')
         ->and($result['filename'])->toEndWith('.json');
+});
+
+test('profile export carries aqd format marker and unmarked restore payloads are rejected', function () {
+    $user = User::factory()->create();
+    $profile = $user->financialProfiles()->firstOrFail();
+    $payload = app(ProfileExport::class)->payload($profile, $user);
+
+    expect($payload['format'])->toBe('aqd-profile-export')
+        ->and($payload['version'])->toBe(3);
+
+    $restore = function (array $data) use ($user): void {
+        $zipPath = tempnam(sys_get_temp_dir(), 'aqd-format-check-');
+        $zip = new ZipArchive;
+        $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('export.json', (string) json_encode($data, JSON_THROW_ON_ERROR));
+        $zip->close();
+
+        try {
+            app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
+                'file' => new UploadedFile($zipPath, 'check.zip', 'application/zip', UPLOAD_ERR_OK, true),
+            ]));
+        } finally {
+            @unlink($zipPath);
+        }
+    };
+
+    $unmarked = $payload;
+    unset($unmarked['format']);
+    expect(fn () => $restore($unmarked))->toThrow(ValidationException::class);
+
+    $wrong = $payload;
+    $wrong['format'] = 'ipromise-profile-export';
+    expect(fn () => $restore($wrong))->toThrow(ValidationException::class);
+
+    expect(fn () => $restore($payload))->not->toThrow(ValidationException::class);
 });

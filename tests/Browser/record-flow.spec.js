@@ -131,7 +131,7 @@ for (const variant of variants.flatMap(locale => viewports.map(viewport => ({ ..
             await expect(page.locator('html')).toHaveAttribute('lang', variant.locale);
             await expect(page.locator('meta[name="application-name"]')).toHaveAttribute('content', 'aqd');
             await expect(page).toHaveTitle(/aqd/);
-            await page.locator('input[name="email"]').fill('test@example.com');
+            await page.locator('input[name="email"]').fill('browser-' + variant.locale + '-' + variant.name + '@example.com');
             await page.locator('input[name="password"]').fill('password');
             await page.getByTestId('login-button').click();
             await expect(page).toHaveURL(/\/p\/[^/]+\/today$/);

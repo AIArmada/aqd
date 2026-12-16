@@ -280,7 +280,7 @@ final readonly class ImportProfileExport
         return $profile;
     }
 
-    /** @return array{version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, trusted_contacts: list<array<string, mixed>>, legacy_access_requests: list<array<string, mixed>>, attachments: list<array<string, mixed>>} */
+    /** @return array{format: 'aqd-profile-export', version: 3, profile: array<string, mixed>, parties: list<array<string, mixed>>, records: list<array<string, mixed>>, trusted_contacts: list<array<string, mixed>>, legacy_access_requests: list<array<string, mixed>>, attachments: list<array<string, mixed>>} */
     private function validatedPayload(mixed $decoded): array
     {
         if (! is_array($decoded)) {
@@ -288,6 +288,9 @@ final readonly class ImportProfileExport
         }
         if (($decoded['version'] ?? null) !== 3) {
             throw ValidationException::withMessages(['file' => __('records.restore_version_unsupported')]);
+        }
+        if (($decoded['format'] ?? null) !== 'aqd-profile-export') {
+            throw ValidationException::withMessages(['file' => __('records.restore_zip_invalid')]);
         }
 
         if (($decoded['restorable'] ?? null) === false) {
@@ -299,6 +302,7 @@ final readonly class ImportProfileExport
         }
 
         return [
+            'format' => 'aqd-profile-export',
             'version' => 3,
             'profile' => $decoded['profile'],
             'parties' => $this->listOfArrays($decoded['parties'] ?? null),
