@@ -406,3 +406,46 @@ test('concurrent billing webhook deliveries apply exactly once', function () {
     expect(collect($results)->every(fn (string $result): bool => str_contains($result, 'applied') || str_contains($result, 'duplicate')))->toBeTrue()
         ->and($profile->activityEntries()->where('action', 'profile_entitlement_set')->count())->toBe(1);
 });
+
+test('share verification rotates the session only on success and grants no access on failure', function () {
+    Notification::fake();
+    $owner = User::factory()->create();
+    $record = closurePromise($owner);
+    $party = $record->counterparties()->firstOrFail();
+    PartyContact::query()->create([
+        'party_id' => $party->getKey(),
+        'label' => 'email',
+        'value' => 'rotation@example.test',
+        'is_primary' => true,
+        'created_by' => $owner->getKey(),
+    ]);
+    $share = app(CreateRecordShare::class)->handle($owner, $record, CreateRecordShareData::fromInput(['recipientPartyId' => $party->getKey()]))['share'];
+
+    app(RequestShareVerification::class)->handle($share);
+    $code = null;
+    $walk = static function (mixed $value) use (&$walk, &$code): void {
+        if ($value instanceof ShareVerificationCode) {
+            $code = $value->code;
+
+            return;
+        }
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                $walk($item);
+            }
+        }
+    };
+    $walk(Notification::sentNotifications());
+    expect($code)->not->toBeNull();
+
+    $sessionIdBeforeFailure = session()->getId();
+    expect(fn () => app(VerifyShareVerification::class)->handle($share, ShareVerificationData::fromInput(['code' => '000000'])))
+        ->toThrow(ValidationException::class)
+        ->and(session()->getId())->toBe($sessionIdBeforeFailure)
+        ->and(session('record_share_verified.'.$share->getKey()))->toBeNull();
+
+    app(VerifyShareVerification::class)->handle($share, ShareVerificationData::fromInput(['code' => (string) $code]));
+
+    expect(session()->getId())->not->toBe($sessionIdBeforeFailure)
+        ->and(session('record_share_verified.'.$share->getKey()))->not->toBeNull();
+});
