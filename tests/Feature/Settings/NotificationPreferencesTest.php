@@ -1,8 +1,8 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Profiles\SetNotificationPreference;
-use App\Features\PromiseTracker\Domain\Enums\NotificationType;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Profiles\SetNotificationPreference;
+use App\Features\Aqd\Domain\Enums\NotificationType;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 

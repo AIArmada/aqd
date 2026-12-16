@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
@@ -8,12 +8,12 @@ pest()->use(RefreshDatabase::class);
 test('guest root shows the product front page', function () {
     $this->get(route('home'))
         ->assertOk()
-        ->assertSee('<span>iPromise</span>', false)
-        ->assertSee('images/promise-logo.png', false)
+        ->assertSee('<span>aqd</span>', false)
+        ->assertSee('images/aqd-logo.png', false)
         ->assertSee('images/debt-notebook.png', false)
         ->assertSee('images/personal-record.png', false)
-        ->assertSee('Because every promise matters.')
-        ->assertSee('<meta property="og:site_name" content="iPromise">', false)
+        ->assertSee('Because every record matters.')
+        ->assertSee('<meta property="og:site_name" content="aqd">', false)
         ->assertSee('<meta property="og:locale" content="en_MY">', false)
         ->assertSee('<meta name="twitter:card" content="summary">', false)
         ->assertSee('Never forget what you owe')
@@ -43,9 +43,9 @@ test('guest root renders Malay copy after changing the locale', function () {
 
     $this->get(route('home'))
         ->assertOk()
-        ->assertSee('Kerana setiap janji bermakna.')
+        ->assertSee('Kerana setiap rekod bermakna.')
         ->assertSee('<meta property="og:locale" content="ms_MY">', false)
-        ->assertSee('Hutang diingati, bukti disimpan · iPromise')
+        ->assertSee('Hutang diingati, bukti disimpan · aqd')
         ->assertSee('Jangan lupa apa yang anda hutang')
         ->assertSee('termasuk yang rahsia')
         ->assertSee('tidak memerlukan akaun')
@@ -89,7 +89,7 @@ test('deletion policy explains the actual safety boundary in both locales', func
 });
 
 test('all legal pages use the current brand in both locales', function (string $page) {
-    $this->get(route('legal.'.$page))->assertOk()->assertSee('iPromise')->assertDontSee('Promise Tracker');
+    $this->get(route('legal.'.$page))->assertOk()->assertSee('aqd')->assertDontSee('Promise Tracker');
     $this->from(route('legal.'.$page))->get(route('locale.switch', ['locale' => 'ms']))->assertRedirect();
-    $this->get(route('legal.'.$page))->assertOk()->assertSee('iPromise')->assertDontSee('Promise Tracker');
+    $this->get(route('legal.'.$page))->assertOk()->assertSee('aqd')->assertDontSee('Promise Tracker');
 })->with(['privacy', 'terms', 'retention', 'deletion']);

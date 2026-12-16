@@ -1,12 +1,12 @@
 {
-    "name": "iPromise",
-    "short_name": "iPromise",
+    "name": "aqd",
+    "short_name": "aqd",
     "description": "Record what you owe and what others owe you, keep supporting evidence, and choose what to share.",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
     "background_color": "#fafafa",
-    "theme_color": "#18181b",
+    "theme_color": "#0F4035",
     "icons": [
         { "src": "/favicon.ico", "sizes": "any", "type": "image/x-icon" },
         { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }

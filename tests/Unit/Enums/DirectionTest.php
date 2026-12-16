@@ -1,9 +1,9 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\SubjectType;
 
-test('direction descriptions match the promise subject type', function (SubjectType $subjectType, Direction $direction, string $description) {
+test('direction descriptions match the record subject type', function (SubjectType $subjectType, Direction $direction, string $description) {
     expect($direction->descriptionFor($subjectType))->toBe($description);
 })->with([
     'money payable' => [SubjectType::Money, Direction::Payable, 'I need to pay them.'],

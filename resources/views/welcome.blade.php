@@ -9,13 +9,13 @@
     <meta property="og:site_name" content="{{ config('app.name') }}">
     <meta property="og:title" content="{{ __('welcome.title', ['app' => config('app.name')]) }}">
     <meta property="og:description" content="{{ __('welcome.meta_description') }}">
-    <meta property="og:image" content="{{ asset('images/promise-logo.png') }}">
+    <meta property="og:image" content="{{ asset('images/aqd-logo.png') }}">
     <meta property="og:image:alt" content="{{ config('app.name') }}">
     <meta property="og:locale" content="{{ app()->getLocale() === 'ms' ? 'ms_MY' : 'en_MY' }}">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="{{ __('welcome.title', ['app' => config('app.name')]) }}">
     <meta name="twitter:description" content="{{ __('welcome.meta_description') }}">
-    <meta name="twitter:image" content="{{ asset('images/promise-logo.png') }}">
+    <meta name="twitter:image" content="{{ asset('images/aqd-logo.png') }}">
     <meta name="twitter:image:alt" content="{{ config('app.name') }}">
     <title>{{ __('welcome.title', ['app' => config('app.name')]) }}</title>
 
@@ -491,7 +491,7 @@
     <header class="landing-nav">
         <div class="landing-container landing-nav-inner">
             <a class="landing-brand" href="{{ route('home') }}" aria-label="{{ __('welcome.brand_home', ['app' => config('app.name')]) }}">
-                <img class="landing-brand-mark" src="{{ asset('images/promise-logo.png') }}" alt="" aria-hidden="true">
+                <img class="landing-brand-mark" src="{{ asset('images/aqd-logo.png') }}" alt="" aria-hidden="true">
                 <span>{{ config('app.name') }}</span>
             </a>
             <nav class="landing-nav-links" aria-label="{{ __('welcome.primary_navigation') }}">
@@ -528,7 +528,7 @@
 
                 <div class="landing-preview-wrap" role="group" aria-label="{{ __('welcome.preview_aria') }}">
                     <div class="landing-preview">
-                        <div class="landing-window-bar"><span class="landing-preview-brand"><img src="{{ asset('images/promise-logo.png') }}" alt="" aria-hidden="true">{{ config('app.name') }}</span><span class="landing-preview-people" aria-label="{{ __('welcome.preview_people') }}"><i>A</i></span><span class="landing-preview-share">{{ __('welcome.preview_share') }}</span><span class="landing-preview-more" aria-hidden="true">•••</span></div>
+                        <div class="landing-window-bar"><span class="landing-preview-brand"><img src="{{ asset('images/aqd-logo.png') }}" alt="" aria-hidden="true">{{ config('app.name') }}</span><span class="landing-preview-people" aria-label="{{ __('welcome.preview_people') }}"><i>A</i></span><span class="landing-preview-share">{{ __('welcome.preview_share') }}</span><span class="landing-preview-more" aria-hidden="true">•••</span></div>
                         <div class="landing-record-heading"><span class="landing-record-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 11 9-7 9 7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10v10h13V10M9.5 20v-6h5v6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>{{ __('welcome.preview_record_title') }}</strong><small>{{ __('welcome.preview_updated') }}</small></span></div>
                         <div class="landing-preview-cards">
                             <div class="landing-preview-card landing-preview-card-pay"><span>{{ __('welcome.preview_you_owe') }}</span><strong>$120.00</strong></div>
@@ -632,7 +632,7 @@
 
     <footer class="landing-footer">
         <div class="landing-container landing-footer-inner">
-            <a class="landing-brand" href="{{ route('home') }}" aria-label="{{ __('welcome.brand_home', ['app' => config('app.name')]) }}"><img class="landing-brand-mark" src="{{ asset('images/promise-logo.png') }}" alt="" aria-hidden="true"><span>{{ config('app.name') }}</span></a>
+            <a class="landing-brand" href="{{ route('home') }}" aria-label="{{ __('welcome.brand_home', ['app' => config('app.name')]) }}"><img class="landing-brand-mark" src="{{ asset('images/aqd-logo.png') }}" alt="" aria-hidden="true"><span>{{ config('app.name') }}</span></a>
             <div class="landing-footer-links"><a href="#features">{{ __('welcome.nav_features') }}</a><a href="#how">{{ __('welcome.footer_how') }}</a><a href="#faq">{{ __('welcome.nav_faq') }}</a><a href="{{ route('legal.privacy') }}">{{ __('welcome.footer_privacy') }}</a><a href="{{ route('legal.terms') }}">{{ __('welcome.footer_terms') }}</a><a href="{{ route('legal.retention') }}">{{ __('welcome.footer_retention') }}</a><a href="{{ route('legal.deletion') }}">{{ __('welcome.footer_deletion') }}</a></div>
             <div class="landing-language-switch" role="group" aria-label="{{ __('welcome.language_switch') }}">
                 <a href="{{ route('locale.switch', ['locale' => 'en']) }}" lang="en" hreflang="en" class="{{ app()->getLocale() === 'en' ? 'is-active' : '' }}" @if (app()->getLocale() === 'en') aria-current="page" @endif>{{ __('welcome.language_english') }}</a>

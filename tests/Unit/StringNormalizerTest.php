@@ -1,9 +1,9 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\StringNormalizer;
+use App\Features\Aqd\Domain\StringNormalizer;
 
 test('string normalization preserves the shared input rules', function () {
-    expect(StringNormalizer::trimmed('  Promise  '))->toBe('Promise')
+    expect(StringNormalizer::trimmed('  Record  '))->toBe('Record')
         ->and(StringNormalizer::optionalTrimmed('  Note  '))->toBe('Note')
         ->and(StringNormalizer::optionalTrimmed(''))->toBeNull()
         ->and(StringNormalizer::uppercaseTrimmed(' myr '))->toBe('MYR')

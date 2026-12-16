@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Concerns\PasswordValidationRules;
+use App\Features\Aqd\Concerns\PasswordValidationRules;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;

@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
-use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
+use App\Features\Aqd\Domain\Enums\DueAdjustment;
+use App\Features\Aqd\Domain\Enums\RecurrenceFrequency;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;

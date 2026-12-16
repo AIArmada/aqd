@@ -1,18 +1,18 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact;
-use App\Features\PromiseTracker\Actions\Continuity\RequestLegacyAccess;
-use App\Features\PromiseTracker\Actions\Continuity\ResendTrustedContactVerification;
-use App\Features\PromiseTracker\Actions\Continuity\RevokeLegacyAccessRequest;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyLegacyAccessRequest;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyTrustedContact;
-use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
-use App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData;
-use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
-use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
-use App\Features\PromiseTracker\Models\TrustedContact;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ContinuityVerificationCode;
+use App\Features\Aqd\Actions\Continuity\NominateTrustedContact;
+use App\Features\Aqd\Actions\Continuity\RequestLegacyAccess;
+use App\Features\Aqd\Actions\Continuity\ResendTrustedContactVerification;
+use App\Features\Aqd\Actions\Continuity\RevokeLegacyAccessRequest;
+use App\Features\Aqd\Actions\Continuity\VerifyLegacyAccessRequest;
+use App\Features\Aqd\Actions\Continuity\VerifyTrustedContact;
+use App\Features\Aqd\Actions\Data\LegacyAccessRequestData;
+use App\Features\Aqd\Actions\Data\NominateTrustedContactData;
+use App\Features\Aqd\Actions\Data\ShareVerificationData;
+use App\Features\Aqd\Domain\Enums\TrustedContactStatus;
+use App\Features\Aqd\Models\TrustedContact;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Notifications\ContinuityVerificationCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;

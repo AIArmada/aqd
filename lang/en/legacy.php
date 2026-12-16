@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'iPromise Legacy continuity',
+    'title' => 'aqd Legacy continuity',
     'intro' => 'A trusted person can request access to the records the account holder chose to share for handover. Access is never granted automatically, and a nomination alone is not authorization.',
     'request_title' => 'Request handover access',
     'your_name' => 'Your full name',
@@ -22,10 +22,10 @@ return [
     'no_records' => 'No records have been marked for handover.',
     'shared_evidence' => 'Shared evidence',
     'download' => 'Download',
-    'verification_email_subject' => 'Your iPromise verification code',
+    'verification_email_subject' => 'Your aqd verification code',
     'verification_email_body' => 'Use code :code to confirm control of this email address for :context.',
     'verification_email_expiry' => 'This code expires in 10 minutes. If you did not request it, ignore this email.',
-    'legal_note' => 'Approval here records workspace authorization in iPromise only. Court, probate and executor authority are separate legal processes.',
+    'legal_note' => 'Approval here records workspace authorization in aqd only. Court, probate and executor authority are separate legal processes.',
     'package_title' => 'Encrypted handover package',
     'package_profile' => 'Workspace',
     'package_help' => 'Download an encrypted snapshot of the records you marked for handover. Anyone with this file and the passphrase can read it, so store both separately. There is no password recovery.',

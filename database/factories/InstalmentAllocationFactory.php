@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\Instalment;
-use App\Features\PromiseTracker\Models\InstalmentAllocation;
-use App\Features\PromiseTracker\Models\MoneyMovement;
+use App\Features\Aqd\Models\Instalment;
+use App\Features\Aqd\Models\InstalmentAllocation;
+use App\Features\Aqd\Models\MoneyMovement;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<InstalmentAllocation> */

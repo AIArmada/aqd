@@ -1,31 +1,30 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\DecryptHandoverPackage;
-use App\Features\PromiseTracker\Actions\Continuity\ExportEncryptedHandover;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\EntryPoints\Http\Controllers\HandoverPackageController;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Persistence\HandoverPackageCrypto;
+use App\Features\Aqd\Actions\Continuity\DecryptHandoverPackage;
+use App\Features\Aqd\Actions\Continuity\ExportEncryptedHandover;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Records\SetRecordHandoverDisclosure;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\EntryPoints\Http\Controllers\HandoverPackageController;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Persistence\HandoverPackageCrypto;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 
 pest()->use(RefreshDatabase::class);
 
 function handoverMarkedRecord(User $owner, string $partyName): Record
 {
     $profile = $owner->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => $partyName,
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -39,7 +38,7 @@ function handoverMarkedRecord(User $owner, string $partyName): Record
 function handoverEnvelope(array $overrides = []): array
 {
     $envelope = json_decode(app(HandoverPackageCrypto::class)->encrypt(
-        (string) json_encode(['format' => 'ipromise-handover-payload', 'version' => 1], JSON_THROW_ON_ERROR),
+        (string) json_encode(['format' => 'aqd-handover-payload', 'version' => 1], JSON_THROW_ON_ERROR),
         'correct horse battery staple',
     ), true, flags: JSON_THROW_ON_ERROR);
 
@@ -87,7 +86,7 @@ test('handover passphrase and package bounds are enforced in both directions', f
     expect(fn () => $crypto->decrypt(str_repeat('a', 25_000_001), 'correct horse battery staple'))
         ->toThrow(InvalidArgumentException::class);
 
-    $package = $crypto->encrypt((string) json_encode(['format' => 'ipromise-handover-payload', 'version' => 1, 'records' => [], 'profile' => ['name' => 'P', 'base_currency' => 'MYR', 'timezone' => 'Asia/Kuala_Lumpur']], JSON_THROW_ON_ERROR), 'correct horse battery staple');
+    $package = $crypto->encrypt((string) json_encode(['format' => 'aqd-handover-payload', 'version' => 1, 'records' => [], 'profile' => ['name' => 'P', 'base_currency' => 'MYR', 'timezone' => 'Asia/Kuala_Lumpur']], JSON_THROW_ON_ERROR), 'correct horse battery staple');
     $payload = app(DecryptHandoverPackage::class)->handle($package, 'correct horse battery staple');
     expect($payload['records'])->toBe([]);
 });
@@ -112,7 +111,7 @@ test('only the current profile owner can export an encrypted handover package', 
         ->toThrow(AuthorizationException::class);
 
     $result = $export->handle($owner, $profile, 'correct horse battery staple');
-    expect($result['contents'])->toContain('ipromise-handover');
+    expect($result['contents'])->toContain('aqd-handover');
 });
 
 test('handover export follows the current marked set and excludes unmarked records', function () {

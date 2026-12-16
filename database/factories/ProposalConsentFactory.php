@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\ShareVerificationLevel;
-use App\Features\PromiseTracker\Models\ProposalConsent;
-use App\Features\PromiseTracker\Models\RecordProposal;
+use App\Features\Aqd\Domain\Enums\ShareVerificationLevel;
+use App\Features\Aqd\Models\ProposalConsent;
+use App\Features\Aqd\Models\RecordProposal;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ProposalConsent> */

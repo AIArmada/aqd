@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<Attachment> */

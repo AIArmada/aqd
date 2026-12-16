@@ -2,7 +2,7 @@
 
 use AIArmada\Authz\Features\Authorization\Api\RoleAdministrationApi;
 use AIArmada\CommerceSupport\Data\RecordReference;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 
 pest()->use(RefreshDatabase::class);
 
-test('promise schema does not use floating point columns', function () {
+test('record schema does not use floating point columns', function () {
     $floatingPointColumns = DB::select(
         "select columns.table_name, columns.column_name, columns.data_type as column_type
         from information_schema.columns
@@ -32,7 +32,7 @@ test('money is stored as integer minor units and quantities use fixed precision'
         ->and(Schema::getColumnType('quantity_returns', 'quantity'))->toBe('numeric');
 });
 
-test('the schema contains only the from-scratch promise surface', function () {
+test('the schema contains only the from-scratch record surface', function () {
     foreach ([
         'obligation_terms',
         'payment_schedules',

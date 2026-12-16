@@ -14,7 +14,7 @@ return [
     'firm_reminder' => 'Hai :name, rekod saya menunjukkan baki :amount daripada anda untuk :purpose, dengan tarikh akhir :due. Sila maklumkan bila kita boleh menyelesaikannya.',
     'receipt_thanks' => 'Terima kasih, :name. Saya merekodkan penerimaan :amount pada :date untuk :purpose.',
     'forgiveness_notice' => 'Hai :name, rekod saya untuk :purpose menunjukkan catatan pengampunan :amount bertarikh :date. Bolehkah kita mengesahkan baki terkini?',
-    'share_invite' => 'Hai :name, sila semak rekod janji untuk :purpose: :share_url',
+    'share_invite' => 'Hai :name, sila semak rekod untuk :purpose: :share_url',
     'zero_balance' => 'tiada baki tertunggak',
     'payable_balance' => 'saya berhutang :amount kepada anda',
     'receivable_balance' => 'anda berhutang :amount kepada saya',

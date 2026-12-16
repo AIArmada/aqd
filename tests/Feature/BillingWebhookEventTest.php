@@ -1,11 +1,12 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
-use App\Features\PromiseTracker\Models\BillingEvent;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\EntitlementStatus;
+use App\Features\Aqd\Domain\Enums\EntitlementTier;
+use App\Features\Aqd\Models\BillingEvent;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\ProfileEntitlement;
+use App\Features\Aqd\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -34,14 +35,16 @@ function postBillingEvent(string $payload): TestResponse
 }
 
 beforeEach(function (): void {
-    config(['ipromise.billing.webhook_secret' => 'test-billing-secret']);
+    config(['aqd.billing.webhook_secret' => 'test-billing-secret']);
 });
 
 test('signed old activation replay after cancellation is recorded stale and does not reapply', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
 
-    postBillingEvent(billingEventPayload($profile, ['event_id' => 'evt-activate', 'sequence' => 1]))
+    $activationPayload = billingEventPayload($profile, ['event_id' => 'evt-activate', 'sequence' => 1]);
+
+    postBillingEvent($activationPayload)
         ->assertOk()->assertJson(['status' => 'applied']);
     postBillingEvent(billingEventPayload($profile, [
         'event_id' => 'evt-cancel',
@@ -53,9 +56,16 @@ test('signed old activation replay after cancellation is recorded stale and does
     expect(ProfileEntitlement::query()->where('financial_profile_id', $profile->getKey())->firstOrFail()->status)
         ->toBe(EntitlementStatus::Cancelled);
 
-    // Re-delivery of the original signed activation must not resurrect the entitlement.
-    postBillingEvent(billingEventPayload($profile, ['event_id' => 'evt-activate', 'sequence' => 1]))
-        ->assertOk()->assertJson(['status' => 'duplicate']);
+    // Re-delivery of the byte-identical signed activation must not resurrect
+    // the entitlement, even after the clock rolls over.
+    Carbon::setTestNow(now()->addSeconds(2));
+
+    try {
+        postBillingEvent($activationPayload)
+            ->assertOk()->assertJson(['status' => 'duplicate']);
+    } finally {
+        Carbon::setTestNow();
+    }
     expect(ProfileEntitlement::query()->where('financial_profile_id', $profile->getKey())->firstOrFail()->status)
         ->toBe(EntitlementStatus::Cancelled);
 

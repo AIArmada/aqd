@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
-use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
-use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
-use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\RecordProposal;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\ProposalKind;
+use App\Features\Aqd\Domain\Enums\ProposalOrigin;
+use App\Features\Aqd\Domain\Enums\ProposalStatus;
+use App\Features\Aqd\Domain\Queries\AgreementSnapshot;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\RecordProposal;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\App;
 

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\EvidenceProvenance;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;

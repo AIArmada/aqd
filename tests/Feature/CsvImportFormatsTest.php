@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
-use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\ImportCsvData;
+use App\Features\Aqd\Actions\Imports\ImportCsv;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +56,7 @@ class CsvImportFormatsTest extends TestCase
             app(ImportCsv::class)->handle($user, $profile, ImportCsvData::fromInput(['file' => $file]));
             self::fail('A file with both amount columns must be rejected.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.csv_header_invalid'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.csv_header_invalid'), $exception->errors()['file'][0]);
         }
     }
 
@@ -73,7 +73,7 @@ class CsvImportFormatsTest extends TestCase
             app(ImportCsv::class)->handle($user, $profile, ImportCsvData::fromInput(['file' => $file]));
             self::fail('Invalid dates must be returned as a row validation error.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.csv_row_date_invalid', ['row' => 2]), $exception->errors()['file'][0]);
+            self::assertSame(__('records.csv_row_date_invalid', ['row' => 2]), $exception->errors()['file'][0]);
         }
 
         $this->assertDatabaseCount('import_batches', 0);
@@ -84,13 +84,13 @@ class CsvImportFormatsTest extends TestCase
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
         $other = User::factory()->create();
-        $matching = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $matching = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Matching invoice',
             'purpose' => 'Matching invoice',
             'direction' => Direction::Payable->value,
             'amount' => '100.00',
         ], 'MYR'))->obligations->firstOrFail();
-        app(CreatePromise::class)->handle($other, $other->financialProfiles()->firstOrFail(), CreatePromiseData::fromInput([
+        app(CreateRecord::class)->handle($other, $other->financialProfiles()->firstOrFail(), CreateRecordData::fromInput([
             'partyName' => 'Other profile invoice',
             'purpose' => 'Other profile invoice',
             'direction' => Direction::Payable->value,

@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
-use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
-use App\Features\PromiseTracker\Models\ImportBatch;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\ImportCsvData;
+use App\Features\Aqd\Actions\Imports\ImportCsv;
+use App\Features\Aqd\Models\ImportBatch;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;

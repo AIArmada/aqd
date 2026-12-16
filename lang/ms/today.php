@@ -13,7 +13,7 @@ return [
     'receivables_note' => 'Wang yang terhutang kepada anda tidak semestinya tunai yang tersedia.',
     'capacity' => 'Kemampuan bayaran balik yang dirancang',
     'capacity_note' => 'Berdasarkan tempoh belanjawan, bukan baki bank yang disahkan atau baki tunai.',
-    'no_plan' => 'Tiada tempoh belanjawan semasa. Anda boleh merekod janji tanpa menyediakan pelan.',
+    'no_plan' => 'Tiada tempoh belanjawan semasa. Anda boleh menambah rekod tanpa menyediakan pelan.',
     'open_plan' => 'Buka pelan',
     'attention' => 'Memerlukan perhatian anda',
     'statement_proposals' => 'Cadangan penyata anda',

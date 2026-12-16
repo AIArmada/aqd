@@ -1,7 +1,7 @@
 <?php
 
-use App\Features\PromiseTracker\Models\Passkey;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\Passkey;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;

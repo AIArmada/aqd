@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\QuantitySubject;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\QuantitySubject;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<QuantitySubject> */

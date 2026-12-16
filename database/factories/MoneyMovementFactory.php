@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<MoneyMovement> */

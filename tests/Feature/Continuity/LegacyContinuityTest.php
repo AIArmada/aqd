@@ -1,46 +1,46 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\DecryptHandoverPackage;
-use App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact;
-use App\Features\PromiseTracker\Actions\Continuity\RequestLegacyAccess;
-use App\Features\PromiseTracker\Actions\Continuity\ReviewLegacyAccessRequest;
-use App\Features\PromiseTracker\Actions\Continuity\RevokeLegacyAccessRequest;
-use App\Features\PromiseTracker\Actions\Continuity\RevokeTrustedContact;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyLegacyAccessRequest;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyTrustedContact;
-use App\Features\PromiseTracker\Actions\Data\AddObligationData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
-use App\Features\PromiseTracker\Actions\Data\LegacyAccessRequestData;
-use App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData;
-use App\Features\PromiseTracker\Actions\Data\ReportSharePaymentData;
-use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
-use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
-use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Actions\Shares\ReportSharePayment;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
-use App\Features\PromiseTracker\Domain\Enums\VerificationLevel;
-use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
-use App\Features\PromiseTracker\Domain\Queries\PaymentReconciliation;
-use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Imports\Index as ImportsIndex;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\LegacyAccessRequest;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\TrustedContact;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ContinuityVerificationCode;
+use App\Features\Aqd\Actions\Continuity\DecryptHandoverPackage;
+use App\Features\Aqd\Actions\Continuity\NominateTrustedContact;
+use App\Features\Aqd\Actions\Continuity\RequestLegacyAccess;
+use App\Features\Aqd\Actions\Continuity\ReviewLegacyAccessRequest;
+use App\Features\Aqd\Actions\Continuity\RevokeLegacyAccessRequest;
+use App\Features\Aqd\Actions\Continuity\RevokeTrustedContact;
+use App\Features\Aqd\Actions\Continuity\VerifyLegacyAccessRequest;
+use App\Features\Aqd\Actions\Continuity\VerifyTrustedContact;
+use App\Features\Aqd\Actions\Data\AddObligationData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Data\ImportProfileExportData;
+use App\Features\Aqd\Actions\Data\LegacyAccessRequestData;
+use App\Features\Aqd\Actions\Data\NominateTrustedContactData;
+use App\Features\Aqd\Actions\Data\ReportSharePaymentData;
+use App\Features\Aqd\Actions\Data\ShareVerificationData;
+use App\Features\Aqd\Actions\Imports\ImportProfileExport;
+use App\Features\Aqd\Actions\Obligations\AddObligation;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Records\SetRecordHandoverDisclosure;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Actions\Shares\ReportSharePayment;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\LegacyAccessStatus;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\TrustedContactStatus;
+use App\Features\Aqd\Domain\Enums\VerificationLevel;
+use App\Features\Aqd\Domain\Queries\AgreementSnapshot;
+use App\Features\Aqd\Domain\Queries\PaymentReconciliation;
+use App\Features\Aqd\Domain\Queries\ProfileExport;
+use App\Features\Aqd\EntryPoints\Livewire\Imports\Index as ImportsIndex;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\LegacyAccessRequest;
+use App\Features\Aqd\Models\ProfileEntitlement;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\TrustedContact;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Notifications\ContinuityVerificationCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -85,10 +85,10 @@ function legacyVerifiedContact(User $owner, string $email = 'sister@example.test
     return $contact->fresh();
 }
 
-function legacyPromise(User $owner, string $partyName, bool $handover = false): Record
+function legacyRecord(User $owner, string $partyName, bool $handover = false): Record
 {
     $profile = $owner->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => $partyName,
         'direction' => Direction::Payable->value,
         'amount' => '75.00',
@@ -135,9 +135,9 @@ test('handover access requires documented authorization, independent review and 
     Notification::fake();
     $owner = User::factory()->create();
     $reviewer = User::factory()->create();
-    $sharedRecord = legacyPromise($owner, 'Handover Shared');
+    $sharedRecord = legacyRecord($owner, 'Handover Shared');
     app(SetRecordHandoverDisclosure::class)->handle($owner, $sharedRecord, true);
-    legacyPromise($owner, 'Never Shared');
+    legacyRecord($owner, 'Never Shared');
     $profile = $owner->financialProfiles()->firstOrFail();
     ProfileMember::query()->forceCreate([
         'profile_id' => $profile->getKey(),
@@ -208,7 +208,7 @@ test('approved handover access expires and revoking the contact revokes open req
         'accepted_at' => now(),
         'revoked_at' => null,
     ]);
-    legacyPromise($owner, 'Expiry Shared', true);
+    legacyRecord($owner, 'Expiry Shared', true);
 
     $contact = legacyVerifiedContact($owner);
     $request = app(RequestLegacyAccess::class)->handle($contact, LegacyAccessRequestData::fromInput([
@@ -235,7 +235,7 @@ test('approved handover access expires and revoking the contact revokes open req
 
 test('reconciliation lists reported payments awaiting confirmation and confirms them exactly once', function () {
     $owner = User::factory()->create();
-    $record = legacyPromise($owner, 'Recon Counterparty');
+    $record = legacyRecord($owner, 'Recon Counterparty');
     $obligation = $record->obligations()->sole();
     $second = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
         'direction' => Direction::Payable->value,
@@ -308,6 +308,7 @@ test('restored continuity and entitlement data never resurrects authority or pai
     $user = User::factory()->create();
     $contactId = (string) Str::uuid();
     $payload = [
+        'format' => 'aqd-profile-export',
         'version' => 3,
         'restorable' => true,
         'profile' => [
@@ -346,7 +347,7 @@ test('restored continuity and entitlement data never resurrects authority or pai
         'attachments' => [],
     ];
 
-    $zipPath = tempnam(sys_get_temp_dir(), 'promise-forged-restore-');
+    $zipPath = tempnam(sys_get_temp_dir(), 'record-forged-restore-');
     $zip = new ZipArchive;
     expect($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE))->toBeTrue();
     $zip->addFromString('export.json', (string) json_encode($payload, JSON_THROW_ON_ERROR));
@@ -378,9 +379,9 @@ test('handover package download requires an explicit owned profile', function ()
     ]);
     $otherProfile = $other->financialProfiles()->firstOrFail();
 
-    $firstRecord = legacyPromise($owner, 'First Profile Handover');
+    $firstRecord = legacyRecord($owner, 'First Profile Handover');
     app(SetRecordHandoverDisclosure::class)->handle($owner, $firstRecord, true);
-    $secondRecord = app(CreatePromise::class)->handle($owner, $secondProfile, CreatePromiseData::fromInput([
+    $secondRecord = app(CreateRecord::class)->handle($owner, $secondProfile, CreateRecordData::fromInput([
         'partyName' => 'Second Profile Handover',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -422,8 +423,8 @@ test('handover evidence is filtered to marked records before limiting', function
         'role' => MemberRole::Editor,
         'accepted_at' => now(),
     ]);
-    $marked = legacyPromise($owner, 'Evidence Marked Record', true);
-    $unmarked = legacyPromise($owner, 'Evidence Unmarked Record');
+    $marked = legacyRecord($owner, 'Evidence Marked Record', true);
+    $unmarked = legacyRecord($owner, 'Evidence Unmarked Record');
 
     $markedAttachment = Attachment::factory()->create([
         'profile_id' => $profile->getKey(),

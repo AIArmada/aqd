@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Features\Aqd\Actions\Parties;
+
+use App\Features\Aqd\Models\PaymentDestination;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Persistence\ActivityLogger;
+use App\Features\Aqd\Persistence\PartyWriteLock;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+final readonly class AttestPaymentDestination
+{
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly PartyWriteLock $partyWriteLock) {}
+
+    public function handle(User $user, PaymentDestination $destination): PaymentDestination
+    {
+        $destination->loadMissing('party.profile');
+        Gate::forUser($user)->authorize('managePaymentDestinations', $destination->party);
+
+        return DB::transaction(function () use ($user, $destination): PaymentDestination {
+            $party = $this->partyWriteLock->party($destination->party);
+            Gate::forUser($user)->authorize('managePaymentDestinations', $party);
+            $locked = PaymentDestination::query()->whereKey($destination->getKey())->where('party_id', $party->getKey())->lockForUpdate()->firstOrFail();
+            $party->loadMissing('profile');
+            $locked->setRelation('party', $party);
+            $locked->forceFill([
+                'attested_by' => $user->getKey(),
+                'attested_at' => now(),
+            ])->save();
+            $this->activityLogger->record($locked->party->profile, $user, $locked, 'payment_destination_attested');
+
+            return $locked->refresh();
+        });
+    }
+}

@@ -27,7 +27,7 @@
                     <h3 class="font-medium">{{ $record['title'] }}</h3>
                     @forelse ($record['obligations'] as $obligation)
                         <div class="mt-3 border-l-2 border-gray-300 pl-3 dark:border-gray-600">
-                            <p class="text-sm">{{ $obligation['title'] }} · {{ __('staff.directions.'.$obligation['direction']) }} · {{ __('promises.statuses.'.$obligation['status']) }}</p>
+                            <p class="text-sm">{{ $obligation['title'] }} · {{ __('staff.directions.'.$obligation['direction']) }} · {{ __('records.statuses.'.$obligation['status']) }}</p>
                             @if ($obligation['quantity_subject'])
                                 <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
                                     {{ __('staff.quantity_subject') }} · {{ __('staff.description') }}: {{ $obligation['quantity_subject']['description'] }} · {{ __('staff.unit') }}: {{ $obligation['quantity_subject']['unit'] }} · {{ __('staff.total_quantity') }}: {{ $obligation['quantity_subject']['total_quantity'] }} · {{ __('staff.fractionable') }}: {{ $obligation['quantity_subject']['fractionable'] ? __('staff.yes') : __('staff.no') }}
@@ -35,7 +35,7 @@
                             @endif
                             @foreach ($obligation['movements'] as $movement)
                                 <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
-                                    {{ __('promises.money_entries.'.$movement['entry']) }} · {{ $movement['amount'] }} · {{ __('staff.movement_statuses.'.$movement['status']) }} · {{ $movement['occurred_on'] }}
+                                    {{ __('records.money_entries.'.$movement['entry']) }} · {{ $movement['amount'] }} · {{ __('staff.movement_statuses.'.$movement['status']) }} · {{ $movement['occurred_on'] }}
                                 </p>
                             @endforeach
                             @foreach ($obligation['quantity_returns'] as $quantityReturn)

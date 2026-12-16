@@ -2,18 +2,18 @@
 
 use AIArmada\Addressing\Features\Geography\Api\AreaReferenceReader;
 use AIArmada\Addressing\Features\Geography\Models\AddressCountry;
-use App\Features\PromiseTracker\Actions\Data\CreateApiTokenData;
-use App\Features\PromiseTracker\Actions\Data\UpdateFinancialProfileData;
-use App\Features\PromiseTracker\Actions\Profiles\CreateApiToken;
-use App\Features\PromiseTracker\Actions\Profiles\RevokeApiToken;
-use App\Features\PromiseTracker\Actions\Profiles\UpdateFinancialProfile;
-use App\Features\PromiseTracker\Domain\Enums\ApiTokenAbility;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Settings as ProfileSettings;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Tokens as ProfileTokens;
-use App\Features\PromiseTracker\Models\ApiToken;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateApiTokenData;
+use App\Features\Aqd\Actions\Data\UpdateFinancialProfileData;
+use App\Features\Aqd\Actions\Profiles\CreateApiToken;
+use App\Features\Aqd\Actions\Profiles\RevokeApiToken;
+use App\Features\Aqd\Actions\Profiles\UpdateFinancialProfile;
+use App\Features\Aqd\Domain\Enums\ApiTokenAbility;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\EntryPoints\Livewire\Profiles\Settings as ProfileSettings;
+use App\Features\Aqd\EntryPoints\Livewire\Profiles\Tokens as ProfileTokens;
+use App\Features\Aqd\Models\ApiToken;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -80,7 +80,7 @@ test('the profile switcher lists accessible profiles and changes only the route 
         'is_archived' => false,
     ]);
 
-    $response = $this->actingAs($user)->get(route('promises.index', $firstProfile));
+    $response = $this->actingAs($user)->get(route('records.index', $firstProfile));
 
     $response->assertOk()
         ->assertSee($firstProfile->name)
@@ -129,7 +129,7 @@ test('token management shows a secret once and revoking it invalidates the token
     $component->call('revoke', $token->getKey())->assertHasNoErrors();
     $this->assertDatabaseMissing('api_tokens', ['id' => $token->getKey()]);
     $this->withHeader('Authorization', 'Bearer '.$plainToken)
-        ->getJson('/api/v1/promises')
+        ->getJson('/api/v1/records')
         ->assertUnauthorized();
 });
 
@@ -150,9 +150,9 @@ test('tokens cannot be revoked through another profile', function () {
 
 test('new profile market defaults are deployment configuration and not inferred from language', function () {
     config([
-        'ipromise.defaults.country' => 'JP',
-        'ipromise.defaults.currency' => 'JPY',
-        'ipromise.defaults.timezone' => 'Asia/Tokyo',
+        'aqd.defaults.country' => 'JP',
+        'aqd.defaults.currency' => 'JPY',
+        'aqd.defaults.timezone' => 'Asia/Tokyo',
     ]);
 
     $user = User::factory()->create();

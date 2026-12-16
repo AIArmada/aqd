@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\ExchangeRate;
-use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\Aqd\Models\ExchangeRate;
+use App\Features\Aqd\Models\FinancialProfile;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ExchangeRate> */

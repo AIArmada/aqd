@@ -1,48 +1,48 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\ActivateObligationData;
-use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
-use App\Features\PromiseTracker\Actions\Data\AddObligationData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
-use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
-use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
-use App\Features\PromiseTracker\Actions\Money\GenerateCharges;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Money\VoidMovement;
-use App\Features\PromiseTracker\Actions\Obligations\ActivateObligation;
-use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
-use App\Features\PromiseTracker\Actions\Obligations\GenerateOccurrences;
-use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
-use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Plans\GeneratePlan;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
-use App\Features\PromiseTracker\Domain\Enums\PartyKind;
-use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
-use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
-use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
-use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
-use App\Features\PromiseTracker\Domain\Queries\CashFlowForecast;
-use App\Features\PromiseTracker\Domain\Queries\ChargeAccrualHistory;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
-use App\Features\PromiseTracker\Domain\Queries\PartyExposure;
-use App\Features\PromiseTracker\Domain\Queries\PreLendingAssessment;
-use App\Features\PromiseTracker\Models\BudgetIncomeEvent;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\ActivateObligationData;
+use App\Features\Aqd\Actions\Data\AddBudgetIncomeData;
+use App\Features\Aqd\Actions\Data\AddObligationData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Data\SetObligationSharesData;
+use App\Features\Aqd\Actions\Data\VoidMovementData;
+use App\Features\Aqd\Actions\Money\ConfirmProposedMovement;
+use App\Features\Aqd\Actions\Money\GenerateCharges;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Money\VoidMovement;
+use App\Features\Aqd\Actions\Obligations\ActivateObligation;
+use App\Features\Aqd\Actions\Obligations\AddObligation;
+use App\Features\Aqd\Actions\Obligations\GenerateOccurrences;
+use App\Features\Aqd\Actions\Obligations\SetObligationShares;
+use App\Features\Aqd\Actions\Plans\AddBudgetIncome;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Plans\GeneratePlan;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\ObligationKind;
+use App\Features\Aqd\Domain\Enums\PartyKind;
+use App\Features\Aqd\Domain\Enums\PartyStatus;
+use App\Features\Aqd\Domain\Enums\PlanStatus;
+use App\Features\Aqd\Domain\Enums\PlanStrategy;
+use App\Features\Aqd\Domain\Planning\CashFlowOptions;
+use App\Features\Aqd\Domain\Queries\CashFlowForecast;
+use App\Features\Aqd\Domain\Queries\ChargeAccrualHistory;
+use App\Features\Aqd\Domain\Queries\OutstandingBalance;
+use App\Features\Aqd\Domain\Queries\PartyExposure;
+use App\Features\Aqd\Domain\Queries\PreLendingAssessment;
+use App\Features\Aqd\Models\BudgetIncomeEvent;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationChargeTerm;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -50,10 +50,10 @@ use Illuminate\Validation\ValidationException;
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function fiPromise(User $user, string $party, string $amount, ?string $dueOn = null, array $extra = [], string $currency = 'MYR'): array
+function faqd(User $user, string $party, string $amount, ?string $dueOn = null, array $extra = [], string $currency = 'MYR'): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput(array_merge([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput(array_merge([
         'partyName' => $party,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -94,7 +94,7 @@ function fiParty(FinancialProfile $profile, string $name): Party
 
 test('writer rejects cross-currency movements and accidental overpayment but records explicit overpayment', function () {
     $user = User::factory()->create();
-    [, $obligation] = fiPromise($user, 'Lender', '100.00');
+    [, $obligation] = faqd($user, 'Lender', '100.00');
     $today = fiToday($user)->toDateString();
     $writer = app(RecordMoneyMovement::class);
 
@@ -116,7 +116,7 @@ test('writer rejects cross-currency movements and accidental overpayment but rec
 
 test('confirmation rechecks currency and balance under the record lock', function () {
     $user = User::factory()->create();
-    [, $obligation] = fiPromise($user, 'Lender', '100.00');
+    [, $obligation] = faqd($user, 'Lender', '100.00');
     $today = fiToday($user)->toDateString();
     $writer = app(RecordMoneyMovement::class);
 
@@ -149,7 +149,7 @@ test('confirmation rechecks currency and balance under the record lock', functio
 
 test('forecast counts beyond-horizon instalments exactly once and caps schedules at the balance', function () {
     $user = User::factory()->create();
-    [, $obligation] = fiPromise($user, 'Scheduled', '100.00', fiToday($user)->addDays(90)->toDateString());
+    [, $obligation] = faqd($user, 'Scheduled', '100.00', fiToday($user)->addDays(90)->toDateString());
     $obligation->instalments()->createMany([
         ['sequence' => 1, 'due_on' => fiToday($user)->subDay()->toDateString(), 'amount_minor' => 2000, 'currency' => 'MYR', 'paid_minor' => 0],
         ['sequence' => 2, 'due_on' => fiToday($user)->addDays(5)->toDateString(), 'amount_minor' => 1500, 'currency' => 'MYR', 'paid_minor' => 0],
@@ -182,7 +182,7 @@ test('forecast minimum balance and feasibility agree when income arrives on day 
 
 test('forecast never duplicates other-currency instalments or balances', function () {
     $user = User::factory()->create();
-    [, $obligation] = fiPromise($user, 'Mixed ledger', '100.00', fiToday($user)->addDays(2)->toDateString());
+    [, $obligation] = faqd($user, 'Mixed ledger', '100.00', fiToday($user)->addDays(2)->toDateString());
     $obligation->instalments()->createMany([
         ['sequence' => 1, 'due_on' => fiToday($user)->addDays(2)->toDateString(), 'amount_minor' => 10000, 'currency' => 'USD', 'paid_minor' => 0],
     ]);
@@ -205,7 +205,7 @@ test('forecast never duplicates other-currency instalments or balances', functio
 test('forecast integrates ungenerated recurrence without double-counting generated occurrences', function () {
     $user = User::factory()->create();
     $today = fiToday($user);
-    [, $parent] = fiPromise($user, 'Landlord', '1200.00', null, [
+    [, $parent] = faqd($user, 'Landlord', '1200.00', null, [
         'kind' => ObligationKind::Recurring->value,
         'recurrenceFrequency' => 'monthly',
         'recurrenceInterval' => 1,
@@ -232,8 +232,8 @@ test('forecast integrates ungenerated recurrence without double-counting generat
 test('forecast separates unactivated guarantees and conditional amounts from payable commitments', function () {
     $user = User::factory()->create();
     $today = fiToday($user);
-    [, $guarantee] = fiPromise($user, 'Guaranteed seller', '200.00', $today->addDays(2)->toDateString(), ['kind' => ObligationKind::Contingent->value]);
-    [, $conditional] = fiPromise($user, 'Conditional seller', '150.00', $today->addDays(2)->toDateString(), [
+    [, $guarantee] = faqd($user, 'Guaranteed seller', '200.00', $today->addDays(2)->toDateString(), ['kind' => ObligationKind::Contingent->value]);
+    [, $conditional] = faqd($user, 'Conditional seller', '150.00', $today->addDays(2)->toDateString(), [
         'kind' => ObligationKind::Conditional->value,
         'activationNote' => 'Activates on default.',
     ]);
@@ -274,9 +274,9 @@ test('forecast income reduction uses exact bounded arithmetic at the integer lim
 test('pre-lending counts only commitments due within the horizon and separates guarantees', function () {
     $user = User::factory()->create();
     $today = fiToday($user);
-    fiPromise($user, 'Future lender', '400.00', $today->addDays(20)->toDateString());
-    fiPromise($user, 'Undated lender', '100.00', null);
-    fiPromise($user, 'Guaranteed seller', '250.00', $today->addDay()->toDateString(), ['kind' => ObligationKind::Contingent->value]);
+    faqd($user, 'Future lender', '400.00', $today->addDays(20)->toDateString());
+    faqd($user, 'Undated lender', '100.00', null);
+    faqd($user, 'Guaranteed seller', '250.00', $today->addDay()->toDateString(), ['kind' => ObligationKind::Contingent->value]);
     $period = fiBudget($user, '2000', '500', '100');
 
     $short = app(PreLendingAssessment::class)->assess($user, $period, 10000000, 10000, 7);
@@ -305,7 +305,7 @@ test('percentage share exposures keep an immutable baseline when another party p
     $profile = $user->financialProfiles()->firstOrFail();
     $amir = fiParty($profile, 'FiAmir');
     $bala = fiParty($profile, 'FiBala');
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyId' => $amir->getKey(),
         'partyName' => 'FiAmir',
         'direction' => Direction::Payable->value,
@@ -343,7 +343,7 @@ test('recurrence occurrence share exposures stay independent across occurrences'
     $today = fiToday($user);
     $amir = fiParty($profile, 'OccAmir');
     $bala = fiParty($profile, 'OccBala');
-    [, $parent] = fiPromise($user, 'OccLandlord', '100.00', null, [
+    [, $parent] = faqd($user, 'OccLandlord', '100.00', null, [
         'visibility' => 'shared',
         'kind' => ObligationKind::Recurring->value,
         'recurrenceFrequency' => 'monthly',
@@ -388,7 +388,7 @@ test('budget income and obligation creation replay under stable submission keys'
             'amount' => '43.00',
         ], 'MYR'), 'income-key-1'))->toThrow(ValidationException::class);
 
-    [, $unused] = fiPromise($user, 'Idempotent parts', '10.00');
+    [, $unused] = faqd($user, 'Idempotent parts', '10.00');
     $record = $unused->record;
     $obligationData = AddObligationData::fromInput(['direction' => Direction::Payable->value, 'amount' => '5.00'], 'MYR');
 
@@ -403,7 +403,7 @@ test('charge frontier follows window_end and voiding a confirmed accrual does no
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    [, $obligation] = fiPromise($user, 'Frontier lender', '100.00', '2026-01-31');
+    [, $obligation] = faqd($user, 'Frontier lender', '100.00', '2026-01-31');
     $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
     ObligationChargeTerm::factory()->create([
         'obligation_id' => $obligation->getKey(),
@@ -438,7 +438,7 @@ test('zero-amount accrual windows do not advance the charge frontier', function 
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    [, $obligation] = fiPromise($user, 'Tiny principal', '0.01', null);
+    [, $obligation] = faqd($user, 'Tiny principal', '0.01', null);
     $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
     $terms = ObligationChargeTerm::factory()->create([
         'obligation_id' => $obligation->getKey(),
@@ -465,7 +465,7 @@ test('zero-amount accrual windows do not advance the charge frontier', function 
 
 test('plan generation reports infeasible when contractual minimums exceed capacity', function () {
     $user = User::factory()->create();
-    fiPromise($user, 'Big due debt', '150.00', fiToday($user)->addDays(3)->toDateString());
+    faqd($user, 'Big due debt', '150.00', fiToday($user)->addDays(3)->toDateString());
     $period = fiBudget($user, '100.00');
 
     $plan = app(GeneratePlan::class)->handle($user, $period, PlanStrategy::DueDate);

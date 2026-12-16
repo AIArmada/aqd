@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\PlanAllocation;
-use App\Features\PromiseTracker\Models\RepaymentPlan;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\PlanAllocation;
+use App\Features\Aqd\Models\RepaymentPlan;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<PlanAllocation> */

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\PlanStatus;
-use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\RepaymentPlan;
+use App\Features\Aqd\Domain\Enums\PlanStatus;
+use App\Features\Aqd\Domain\Enums\PlanStrategy;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\RepaymentPlan;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<RepaymentPlan> */

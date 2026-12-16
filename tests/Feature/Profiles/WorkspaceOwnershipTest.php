@@ -1,32 +1,32 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\ChangeMemberRoleData;
-use App\Features\PromiseTracker\Actions\Data\CreateApiTokenData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Data\InviteMemberData;
-use App\Features\PromiseTracker\Actions\Data\SetExchangeRateData;
-use App\Features\PromiseTracker\Actions\Profiles\AcceptWorkspaceOwnership;
-use App\Features\PromiseTracker\Actions\Profiles\ChangeMemberRole;
-use App\Features\PromiseTracker\Actions\Profiles\CreateApiToken;
-use App\Features\PromiseTracker\Actions\Profiles\InviteMember;
-use App\Features\PromiseTracker\Actions\Profiles\OfferWorkspaceOwnership;
-use App\Features\PromiseTracker\Actions\Profiles\RecoverPrivateWorkspace;
-use App\Features\PromiseTracker\Actions\Profiles\RevokeApiToken;
-use App\Features\PromiseTracker\Actions\Profiles\SetExchangeRate;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Members\Index;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Memberships;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Tokens;
-use App\Features\PromiseTracker\Models\ApiToken;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\ProfileOwnershipOffer;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Services\ProfileAccess;
+use App\Features\Aqd\Actions\Data\ChangeMemberRoleData;
+use App\Features\Aqd\Actions\Data\CreateApiTokenData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Data\InviteMemberData;
+use App\Features\Aqd\Actions\Data\SetExchangeRateData;
+use App\Features\Aqd\Actions\Profiles\AcceptWorkspaceOwnership;
+use App\Features\Aqd\Actions\Profiles\ChangeMemberRole;
+use App\Features\Aqd\Actions\Profiles\CreateApiToken;
+use App\Features\Aqd\Actions\Profiles\InviteMember;
+use App\Features\Aqd\Actions\Profiles\OfferWorkspaceOwnership;
+use App\Features\Aqd\Actions\Profiles\RecoverPrivateWorkspace;
+use App\Features\Aqd\Actions\Profiles\RevokeApiToken;
+use App\Features\Aqd\Actions\Profiles\SetExchangeRate;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\EntryPoints\Livewire\Members\Index;
+use App\Features\Aqd\EntryPoints\Livewire\Profiles\Memberships;
+use App\Features\Aqd\EntryPoints\Livewire\Profiles\Tokens;
+use App\Features\Aqd\Models\ApiToken;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\ProfileOwnershipOffer;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Services\ProfileAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +45,7 @@ test('two password-confirmed members transfer ownership without transferring pri
         'user_id' => $recipient->getKey(),
         'role' => MemberRole::Editor,
     ]);
-    $make = fn (string $name, RecordVisibility $visibility) => app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $make = fn (string $name, RecordVisibility $visibility) => app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => $name,
         'direction' => Direction::Payable->value,
         'amount' => '12.34',
@@ -95,9 +95,9 @@ test('two password-confirmed members transfer ownership without transferring pri
         ->and($owner->financialProfiles()->count())->toBe(1)
         ->and(app(ProfileAccess::class)->role($owner, $profile))->toBeNull()
         ->and(app(ProfileAccess::class)->role($recipient, $profile))->toBe(MemberRole::Owner);
-    $this->actingAs($owner)->get(route('promises.show', [$profile, $shared]))->assertNotFound();
-    $this->actingAs($recipient)->get(route('promises.show', [$profile, $shared]))->assertOk();
-    $this->get(route('promises.show', [$profile, $private]))->assertNotFound();
+    $this->actingAs($owner)->get(route('records.show', [$profile, $shared]))->assertNotFound();
+    $this->actingAs($recipient)->get(route('records.show', [$profile, $shared]))->assertOk();
+    $this->get(route('records.show', [$profile, $private]))->assertNotFound();
     $destination = app(RecoverPrivateWorkspace::class)->handle($owner, $oldMember->getKey());
     expect($private->fresh()->profile_id)->toBe($destination->getKey())
         ->and($private->fresh()->created_by)->toBe($owner->getKey())

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\RecordShare;
-use App\Features\PromiseTracker\Models\RecordShareAccountLink;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\RecordShare;
+use App\Features\Aqd\Models\RecordShareAccountLink;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

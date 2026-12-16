@@ -1,30 +1,30 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Obligations\DisputeObligation;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Queries\PlanInsights;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Obligations\DisputeObligation;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Queries\PlanInsights;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function piPromise(User $user, string $party, string $amount, ?string $dueOn): array
+function paqd(User $user, string $party, string $amount, ?string $dueOn): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $party,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -57,7 +57,7 @@ function piBudget(User $user): BudgetPeriod
 test('insights separate repaid principal from new debts and charges', function () {
     $user = User::factory()->create();
     $today = piToday($user);
-    [, $obligation] = piPromise($user, 'Lender', '500.00', $today->addDays(10)->toDateString());
+    [, $obligation] = paqd($user, 'Lender', '500.00', $today->addDays(10)->toDateString());
     app(RecordMoneyMovement::class)->handle($user, $obligation, RecordMovementData::settlement(15000, 'MYR', $today->toDateString()));
     MoneyMovement::factory()->create([
         'obligation_id' => $obligation->getKey(),
@@ -80,11 +80,11 @@ test('insights separate repaid principal from new debts and charges', function (
 test('insights surface upcoming payments with overdue flags', function () {
     $user = User::factory()->create();
     $today = piToday($user);
-    [, $obligation] = piPromise($user, 'Scheduled lender', '100.00', $today->addDays(90)->toDateString());
+    [, $obligation] = paqd($user, 'Scheduled lender', '100.00', $today->addDays(90)->toDateString());
     $obligation->instalments()->create([
         'sequence' => 1, 'due_on' => $today->subDay(), 'amount_minor' => 2000, 'currency' => 'MYR', 'paid_minor' => 0,
     ]);
-    piPromise($user, 'Soon lender', '50.00', $today->addDays(2)->toDateString());
+    paqd($user, 'Soon lender', '50.00', $today->addDays(2)->toDateString());
     $period = piBudget($user);
 
     $upcoming = app(PlanInsights::class)->forPeriod($user, $period)['upcoming'];
@@ -101,7 +101,7 @@ test('insights count stale, proposed and disputed items separately', function ()
     $profile = $user->financialProfiles()->firstOrFail();
     $staleRecord = Record::factory()->create(['profile_id' => $profile->getKey(), 'created_by' => $user->getKey()]);
     Obligation::factory()->create(['record_id' => $staleRecord->getKey(), 'due_on' => $today->toDateString()]);
-    [, $proposed] = piPromise($user, 'Proposed lender', '60.00', $today->addDays(3)->toDateString());
+    [, $proposed] = paqd($user, 'Proposed lender', '60.00', $today->addDays(3)->toDateString());
     MoneyMovement::factory()->proposed()->create([
         'obligation_id' => $proposed->getKey(),
         'entry' => MoneyEntry::Payment,
@@ -109,7 +109,7 @@ test('insights count stale, proposed and disputed items separately', function ()
         'currency' => 'MYR',
         'recorded_by' => $user->getKey(),
     ]);
-    [, $disputed] = piPromise($user, 'Disputed lender', '70.00', $today->addDays(3)->toDateString());
+    [, $disputed] = paqd($user, 'Disputed lender', '70.00', $today->addDays(3)->toDateString());
     app(DisputeObligation::class)->handle($user, $disputed);
     $period = piBudget($user);
 

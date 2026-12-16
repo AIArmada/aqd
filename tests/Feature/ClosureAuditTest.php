@@ -1,47 +1,47 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact;
-use App\Features\PromiseTracker\Actions\Continuity\ResendTrustedContactVerification;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyTrustedContact;
-use App\Features\PromiseTracker\Actions\Data\AddObligationData;
-use App\Features\PromiseTracker\Actions\Data\AllocateCaptureRowData;
-use App\Features\PromiseTracker\Actions\Data\AssignImportRowData;
-use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
-use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
-use App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData;
-use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
-use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
-use App\Features\PromiseTracker\Actions\Imports\AllocateCaptureRow;
-use App\Features\PromiseTracker\Actions\Imports\AssignImportRow;
-use App\Features\PromiseTracker\Actions\Imports\ConfirmImportRow;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureFromExtraction;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
-use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
-use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Actions\Shares\RequestShareVerification;
-use App\Features\PromiseTracker\Actions\Shares\VerifyShareVerification;
-use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\EvidenceProvenance;
-use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
-use App\Features\PromiseTracker\EntryPoints\Http\Controllers\BillingWebhookController;
-use App\Features\PromiseTracker\Models\ActivityEntry;
-use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\PartyContact;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ShareVerificationCode;
+use App\Features\Aqd\Actions\Continuity\NominateTrustedContact;
+use App\Features\Aqd\Actions\Continuity\ResendTrustedContactVerification;
+use App\Features\Aqd\Actions\Continuity\VerifyTrustedContact;
+use App\Features\Aqd\Actions\Data\AddObligationData;
+use App\Features\Aqd\Actions\Data\AllocateCaptureRowData;
+use App\Features\Aqd\Actions\Data\AssignImportRowData;
+use App\Features\Aqd\Actions\Data\AttachEvidenceData;
+use App\Features\Aqd\Actions\Data\CaptureItemData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Data\ImportCsvData;
+use App\Features\Aqd\Actions\Data\NominateTrustedContactData;
+use App\Features\Aqd\Actions\Data\ShareVerificationData;
+use App\Features\Aqd\Actions\Evidence\AttachEvidence;
+use App\Features\Aqd\Actions\Imports\AllocateCaptureRow;
+use App\Features\Aqd\Actions\Imports\AssignImportRow;
+use App\Features\Aqd\Actions\Imports\ConfirmImportRow;
+use App\Features\Aqd\Actions\Imports\CreateCaptureFromExtraction;
+use App\Features\Aqd\Actions\Imports\CreateCaptureItem;
+use App\Features\Aqd\Actions\Imports\ImportCsv;
+use App\Features\Aqd\Actions\Obligations\AddObligation;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Actions\Shares\RequestShareVerification;
+use App\Features\Aqd\Actions\Shares\VerifyShareVerification;
+use App\Features\Aqd\Domain\Attachments\EvidenceScanner;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\CaptureSource;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\EvidenceProvenance;
+use App\Features\Aqd\Domain\Enums\ImportRowStatus;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\EntryPoints\Http\Controllers\BillingWebhookController;
+use App\Features\Aqd\Models\ActivityEntry;
+use App\Features\Aqd\Models\ObligationChargeTerm;
+use App\Features\Aqd\Models\PartyContact;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Notifications\ShareVerificationCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -53,11 +53,11 @@ use Illuminate\Validation\ValidationException;
 
 pest()->use(RefreshDatabase::class);
 
-function closurePromise(User $owner, string $partyName = 'Closure Counterparty', string $amount = '100.00'): Record
+function closureRecord(User $owner, string $partyName = 'Closure Counterparty', string $amount = '100.00'): Record
 {
     $profile = $owner->financialProfiles()->firstOrFail();
 
-    return app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    return app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => $partyName,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -66,7 +66,7 @@ function closurePromise(User $owner, string $partyName = 'Closure Counterparty',
 
 function closureFakeAvClean(): void
 {
-    config(['ipromise.av.enabled' => true]);
+    config(['aqd.av.enabled' => true]);
     app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
     {
         public function scan(string $path, ?string $mime): QuarantineStatus
@@ -78,7 +78,7 @@ function closureFakeAvClean(): void
 
 test('subject currency inference parses retained amount_major so confirmation is unblocked', function () {
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $obligation = $record->obligations()->sole();
     $profile = $record->profile;
 
@@ -105,7 +105,7 @@ test('subject currency inference parses retained amount_major so confirmation is
 
 test('possible duplicate flag is re-evaluated against the assigned obligation', function () {
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $first = $record->obligations()->sole();
     $second = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
         'direction' => Direction::Payable->value,
@@ -148,7 +148,7 @@ test('confirming an extracted capture promotes its original onto the movement', 
     Storage::fake('private');
     closureFakeAvClean();
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $obligation = $record->obligations()->sole();
     $profile = $record->profile;
     $pdf = "%PDF-1.4\n1 0 obj\n<< /Length 60 >>\nstream\nBT (2026-03-01 MYR 30.00 Promoted receipt REF PROMO-1) Tj ET\nendstream\n%%EOF";
@@ -178,7 +178,7 @@ test('allocating a split capture promotes the original onto the first movement o
     Storage::fake('private');
     closureFakeAvClean();
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $first = $record->obligations()->sole();
     $second = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
         'direction' => Direction::Payable->value,
@@ -223,7 +223,7 @@ test('identical CSV file from a second uploader creates their own batch and rows
 test('same-parent duplicate attach updates requested category sharing and provenance explicitly', function () {
     Storage::fake('private');
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $bytes = "%PDF-1.4\nidentical bytes\n%%EOF";
 
     $first = app(AttachEvidence::class)->handle($owner, $record, AttachEvidenceData::fromInput([
@@ -280,7 +280,7 @@ test('trusted contact resend preserves attempts within the window and caps resen
 test('share OTP wrong-code exhaustion persists across attempts', function () {
     Notification::fake();
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $party = $record->counterparties()->firstOrFail();
     PartyContact::query()->create([
         'party_id' => $party->getKey(),
@@ -325,7 +325,7 @@ test('scheduler-generated charges carry no user recorder and a scheduler origin'
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false, 'timezone' => 'UTC'])->save();
-    $record = closurePromise($owner, 'Scheduler Charges');
+    $record = closureRecord($owner, 'Scheduler Charges');
     $obligation = $record->obligations()->sole();
     ObligationChargeTerm::factory()->create([
         'obligation_id' => $obligation->getKey(),
@@ -356,7 +356,7 @@ test('scheduler-generated charges carry no user recorder and a scheduler origin'
 
 test('concurrent billing webhook deliveries apply exactly once', function () {
     expect(function_exists('pcntl_fork'))->toBeTrue('pcntl is required for the parallel delivery test.');
-    config(['ipromise.billing.webhook_secret' => 'parallel-secret']);
+    config(['aqd.billing.webhook_secret' => 'parallel-secret']);
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $payload = json_encode([
@@ -410,7 +410,7 @@ test('concurrent billing webhook deliveries apply exactly once', function () {
 test('share verification rotates the session only on success and grants no access on failure', function () {
     Notification::fake();
     $owner = User::factory()->create();
-    $record = closurePromise($owner);
+    $record = closureRecord($owner);
     $party = $record->counterparties()->firstOrFail();
     PartyContact::query()->create([
         'party_id' => $party->getKey(),

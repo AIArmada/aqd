@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;

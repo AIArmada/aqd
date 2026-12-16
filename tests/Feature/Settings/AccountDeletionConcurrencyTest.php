@@ -1,14 +1,14 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Auth\DeleteUserAccount;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Queries\AccountDeletionReadiness;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,7 @@ pest()->use(DatabaseMigrations::class);
 test('locked deletion readiness protects the owned record party and obligation graph until transaction completion', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Deletion lock boundary',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',

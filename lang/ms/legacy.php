@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'title' => 'Kontinuiti Legasi iPromise',
+    'title' => 'Kontinuiti Legasi aqd',
     'intro' => 'Orang kepercayaan boleh meminta akses kepada rekod yang dipilih pemegang akaun untuk penyerahan. Akses tidak pernah diberikan secara automatik, dan pencalonan sahaja bukan kebenaran.',
     'request_title' => 'Minta akses penyerahan',
     'your_name' => 'Nama penuh anda',
@@ -22,10 +22,10 @@ return [
     'no_records' => 'Tiada rekod ditandakan untuk penyerahan.',
     'shared_evidence' => 'Bukti dikongsi',
     'download' => 'Muat turun',
-    'verification_email_subject' => 'Kod pengesahan iPromise anda',
+    'verification_email_subject' => 'Kod pengesahan aqd anda',
     'verification_email_body' => 'Gunakan kod :code untuk mengesahkan kawalan alamat e-mel ini bagi :context.',
     'verification_email_expiry' => 'Kod ini tamat dalam 10 minit. Jika anda tidak memintanya, abaikan e-mel ini.',
-    'legal_note' => 'Kelulusan di sini hanya merekodkan kebenaran ruang kerja dalam iPromise. Kuasa mahkamah, probet dan pentadbir adalah proses undang-undang yang berasingan.',
+    'legal_note' => 'Kelulusan di sini hanya merekodkan kebenaran ruang kerja dalam aqd. Kuasa mahkamah, probet dan pentadbir adalah proses undang-undang yang berasingan.',
     'package_title' => 'Pakej penyerahan disulitkan',
     'package_profile' => 'Ruang kerja',
     'package_help' => 'Muat turun snapshot disulitkan bagi rekod yang anda tandakan untuk penyerahan. Sesiapa yang mempunyai fail ini dan frasa laluan boleh membacanya, jadi simpan kedua-duanya secara berasingan. Tiada pemulihan kata laluan.',

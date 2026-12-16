@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);

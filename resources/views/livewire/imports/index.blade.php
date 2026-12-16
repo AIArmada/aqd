@@ -1,6 +1,6 @@
 <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6">
     <div>
-        <a href="{{ route('promises.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('promises.back_to_promises') }}</a>
+        <a href="{{ route('records.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('records.back_to_records') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('app.import_title') }}</flux:heading>
         <flux:text class="mt-2 leading-6">{{ __('app.import_private_intro') }}</flux:text>
@@ -12,7 +12,7 @@
                 <div class="flex-1"><label for="statement-file" class="block text-sm font-medium">{{ __('app.import_csv') }}</label><input id="statement-file" wire:model="file" type="file" accept=".csv,.txt" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
             <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('app.import_build') }}</flux:button>
             </form>
-            <flux:text class="mt-3 text-sm">{{ __('promises.csv_help') }}</flux:text>
+            <flux:text class="mt-3 text-sm">{{ __('records.csv_help') }}</flux:text>
             @error('file')<flux:text role="alert" class="mt-2 text-red-700">{{ $message }}</flux:text>@enderror
             <form wire:submit="extractUpload" class="mt-4 flex flex-col gap-3 border-t border-zinc-200/80 pt-4 sm:flex-row sm:items-end dark:border-zinc-700">
                 <div class="flex-1"><label for="extract-file" class="block text-sm font-medium">{{ __('app.extract_file') }}</label><input id="extract-file" wire:model="extractFile" type="file" accept=".txt,.pdf,.png,.jpg,.jpeg,.webp,.webm,.mp3,.wav" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
@@ -42,8 +42,8 @@
                 <label class="block text-sm font-medium">{{ __('app.capture_direction') }}
                     <select name="direction" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
                         <option value="">{{ __('app.capture_unknown') }}</option>
-                        <option value="payable">{{ __('promises.directions.payable') }}</option>
-                        <option value="receivable">{{ __('promises.directions.receivable') }}</option>
+                        <option value="payable">{{ __('records.directions.payable') }}</option>
+                        <option value="receivable">{{ __('records.directions.receivable') }}</option>
                     </select>
                 </label>
                 <label class="block text-sm font-medium">{{ __('app.capture_reference') }}<input name="externalReference" class="mt-1 block w-full rounded-lg border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900" /></label>
@@ -79,8 +79,8 @@
                 <flux:input type="date" wire:model="captureDate" :label="__('app.capture_date')" />
                 <flux:select wire:model="captureDirection" :label="__('app.capture_direction')">
                     <flux:select.option value="">{{ __('app.capture_unknown') }}</flux:select.option>
-                    <flux:select.option value="payable">{{ __('promises.directions.payable') }}</flux:select.option>
-                    <flux:select.option value="receivable">{{ __('promises.directions.receivable') }}</flux:select.option>
+                    <flux:select.option value="payable">{{ __('records.directions.payable') }}</flux:select.option>
+                    <flux:select.option value="receivable">{{ __('records.directions.receivable') }}</flux:select.option>
                 </flux:select>
                 <flux:input wire:model="captureReference" :label="__('app.capture_reference')" />
                 <div class="sm:col-span-3"><flux:input wire:model="captureDescription" :label="__('app.capture_subject')" /></div>
@@ -100,7 +100,7 @@
                 @forelse ($reconciliation['awaiting_confirmation'] as $awaiting)
                     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900" wire:key="awaiting-{{ $awaiting['id'] }}">
                         <span>
-                            {{ $awaiting['obligation_title'] }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($awaiting['amount_minor'], $awaiting['currency']) }} · {{ $awaiting['occurred_on'] }}
+                            {{ $awaiting['obligation_title'] }} · {{ \App\Features\Aqd\Domain\Money\Money::display($awaiting['amount_minor'], $awaiting['currency']) }} · {{ $awaiting['occurred_on'] }}
                             @if ($awaiting['source_reference']) · {{ $awaiting['source_reference'] }} @endif
                             @if ($awaiting['reported_by_name']) · {{ $awaiting['reported_by_name'] }} @endif
                         </span>
@@ -118,7 +118,7 @@
                 <div class="mt-4 text-sm">
                     <div class="font-medium">{{ __('app.duplicate_references') }}</div>
                     @foreach ($reconciliation['duplicate_references'] as $duplicate)
-                        <div class="mt-1 text-amber-800 dark:text-amber-200">{{ $duplicate['source_reference'] }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($duplicate['amount_minor'], $duplicate['currency']) }} · {{ $duplicate['occurred_on'] }} · ×{{ $duplicate['count'] }}</div>
+                        <div class="mt-1 text-amber-800 dark:text-amber-200">{{ $duplicate['source_reference'] }} · {{ \App\Features\Aqd\Domain\Money\Money::display($duplicate['amount_minor'], $duplicate['currency']) }} · {{ $duplicate['occurred_on'] }} · ×{{ $duplicate['count'] }}</div>
                     @endforeach
                 </div>
             @endif
@@ -141,17 +141,17 @@
                     <div wire:key="import-row-{{ $row->id }}" class="flex flex-col gap-3 px-5 py-4">
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <div class="font-medium">{{ $row->amount_minor !== null && $row->currency !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display($row->amount_minor, $row->currency) : __('app.capture_unknown') }}@if ($row->party_name) · {{ $row->party_name }} @endif</div>
+                                <div class="font-medium">{{ $row->amount_minor !== null && $row->currency !== null ? \App\Features\Aqd\Domain\Money\Money::display($row->amount_minor, $row->currency) : __('app.capture_unknown') }}@if ($row->party_name) · {{ $row->party_name }} @endif</div>
                                 <div class="mt-1 text-sm text-zinc-500">{{ $row->occurred_on?->format('d M Y') ?? __('app.capture_unknown') }} · {{ $row->description ?? __('app.import_no_description') }} · {{ __('app.capture_sources.'.$row->source) }}@if ($row->external_reference) · {{ $row->external_reference }} @endif</div>
                                 <div class="mt-1 text-xs text-zinc-500">{{ $row->suggestedObligation?->title ? __('app.import_suggested', ['title' => $row->suggestedObligation->title]) : __('app.import_no_match') }}@if ($row->confidence_bps !== null) · {{ __('app.capture_confidence', ['percent' => intdiv($row->confidence_bps, 100)]) }} @endif</div>
                                 @if (($row->unknown_fields ?? []) !== [])
                                     <div class="mt-1 flex flex-wrap gap-1">@foreach ($row->unknown_fields as $unknown)<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{{ __('app.capture_unknowns.'.$unknown) }}</span>@endforeach</div>
                                 @endif
                             </div>
-                            <div class="flex items-center gap-3 text-sm"><span class="text-zinc-500">{{ match ($row->status->value) { 'pending' => __('app.import_pending'), 'matched' => __('app.import_matched'), 'dismissed' => __('app.import_dismissed') } }}</span>@can('createObligation', $profile) @if ($row->status === \App\Features\PromiseTracker\Domain\Enums\ImportRowStatus::Pending) @if ($row->suggestedObligation)<button type="button" wire:click="confirm('{{ $row->id }}')" wire:confirm="{{ __('app.import_confirm_question') }}" wire:loading.attr="disabled" class="font-semibold text-emerald-700 hover:underline">{{ __('app.import_confirm') }}</button>@endif <button type="button" wire:click="dismiss('{{ $row->id }}')" wire:confirm="{{ __('app.import_dismiss_question') }}" wire:loading.attr="disabled" class="text-red-700 hover:underline">{{ __('app.import_dismiss') }}</button>@endif @endcan</div>
+                            <div class="flex items-center gap-3 text-sm"><span class="text-zinc-500">{{ match ($row->status->value) { 'pending' => __('app.import_pending'), 'matched' => __('app.import_matched'), 'dismissed' => __('app.import_dismissed') } }}</span>@can('createObligation', $profile) @if ($row->status === \App\Features\Aqd\Domain\Enums\ImportRowStatus::Pending) @if ($row->suggestedObligation)<button type="button" wire:click="confirm('{{ $row->id }}')" wire:confirm="{{ __('app.import_confirm_question') }}" wire:loading.attr="disabled" class="font-semibold text-emerald-700 hover:underline">{{ __('app.import_confirm') }}</button>@endif <button type="button" wire:click="dismiss('{{ $row->id }}')" wire:confirm="{{ __('app.import_dismiss_question') }}" wire:loading.attr="disabled" class="text-red-700 hover:underline">{{ __('app.import_dismiss') }}</button>@endif @endcan</div>
                         </div>
                         @can('createObligation', $profile)
-                            @if ($row->status === \App\Features\PromiseTracker\Domain\Enums\ImportRowStatus::Pending)
+                            @if ($row->status === \App\Features\Aqd\Domain\Enums\ImportRowStatus::Pending)
                                 <form wire:submit="assignRow('{{ $row->id }}')" class="grid gap-2 sm:grid-cols-4">
                                     <flux:select wire:model="assignObligationId.{{ $row->id }}" :label="__('app.capture_assign')">
                                         <flux:select.option value="">{{ __('app.capture_unknown') }}</flux:select.option>
@@ -165,8 +165,8 @@
                                     <flux:input wire:model="assignCurrency.{{ $row->id }}" :label="__('app.capture_currency')" maxlength="3" />
                                     <flux:select wire:model="assignDirection.{{ $row->id }}" :label="__('app.capture_direction')">
                                         <flux:select.option value="">{{ __('app.capture_unknown') }}</flux:select.option>
-                                        <flux:select.option value="payable">{{ __('promises.directions.payable') }}</flux:select.option>
-                                        <flux:select.option value="receivable">{{ __('promises.directions.receivable') }}</flux:select.option>
+                                        <flux:select.option value="payable">{{ __('records.directions.payable') }}</flux:select.option>
+                                        <flux:select.option value="receivable">{{ __('records.directions.receivable') }}</flux:select.option>
                                     </flux:select>
                                     <div class="flex items-end"><flux:button type="submit">{{ __('app.capture_assign') }}</flux:button></div>
                                 </form>
@@ -206,12 +206,12 @@
     @can('createObligation', $profile)
         <section class="app-card space-y-4 rounded-2xl p-5 sm:p-7">
             <div>
-                <flux:heading size="lg">{{ __('promises.restore_title') }}</flux:heading>
-                <flux:text class="mt-1">{{ __('promises.restore_help') }}</flux:text>
+                <flux:heading size="lg">{{ __('records.restore_title') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('records.restore_help') }}</flux:text>
             </div>
             <form wire:submit="restore" class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div class="flex-1"><label for="restore-file" class="block text-sm font-medium">{{ __('promises.restore_file') }}</label><input id="restore-file" wire:model="restoreFile" type="file" accept=".zip" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
-                <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('promises.restore_upload') }}</flux:button>
+                <div class="flex-1"><label for="restore-file" class="block text-sm font-medium">{{ __('records.restore_file') }}</label><input id="restore-file" wire:model="restoreFile" type="file" accept=".zip" class="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm" /></div>
+                <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('records.restore_upload') }}</flux:button>
             </form>
             @error('restoreFile')<flux:text role="alert" class="text-sm text-red-700">{{ $message }}</flux:text>@enderror
         </section>

@@ -1,7 +1,7 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Auth\SeedDemoAccount;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Auth\SeedDemoAccount;
+use App\Features\Aqd\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;

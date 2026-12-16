@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Money\HouseholdSplit;
+use App\Features\Aqd\Domain\Money\HouseholdSplit;
 
 test('equal splits distribute the remainder deterministically and sum exactly', function () {
     $allocations = app(HouseholdSplit::class)->equal(10001, ['cara', 'amir', 'bala']);

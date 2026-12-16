@@ -1,9 +1,9 @@
 const QUEUE_VERSION = 2;
 const MAX_ITEMS = 20;
 const MAX_PLAINTEXT_BYTES = 4096;
-const KEY_PREFIX = 'ipromise.captureQueue.v2.';
-const SALT_PREFIX = 'ipromise.captureSalt.v2.';
-const LOCK_NAME = 'ipromise-capture-queue';
+const KEY_PREFIX = 'aqd.captureQueue.v2.';
+const SALT_PREFIX = 'aqd.captureSalt.v2.';
+const LOCK_NAME = 'aqd-capture-queue';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\PartyContact;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\PartyContact;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<PartyContact> */

@@ -1,7 +1,7 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
-use App\Features\PromiseTracker\Domain\Queries\RecordStatusQuery;
+use App\Features\Aqd\Domain\Enums\ObligationStatus;
+use App\Features\Aqd\Domain\Queries\RecordStatusQuery;
 
 test('record statuses derived from loaded obligations preserve precedence', function () {
     $query = new RecordStatusQuery;

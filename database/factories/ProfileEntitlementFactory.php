@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
+use App\Features\Aqd\Domain\Enums\EntitlementStatus;
+use App\Features\Aqd\Domain\Enums\EntitlementTier;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\ProfileEntitlement;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ProfileEntitlement> */

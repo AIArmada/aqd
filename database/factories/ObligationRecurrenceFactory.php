@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
-use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationRecurrence;
+use App\Features\Aqd\Domain\Enums\DueAdjustment;
+use App\Features\Aqd\Domain\Enums\RecurrenceFrequency;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationRecurrence;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ObligationRecurrence> */

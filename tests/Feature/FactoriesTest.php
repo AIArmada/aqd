@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -14,7 +14,7 @@ class FactoriesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_domain_factories_build_a_related_promise_graph(): void
+    public function test_domain_factories_build_a_related_record_graph(): void
     {
         $movement = MoneyMovement::factory()->create();
         $obligation = $movement->obligation;

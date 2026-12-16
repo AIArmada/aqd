@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
-use App\Features\PromiseTracker\Domain\Enums\ProposalOrigin;
-use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
+use App\Features\Aqd\Domain\Enums\ProposalKind;
+use App\Features\Aqd\Domain\Enums\ProposalOrigin;
+use App\Features\Aqd\Domain\Enums\ProposalStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
