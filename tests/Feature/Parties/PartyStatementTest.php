@@ -1,19 +1,19 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Queries\PartyExposure;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\ObligationShare;
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\PartyPrivateNote;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Queries\PartyExposure;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\ObligationShare;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\PartyPrivateNote;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
@@ -23,7 +23,7 @@ test('relationship statement distinguishes active balances from complete visible
     $viewer = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     $membership = ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $viewer->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
-    $make = fn (string $title, RecordVisibility $visibility, string $amount) => app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $make = fn (string $title, RecordVisibility $visibility, string $amount) => app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Statement person',
         'purpose' => $title,
         'direction' => Direction::Payable->value,
@@ -84,7 +84,7 @@ test('relationship exposure excludes another author’s private party even if a 
     $member = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Shared counterparty',
         'direction' => Direction::Payable->value,
         'visibility' => RecordVisibility::Shared->value,
@@ -105,7 +105,7 @@ test('split exposure preserves share allocation without disclosing a hidden part
     $member = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
     ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $member->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Shared split',
         'direction' => Direction::Payable->value,
         'visibility' => RecordVisibility::Shared->value,

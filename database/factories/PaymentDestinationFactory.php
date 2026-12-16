@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\PaymentDestination;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\PaymentDestinationKind;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\PaymentDestination;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<PaymentDestination> */

@@ -1,33 +1,33 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Obligations\DisputeObligation;
-use App\Features\PromiseTracker\Actions\Obligations\PauseObligation;
-use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
-use App\Features\PromiseTracker\Domain\Queries\CashFlowForecast;
-use App\Features\PromiseTracker\Models\BudgetIncomeEvent;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AddBudgetIncomeData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Obligations\DisputeObligation;
+use App\Features\Aqd\Actions\Obligations\PauseObligation;
+use App\Features\Aqd\Actions\Plans\AddBudgetIncome;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Planning\CashFlowOptions;
+use App\Features\Aqd\Domain\Queries\CashFlowForecast;
+use App\Features\Aqd\Models\BudgetIncomeEvent;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function cfPromise(User $user, string $party, string $amount, ?string $dueOn, Direction $direction = Direction::Payable): array
+function cfRecord(User $user, string $party, string $amount, ?string $dueOn, Direction $direction = Direction::Payable): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $party,
         'direction' => $direction->value,
         'amount' => $amount,
@@ -81,7 +81,7 @@ function cfDay(array $forecast, string $date): array
 
 test('payday after due date produces an exact dated shortfall', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Landlord', '1000.00', cfToday($user)->addDays(5)->toDateString());
+    cfRecord($user, 'Landlord', '1000.00', cfToday($user)->addDays(5)->toDateString());
     $period = cfBudget($user, '3000.00', '500.00', '100.00');
     cfIncome($user, $period, cfToday($user)->addDays(10)->toDateString(), '3000.00');
 
@@ -106,7 +106,7 @@ test('payday after due date produces an exact dated shortfall', function () {
 
 test('payday before due date stays feasible', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Supplier', '800.00', cfToday($user)->addDays(10)->toDateString());
+    cfRecord($user, 'Supplier', '800.00', cfToday($user)->addDays(10)->toDateString());
     $period = cfBudget($user, '3000.00', '500.00', '100.00');
     cfIncome($user, $period, cfToday($user)->addDays(2)->toDateString(), '3000.00');
 
@@ -132,7 +132,7 @@ test('protected essentials without income are infeasible from the first day', fu
 
 test('starting cash covers dated commitments exactly', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Clinic', '250.00', cfToday($user)->addDays(3)->toDateString());
+    cfRecord($user, 'Clinic', '250.00', cfToday($user)->addDays(3)->toDateString());
     $period = cfBudget($user);
 
     $forecast = app(CashFlowForecast::class)->forPeriod($user, $period, CashFlowOptions::fromInput(['startingCashMinor' => 25000]));
@@ -143,7 +143,7 @@ test('starting cash covers dated commitments exactly', function () {
 
 test('undated balances stay out of daily requirements', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Friend', '400.00', null);
+    cfRecord($user, 'Friend', '400.00', null);
     $period = cfBudget($user);
 
     $forecast = app(CashFlowForecast::class)->forPeriod($user, $period, CashFlowOptions::fromInput(['startingCashMinor' => 10000]));
@@ -158,8 +158,8 @@ test('undated balances stay out of daily requirements', function () {
 
 test('paused and disputed obligations are listed separately and never required', function () {
     $user = User::factory()->create();
-    [, $paused] = cfPromise($user, 'Paused lender', '300.00', cfToday($user)->addDays(2)->toDateString());
-    [, $disputed] = cfPromise($user, 'Disputed lender', '200.00', cfToday($user)->addDays(2)->toDateString());
+    [, $paused] = cfRecord($user, 'Paused lender', '300.00', cfToday($user)->addDays(2)->toDateString());
+    [, $disputed] = cfRecord($user, 'Disputed lender', '200.00', cfToday($user)->addDays(2)->toDateString());
     app(PauseObligation::class)->handle($user, $paused);
     app(DisputeObligation::class)->handle($user, $disputed);
     $period = cfBudget($user);
@@ -175,8 +175,8 @@ test('paused and disputed obligations are listed separately and never required',
 
 test('expected receivables are excluded by default and opt-in only when dated', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Borrower', '500.00', cfToday($user)->addDays(4)->toDateString(), Direction::Receivable);
-    cfPromise($user, 'Lender', '500.00', cfToday($user)->addDays(4)->toDateString());
+    cfRecord($user, 'Borrower', '500.00', cfToday($user)->addDays(4)->toDateString(), Direction::Receivable);
+    cfRecord($user, 'Lender', '500.00', cfToday($user)->addDays(4)->toDateString());
     $period = cfBudget($user);
 
     $excluded = app(CashFlowForecast::class)->forPeriod($user, $period);
@@ -193,7 +193,7 @@ test('expected receivables are excluded by default and opt-in only when dated', 
 
 test('proposed movements are never treated as spendable receipts', function () {
     $user = User::factory()->create();
-    [, $obligation] = cfPromise($user, 'Borrower', '500.00', cfToday($user)->addDays(4)->toDateString(), Direction::Receivable);
+    [, $obligation] = cfRecord($user, 'Borrower', '500.00', cfToday($user)->addDays(4)->toDateString(), Direction::Receivable);
     MoneyMovement::factory()->proposed()->create([
         'obligation_id' => $obligation->getKey(),
         'entry' => MoneyEntry::Collection,
@@ -212,7 +212,7 @@ test('proposed movements are never treated as spendable receipts', function () {
 test('other currencies are listed without conversion', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'USD lender',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -230,7 +230,7 @@ test('other currencies are listed without conversion', function () {
 
 test('instalments are required on their own due dates with arrears due immediately', function () {
     $user = User::factory()->create();
-    [, $obligation] = cfPromise($user, 'Scheduled lender', '100.00', cfToday($user)->addDays(90)->toDateString());
+    [, $obligation] = cfRecord($user, 'Scheduled lender', '100.00', cfToday($user)->addDays(90)->toDateString());
     $obligation->instalments()->createMany([
         ['sequence' => 1, 'due_on' => cfToday($user)->subDay(), 'amount_minor' => 2000, 'currency' => 'MYR', 'paid_minor' => 0],
         ['sequence' => 2, 'due_on' => cfToday($user)->addDays(5), 'amount_minor' => 1500, 'currency' => 'MYR', 'paid_minor' => 0],
@@ -248,8 +248,8 @@ test('instalments are required on their own due dates with arrears due immediate
 
 test('forecasts are deterministic across repeated runs', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'First', '123.45', cfToday($user)->addDays(3)->toDateString());
-    cfPromise($user, 'Second', '67.89', cfToday($user)->addDays(7)->toDateString());
+    cfRecord($user, 'First', '123.45', cfToday($user)->addDays(3)->toDateString());
+    cfRecord($user, 'Second', '67.89', cfToday($user)->addDays(7)->toDateString());
     $period = cfBudget($user, '1000.00', '111.11', '22.22');
     cfIncome($user, $period, cfToday($user)->addDays(1)->toDateString(), '500.00');
     cfIncome($user, $period, cfToday($user)->addDays(9)->toDateString(), '500.00');
@@ -275,7 +275,7 @@ test('income reduction scales events with exact integer math', function () {
 
 test('extra income is available from the first forecast day', function () {
     $user = User::factory()->create();
-    cfPromise($user, 'Lender', '300.00', cfToday($user)->toDateString());
+    cfRecord($user, 'Lender', '300.00', cfToday($user)->toDateString());
     $period = cfBudget($user);
 
     $forecast = app(CashFlowForecast::class)->forPeriod($user, $period, CashFlowOptions::fromInput(['extraIncomeMinor' => 30000]));

@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/livewire-starter-kit",
+    "name": "aiarmada/aqd",
     "type": "project",
-    "description": "The official Laravel starter kit for Livewire.",
+    "description": "aqd",
     "keywords": [
         "laravel",
         "framework"

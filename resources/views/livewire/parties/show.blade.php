@@ -6,7 +6,7 @@
         <flux:text class="mt-2">{{ __('app.party_exposure_intro', ['kind' => __('app.party_kinds.'.$party->kind->value)]) }}</flux:text>
         @can('update', $party)
             <div class="mt-4">
-                @if ($party->status === \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Active)
+                @if ($party->status === \App\Features\Aqd\Domain\Enums\PartyStatus::Active)
                     <flux:button wire:click="archive" :wire:confirm="__('app.archive_person_confirm')" variant="ghost" wire:loading.attr="disabled">{{ __('app.archive_person') }}</flux:button>
                 @else
                     <flux:button wire:click="restore" :wire:confirm="__('app.restore_person_confirm')" variant="ghost" wire:loading.attr="disabled">{{ __('app.restore_person') }}</flux:button>
@@ -18,8 +18,8 @@
     <div class="grid gap-4 sm:grid-cols-4">
         <div class="app-card rounded-2xl p-5"><flux:text>{{ __('app.open_parts') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['open_count'] }}</div></div>
         <div class="app-card rounded-2xl p-5"><flux:text>{{ __('app.settled_parts') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['settled_count'] }}</div></div>
-        <div class="app-card rounded-2xl p-5"><flux:text>{{ __('promises.statuses.paused') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['paused_count'] }}</div></div>
-        <div class="app-card rounded-2xl p-5"><flux:text>{{ __('promises.statuses.disputed') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['disputed_count'] }}</div></div>
+        <div class="app-card rounded-2xl p-5"><flux:text>{{ __('records.statuses.paused') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['paused_count'] }}</div></div>
+        <div class="app-card rounded-2xl p-5"><flux:text>{{ __('records.statuses.disputed') }}</flux:text><div class="mt-2 text-2xl font-semibold">{{ $exposure['disputed_count'] }}</div></div>
     </div>
 
     <section class="app-card rounded-2xl p-5 sm:p-7">
@@ -47,7 +47,7 @@
                     <form wire:submit="applyOffset('{{ $suggestion['payable_id'] }}', '{{ $suggestion['receivable_id'] }}')" wire:key="offset-{{ $suggestion['key'] }}" class="grid gap-3 rounded-xl border border-zinc-200 p-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end dark:border-zinc-700">
                         <div class="text-sm">
                             <div class="font-medium">{{ $suggestion['payable_title'] }} ↔ {{ $suggestion['receivable_title'] }}</div>
-                            <div class="mt-1 text-zinc-500">{{ $suggestion['currency'] }} · {{ __('app.suggested_amount') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($suggestion['amount_minor'], $suggestion['currency']) }}</div>
+                            <div class="mt-1 text-zinc-500">{{ $suggestion['currency'] }} · {{ __('app.suggested_amount') }} {{ \App\Features\Aqd\Domain\Money\Money::display($suggestion['amount_minor'], $suggestion['currency']) }}</div>
                         </div>
                         <flux:input wire:model="offsetAmounts.{{ $suggestion['key'] }}" label="{{ __('app.offset_amount') }}" inputmode="decimal" />
                         <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('app.apply_offset') }}</flux:button>
@@ -65,12 +65,12 @@
 
     <div class="grid gap-4 sm:grid-cols-2">
         <div class="app-metric app-metric-primary rounded-2xl p-5">
-            <flux:text>{{ __('promises.to_pay') }}</flux:text>
-            <div class="mt-3 space-y-1 text-2xl font-semibold">@forelse ($exposure['to_pay'] as $currency => $amount)<div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>@empty<div>—</div>@endforelse</div>
+            <flux:text>{{ __('records.to_pay') }}</flux:text>
+            <div class="mt-3 space-y-1 text-2xl font-semibold">@forelse ($exposure['to_pay'] as $currency => $amount)<div>{{ \App\Features\Aqd\Domain\Money\Money::display($amount, $currency) }}</div>@empty<div>—</div>@endforelse</div>
         </div>
     <div class="app-metric app-metric-secondary rounded-2xl p-5">
-            <flux:text>{{ __('promises.to_receive') }}</flux:text>
-            <div class="mt-3 space-y-1 text-2xl font-semibold text-cyan-800">@forelse ($exposure['to_receive'] as $currency => $amount)<div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>@empty<div>—</div>@endforelse</div>
+            <flux:text>{{ __('records.to_receive') }}</flux:text>
+            <div class="mt-3 space-y-1 text-2xl font-semibold text-cyan-800">@forelse ($exposure['to_receive'] as $currency => $amount)<div>{{ \App\Features\Aqd\Domain\Money\Money::display($amount, $currency) }}</div>@empty<div>—</div>@endforelse</div>
         </div>
     </div>
 
@@ -90,8 +90,8 @@
         <div class="mt-3 space-y-2">
             @forelse ($net as $currency => $amount)
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span>{{ $currency }} · {{ $amount > 0 ? __('promises.to_receive') : ($amount < 0 ? __('promises.to_pay') : __('app.net_balanced')) }}</span>
-                    <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display(abs($amount), $currency) }}</span>
+                    <span>{{ $currency }} · {{ $amount > 0 ? __('records.to_receive') : ($amount < 0 ? __('records.to_pay') : __('app.net_balanced')) }}</span>
+                    <span class="font-semibold">{{ \App\Features\Aqd\Domain\Money\Money::display(abs($amount), $currency) }}</span>
                 </div>
             @empty
                 <flux:text>—</flux:text>
@@ -236,30 +236,30 @@
 
     <section class="app-card overflow-hidden rounded-2xl">
         <div class="space-y-3 border-b border-zinc-200/80 px-5 py-5 dark:border-zinc-700/80">
-            <flux:heading size="lg">{{ __('app.promise_records') }}</flux:heading>
+            <flux:heading size="lg">{{ __('app.records') }}</flux:heading>
             <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-                <flux:input wire:model.live.debounce.250ms="recordSearch" :label="__('promises.search_label')" />
+                <flux:input wire:model.live.debounce.250ms="recordSearch" :label="__('records.search_label')" />
                 <flux:select wire:model.live="recordFilter" :label="__('app.record_filter')">
-                    <flux:select.option value="active">{{ __('promises.filters.active') }}</flux:select.option>
-                    <flux:select.option value="archived">{{ __('promises.filters.archived') }}</flux:select.option>
-                    <flux:select.option value="all">{{ __('promises.filters.all') }}</flux:select.option>
+                    <flux:select.option value="active">{{ __('records.filters.active') }}</flux:select.option>
+                    <flux:select.option value="archived">{{ __('records.filters.archived') }}</flux:select.option>
+                    <flux:select.option value="all">{{ __('records.filters.all') }}</flux:select.option>
                 </flux:select>
             </div>
         </div>
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             @forelse ($records as $record)
                 <div wire:key="party-record-{{ $record->id }}" class="px-5 py-4">
-                    <a href="{{ route('promises.show', [$profile, $record]) }}" wire:navigate class="block hover:underline">
+                    <a href="{{ route('records.show', [$profile, $record]) }}" wire:navigate class="block hover:underline">
                         <div class="font-medium">{{ $record->title }}</div>
-                        <div class="mt-1 text-sm text-zinc-500">{{ $record->obligations_count }} {{ $record->obligations_count === 1 ? __('promises.part') : __('promises.parts') }}@if ($record->is_archived) · {{ __('promises.filters.archived') }}@endif</div>
+                        <div class="mt-1 text-sm text-zinc-500">{{ $record->obligations_count }} {{ $record->obligations_count === 1 ? __('records.part') : __('records.parts') }}@if ($record->is_archived) · {{ __('records.filters.archived') }}@endif</div>
                     </a>
                     @can('update', $record)
                         @if (! $record->is_archived && $record->partyLinks->isNotEmpty())
                             @foreach ($record->obligations as $part)
                                 <div wire:key="party-quick-actions-{{ $part->id }}" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                                    <span class="text-zinc-500">{{ __('promises.directions.'.$part->direction->value) }} · {{ $part->moneySubject?->currency }}</span>
-                                    <a href="{{ route('promises.show', [$profile, $record, 'part' => $part->id]) }}#promise-summary" class="font-medium text-emerald-700 hover:underline dark:text-emerald-300">{{ __('promises.record_settlement') }}</a>
-                                    <a href="{{ route('promises.show', [$profile, $record, 'part' => $part->id]) }}#promise-message" class="font-medium text-zinc-700 hover:underline dark:text-zinc-300">{{ __('promises.message') }}</a>
+                                    <span class="text-zinc-500">{{ __('records.directions.'.$part->direction->value) }} · {{ $part->moneySubject?->currency }}</span>
+                                    <a href="{{ route('records.show', [$profile, $record, 'part' => $part->id]) }}#record-summary" class="font-medium text-emerald-700 hover:underline dark:text-emerald-300">{{ __('records.record_settlement') }}</a>
+                                    <a href="{{ route('records.show', [$profile, $record, 'part' => $part->id]) }}#record-message" class="font-medium text-zinc-700 hover:underline dark:text-zinc-300">{{ __('records.message') }}</a>
                                 </div>
                             @endforeach
                         @endif
@@ -284,21 +284,21 @@
             @forelse ($recordHistory as $entry)
                 <div wire:key="party-history-{{ $entry->getMorphClass() }}-{{ $entry->id }}" class="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <a href="{{ route('promises.show', [$profile, $entry->obligation->record, 'part' => $entry->obligation->id]) }}" wire:navigate class="font-medium hover:underline">{{ $entry->obligation->record->title }}</a>
+                        <a href="{{ route('records.show', [$profile, $entry->obligation->record, 'part' => $entry->obligation->id]) }}" wire:navigate class="font-medium hover:underline">{{ $entry->obligation->record->title }}</a>
                         <div class="mt-1 text-sm text-zinc-500">{{ $entry->obligation->title }} · {{ $entry->occurred_on->format('d M Y') }}</div>
                         <div class="mt-1 text-xs text-zinc-500">{{ __('app.party_history_statuses.'.$entry->status->value) }}</div>
                     </div>
                     <div class="text-sm font-semibold sm:text-end">
-                        @if ($entry instanceof \App\Features\PromiseTracker\Models\MoneyMovement)
-                            <div>{{ __('promises.money_entries.'.$entry->entry->value) }}</div>
-                            <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($entry->amount_minor, $entry->currency) }}</div>
+                        @if ($entry instanceof \App\Features\Aqd\Models\MoneyMovement)
+                            <div>{{ __('records.money_entries.'.$entry->entry->value) }}</div>
+                            <div>{{ \App\Features\Aqd\Domain\Money\Money::display($entry->amount_minor, $entry->currency) }}</div>
                         @else
-                            {{ __('promises.returned_quantity', ['quantity' => $entry->quantity, 'unit' => $entry->obligation->quantitySubject?->unit]) }}
+                            {{ __('records.returned_quantity', ['quantity' => $entry->quantity, 'unit' => $entry->obligation->quantitySubject?->unit]) }}
                         @endif
                     </div>
                 </div>
             @empty
-                <div class="px-5 py-8 text-sm text-zinc-500">{{ __('promises.no_activity') }}</div>
+                <div class="px-5 py-8 text-sm text-zinc-500">{{ __('records.no_activity') }}</div>
             @endforelse
         </div>
     </section>

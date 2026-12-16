@@ -1,7 +1,7 @@
 <x-layouts::auth :title="__('share.title')">
     <main class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-8">
         <div class="app-card rounded-2xl p-6 sm:p-8">
-            <div class="app-eyebrow">{{ __('share.shared_promise') }}</div>
+            <div class="app-eyebrow">{{ __('share.shared_record') }}</div>
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white">{{ $record['title'] }}</h1>
             <div class="mt-4 flex flex-wrap gap-2">
                 @foreach ($record['obligations'] as $obligation)
@@ -42,7 +42,7 @@
             @foreach ($agreement['obligations'] as $part)
                 <div class="mt-4 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700">
                     <div class="font-semibold">{{ $part['title'] }}</div>
-                    <p>{{ $part['direction'] === 'payable' ? __('share.recorded_payable') : __('share.recorded_receivable') }} · {{ __('promises.subjects.'.$part['subject_type']) }}</p>
+                    <p>{{ $part['direction'] === 'payable' ? __('share.recorded_payable') : __('share.recorded_receivable') }} · {{ __('records.subjects.'.$part['subject_type']) }}</p>
                     @if ($part['due_on'])<p>{{ __('share.agreement_due', ['date' => $part['due_on']]) }}</p>@endif
                     @if ($part['quantity'])<p>{{ $part['quantity']['name'] }} · {{ $part['quantity']['total'] }} {{ $part['quantity']['unit'] }}</p>@endif
                     @if ($part['done_criteria'])<p>{{ $part['done_criteria'] }}</p>@endif
@@ -59,7 +59,7 @@
                 @forelse ($balances as $balance)
                     <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
                         <span>{{ $balance['obligation_title'] }} · {{ $balance['direction'] }}</span>
-                        <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($balance['amount_minor'], $balance['currency']) }}</span>
+                        <span class="font-semibold">{{ \App\Features\Aqd\Domain\Money\Money::display($balance['amount_minor'], $balance['currency']) }}</span>
                     </div>
                 @empty
                     <p class="text-sm text-zinc-500">{{ __('share.no_balance') }}</p>
@@ -71,7 +71,7 @@
                     @foreach ($disputed_balances as $balance)
                         <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900 dark:text-amber-200">
                             <span>{{ $balance['obligation_title'] }} · {{ $balance['direction'] }}</span>
-                            <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($balance['amount_minor'], $balance['currency']) }}</span>
+                            <span class="font-semibold">{{ \App\Features\Aqd\Domain\Money\Money::display($balance['amount_minor'], $balance['currency']) }}</span>
                         </div>
                     @endforeach
                 </div>
@@ -90,13 +90,13 @@
                     <div class="rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900">
                         <div class="font-medium">{{ $breakdown['obligation_title'] }} · {{ $breakdown['currency'] }}</div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">
-                            {{ __('share.borrowed') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['borrowed_minor'], $breakdown['currency']) }}
-                            · {{ __('share.charges') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['charges_minor'], $breakdown['currency']) }}
-                            · {{ __('share.net_settled') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['net_settled_minor'], $breakdown['currency']) }}
+                            {{ __('share.borrowed') }} {{ \App\Features\Aqd\Domain\Money\Money::display($breakdown['borrowed_minor'], $breakdown['currency']) }}
+                            · {{ __('share.charges') }} {{ \App\Features\Aqd\Domain\Money\Money::display($breakdown['charges_minor'], $breakdown['currency']) }}
+                            · {{ __('share.net_settled') }} {{ \App\Features\Aqd\Domain\Money\Money::display($breakdown['net_settled_minor'], $breakdown['currency']) }}
                         </div>
                         <div class="mt-1 text-zinc-500 dark:text-zinc-400">
-                            {{ __('share.unpaid_principal') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_principal_minor'], $breakdown['currency']) }}
-                            · {{ __('share.unpaid_charges') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($breakdown['unpaid_charges_minor'], $breakdown['currency']) }}
+                            {{ __('share.unpaid_principal') }} {{ \App\Features\Aqd\Domain\Money\Money::display($breakdown['unpaid_principal_minor'], $breakdown['currency']) }}
+                            · {{ __('share.unpaid_charges') }} {{ \App\Features\Aqd\Domain\Money\Money::display($breakdown['unpaid_charges_minor'], $breakdown['currency']) }}
                         </div>
                     </div>
                 @empty
@@ -111,7 +111,7 @@
                 @forelse ($instalments as $instalment)
                     <div class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                         <span>{{ __('share.instalment_sequence', ['sequence' => $instalment['sequence']]) }} · {{ $instalment['due_on'] }} · {{ __('share.instalment_statuses.'.$instalment['status']) }}</span>
-                        <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($instalment['paid_minor'], $instalment['currency']) }} / {{ \App\Features\PromiseTracker\Domain\Money\Money::display($instalment['amount_minor'], $instalment['currency']) }}</span>
+                        <span class="font-semibold">{{ \App\Features\Aqd\Domain\Money\Money::display($instalment['paid_minor'], $instalment['currency']) }} / {{ \App\Features\Aqd\Domain\Money\Money::display($instalment['amount_minor'], $instalment['currency']) }}</span>
                     </div>
                 @empty
                     <p class="py-3 text-sm text-zinc-500">{{ __('share.no_instalments') }}</p>
@@ -133,20 +133,20 @@
                         </div>
                         <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.grace_period', ['days' => $term['grace_days'], 'allocation' => __('share.allocation_orders.'.$term['allocation_order'])]) }}</div>
                         @if ($term['cap_minor'] !== null)
-                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.lifetime_cap', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display($term['cap_minor'], $term['currency'])]) }}</div>
+                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.lifetime_cap', ['amount' => \App\Features\Aqd\Domain\Money\Money::display($term['cap_minor'], $term['currency'])]) }}</div>
                         @endif
                         @if ($term['total_payable_minor'] !== null)
-                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.total_payable', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display($term['total_payable_minor'], $term['currency'])]) }}</div>
+                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.total_payable', ['amount' => \App\Features\Aqd\Domain\Money\Money::display($term['total_payable_minor'], $term['currency'])]) }}</div>
                         @endif
                         @if ($term['penalty_kind'] !== 'none')
                             @if ($term['penalty_kind'] === 'fixed')
-                                <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.fixed_penalty', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display($term['penalty_value'], $term['currency'])]) }}</div>
+                                <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.fixed_penalty', ['amount' => \App\Features\Aqd\Domain\Money\Money::display($term['penalty_value'], $term['currency'])]) }}</div>
                             @elseif ($term['penalty_kind'] === 'percent_of_overdue')
                                 <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.percentage_penalty', ['percent' => number_format($term['penalty_value'] / 100, 2)]) }}</div>
                             @endif
                         @endif
                         @if ($term['is_formal'])
-                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.formal_promise') }}</div>
+                            <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.formal_terms') }}</div>
                         @endif
                         @if ($term['fixed_total_agreed_upfront_at'])
                             <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ __('share.fixed_agreed_date', ['date' => $term['fixed_total_agreed_upfront_at']->format('d M Y')]) }}</div>
@@ -164,7 +164,7 @@
                 @forelse ($movements as $movement)
                     <div class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                         <span>{{ $movement['title'] }} · {{ __('share.money_entries.'.$movement['entry']) }} · {{ $movement['occurred_on'] }}</span>
-                        <span class="font-semibold">{{ \App\Features\PromiseTracker\Domain\Money\Money::display($movement['amount_minor'], $movement['currency']) }}</span>
+                        <span class="font-semibold">{{ \App\Features\Aqd\Domain\Money\Money::display($movement['amount_minor'], $movement['currency']) }}</span>
                     </div>
                 @empty
                     <p class="py-3 text-sm text-zinc-500">{{ __('share.no_movements') }}</p>
@@ -252,15 +252,15 @@
                             @elseif ($proposal['kind']->value === 'pause')
                                 {{ ($proposal['terms']['until_on'] ?? null) ? __('proposals.terms.pause_until', ['date' => \Illuminate\Support\Carbon::parse($proposal['terms']['until_on'])->format('d M Y')]) : __('proposals.terms.pause_open') }}
                             @elseif ($proposal['kind']->value === 'partial_forgiveness')
-                                {{ __('proposals.terms.forgive', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
+                                {{ __('proposals.terms.forgive', ['amount' => \App\Features\Aqd\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
                             @elseif ($proposal['kind']->value === 'revised_instalments')
                                 {{ __('proposals.terms.instalments', ['count' => $proposal['terms']['count'], 'frequency' => __('proposals.terms.'.$proposal['terms']['frequency'])]) }}
                             @elseif ($proposal['kind']->value === 'reduced_charge')
-                                {{ __('proposals.terms.reduced_charge', ['kind' => __('proposals.charge.kind_values.'.$proposal['terms']['kind']), 'rate' => $proposal['terms']['rate'] ?? __('proposals.terms.not_set'), 'cap' => isset($proposal['terms']['cap_minor']) && $proposal['terms']['cap_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['cap_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.no_cap'), 'total' => isset($proposal['terms']['total_payable_minor']) && $proposal['terms']['total_payable_minor'] !== null ? \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['total_payable_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.not_set')]) }}
+                                {{ __('proposals.terms.reduced_charge', ['kind' => __('proposals.charge.kind_values.'.$proposal['terms']['kind']), 'rate' => $proposal['terms']['rate'] ?? __('proposals.terms.not_set'), 'cap' => isset($proposal['terms']['cap_minor']) && $proposal['terms']['cap_minor'] !== null ? \App\Features\Aqd\Domain\Money\Money::display((int) $proposal['terms']['cap_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.no_cap'), 'total' => isset($proposal['terms']['total_payable_minor']) && $proposal['terms']['total_payable_minor'] !== null ? \App\Features\Aqd\Domain\Money\Money::display((int) $proposal['terms']['total_payable_minor'], (string) $proposal['terms']['currency']) : __('proposals.terms.not_set')]) }}
                             @elseif ($proposal['kind']->value === 'alternate_settlement')
-                                {{ __('proposals.terms.alternate_settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
+                                {{ __('proposals.terms.alternate_settlement', ['amount' => \App\Features\Aqd\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
                             @elseif ($proposal['kind']->value === 'tri_party_settlement')
-                                {{ __('proposals.terms.settlement', ['amount' => \App\Features\PromiseTracker\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
+                                {{ __('proposals.terms.settlement', ['amount' => \App\Features\Aqd\Domain\Money\Money::display((int) $proposal['terms']['amount_minor'], (string) $proposal['terms']['currency'])]) }}
                             @endif
                         </div>
                         @if ($proposal['actionable'])
@@ -387,7 +387,7 @@
             <div class="mt-3 space-y-2 text-sm">
                 @forelse ($shared_evidence as $evidence)
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <span>{{ __('promises.attachment_categories.'.$evidence['category']->value) }} · {{ $evidence['created_at'] }}</span>
+                        <span>{{ __('records.attachment_categories.'.$evidence['category']->value) }} · {{ $evidence['created_at'] }}</span>
                         <a class="underline" href="{{ route('shares.evidence.download', ['token' => request()->route('token'), 'attachment' => $evidence['id'], 'lang' => app()->getLocale()]) }}">{{ __('share.evidence_download') }}</a>
                     </div>
                 @empty

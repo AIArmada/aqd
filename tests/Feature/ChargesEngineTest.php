@@ -1,35 +1,35 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Data\SaveChargeTermsData;
-use App\Features\PromiseTracker\Actions\Data\UpdatePromiseDetailsData;
-use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
-use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
-use App\Features\PromiseTracker\Actions\Money\DismissProposedMovement;
-use App\Features\PromiseTracker\Actions\Money\GenerateCharges;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Money\VoidMovement;
-use App\Features\PromiseTracker\Actions\Obligations\SaveChargeTerms;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Records\UpdatePromiseDetails;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Queries\BalanceBreakdown;
-use App\Features\PromiseTracker\Domain\Queries\ChargeSchedulePreview;
-use App\Features\PromiseTracker\Domain\Queries\ChargeTermsHash;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Promises\Show as PromiseShow;
-use App\Features\PromiseTracker\Models\ActivityEntry;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Data\SaveChargeTermsData;
+use App\Features\Aqd\Actions\Data\UpdateRecordDetailsData;
+use App\Features\Aqd\Actions\Data\VoidMovementData;
+use App\Features\Aqd\Actions\Money\ConfirmProposedMovement;
+use App\Features\Aqd\Actions\Money\DismissProposedMovement;
+use App\Features\Aqd\Actions\Money\GenerateCharges;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Money\VoidMovement;
+use App\Features\Aqd\Actions\Obligations\SaveChargeTerms;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Records\UpdateRecordDetails;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\ObligationStatus;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Queries\BalanceBreakdown;
+use App\Features\Aqd\Domain\Queries\ChargeSchedulePreview;
+use App\Features\Aqd\Domain\Queries\ChargeTermsHash;
+use App\Features\Aqd\Domain\Queries\OutstandingBalance;
+use App\Features\Aqd\EntryPoints\Livewire\Records\Show as RecordShow;
+use App\Features\Aqd\Models\ActivityEntry;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationChargeTerm;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,7 +67,7 @@ test('A2 charge copy matches the prescribed English wording and Malay meanings',
 test('balance breakdown allocates settlements in either configured order', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Allocation order',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -117,7 +117,7 @@ test('balance breakdown allocates settlements in either configured order', funct
 test('charge terms reject guarded modes and changed hashes clear acceptance and downgrade auto apply', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Guarded terms',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -197,7 +197,7 @@ test('generation rechecks the profile guard after terms were saved', function ()
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Guard changed after saving',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -222,7 +222,7 @@ test('generation rechecks the profile guard after terms were saved', function ()
 test('manual guarded interest is rejected and proposed movements use the dismissal path', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Guarded manual movement',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -258,14 +258,14 @@ test('manual guarded interest is rejected and proposed movements use the dismiss
 test('fixed-total charge form uses the exact A2 copy', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Fixed total copy',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'));
 
     Livewire::actingAs($user)
-        ->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->test(RecordShow::class, ['profile' => $profile, 'record' => $record])
         ->set('chargeKind', 'profit')
         ->set('chargeBasis', 'fixed_total')
         ->set('chargeTotalPayable', '12.00')
@@ -281,7 +281,7 @@ test('an auto propose charge does not change balance until confirmed', function 
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Proposed charge',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -319,13 +319,13 @@ test('auto apply requires current authenticated external-term attestation', func
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $createPromise = fn (string $name): Record => app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $createRecord = fn (string $name): Record => app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $name,
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'));
-    $formal = $createPromise('Formal auto apply')->obligations->firstOrFail();
-    $unaccepted = $createPromise('Unaccepted auto apply')->obligations->firstOrFail();
+    $formal = $createRecord('Formal auto apply')->obligations->firstOrFail();
+    $unaccepted = $createRecord('Unaccepted auto apply')->obligations->firstOrFail();
     foreach ([$formal, $unaccepted] as $obligation) {
         $obligation->moneyMovements()->where('entry', MoneyEntry::OpeningBalance->value)->update(['occurred_on' => '2026-01-01']);
     }
@@ -362,7 +362,7 @@ test('grace days move the first accrual window from the opening movement', funct
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Grace window',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -391,7 +391,7 @@ test('automatic proposals reserve lifetime cap across later generation runs', fu
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Proposal cap',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -421,7 +421,7 @@ test('automatic proposals reserve lifetime cap across later generation runs', fu
 test('fixed total proposals confirm once and authenticated attestation auto applies once', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $createPromise = fn (string $name): Record => app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $createRecord = fn (string $name): Record => app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $name,
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -442,7 +442,7 @@ test('fixed total proposals confirm once and authenticated attestation auto appl
         'isFormal' => false,
         'fixedTotalAgreedUpfront' => true,
     ];
-    $proposalRecord = $createPromise('Fixed total proposal');
+    $proposalRecord = $createRecord('Fixed total proposal');
     $proposalObligation = $proposalRecord->obligations->firstOrFail();
     $proposalTerms = app(SaveChargeTerms::class)->handle(
         $user,
@@ -458,7 +458,7 @@ test('fixed total proposals confirm once and authenticated attestation auto appl
         ->and($proposalTerms->fresh()->fixed_total_posted_at)->not->toBeNull()
         ->and($proposalObligation->moneyMovements()->where('entry', MoneyEntry::ProfitCharge->value)->count())->toBe(1);
 
-    $acceptanceRecord = $createPromise('Fixed total acceptance');
+    $acceptanceRecord = $createRecord('Fixed total acceptance');
     $acceptanceObligation = $acceptanceRecord->obligations->firstOrFail();
     $autoApplyTerms = app(SaveChargeTerms::class)->handle(
         $user,
@@ -477,7 +477,7 @@ test('fixed total proposals cannot confirm until current external terms are atte
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Unaccepted fixed total',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -527,7 +527,7 @@ test('fixed total auto apply stays gated by current authenticated attestation', 
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
     $createObligation = function (string $partyName) use ($user, $profile): Obligation {
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => $partyName,
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -576,7 +576,7 @@ test('changed charge terms void old proposals and only a current fixed total con
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Changed fixed total',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -629,7 +629,7 @@ test('confirmation rejects a proposed charge when its calculation hash is stale'
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Stale proposal terms',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -661,7 +661,7 @@ test('monthly charge series return to the original month end after February clam
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Month end anniversary',
         'direction' => Direction::Payable->value,
         'amount' => '1000.00',
@@ -693,16 +693,16 @@ test('penalties are proposed and the due command is idempotent while skipping in
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false, 'timezone' => 'UTC'])->save();
-    $createPromise = fn (string $name): Obligation => app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $createRecord = fn (string $name): Obligation => app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $name,
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
     ], 'MYR'))->obligations->firstOrFail();
-    $open = $createPromise('Penalty proposal');
-    $paused = $createPromise('Paused charges');
-    $disputed = $createPromise('Disputed charges');
-    $manual = $createPromise('Manual charges');
-    $none = $createPromise('No charges');
+    $open = $createRecord('Penalty proposal');
+    $paused = $createRecord('Paused charges');
+    $disputed = $createRecord('Disputed charges');
+    $manual = $createRecord('Manual charges');
+    $none = $createRecord('No charges');
     foreach ([$open, $paused, $disputed] as $obligation) {
         ObligationChargeTerm::factory()->create([
             'obligation_id' => $obligation->getKey(),
@@ -738,10 +738,10 @@ test('penalties are proposed and the due command is idempotent while skipping in
         ->and($none->moneyMovements()->whereNotNull('period_key')->count())->toBe(0);
 });
 
-test('schedule preview shows six projected periods and promise UI records fixed manual fees', function () {
+test('schedule preview shows six projected periods and record UI records fixed manual fees', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Charge preview',
         'direction' => Direction::Payable->value,
         'amount' => '1000.00',
@@ -779,7 +779,7 @@ test('schedule preview shows six projected periods and promise UI records fixed 
     ]);
 
     Livewire::actingAs($user)
-        ->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->test(RecordShow::class, ['profile' => $profile, 'record' => $record])
         ->assertSee('Borrowed')
         ->assertSee('Remaining principal')
         ->assertSee('Interest charges are unavailable while this setting is on.')
@@ -800,7 +800,7 @@ test('schedule preview matches the generator on a sub-minor partial window', fun
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Tiny principal',
         'direction' => Direction::Payable->value,
         'amount' => '1.00',
@@ -837,7 +837,7 @@ test('interactive charge generation denies read-only members at the action bound
     $owner = User::factory()->create();
     $viewer = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Shared charge record',
         'visibility' => RecordVisibility::Shared->value,
         'direction' => Direction::Payable->value,
@@ -847,7 +847,7 @@ test('interactive charge generation denies read-only members at the action bound
     ProfileMember::query()->forceCreate(['profile_id' => $profile->getKey(), 'user_id' => $viewer->getKey(), 'role' => MemberRole::Viewer, 'accepted_at' => now()]);
 
     Livewire::actingAs($viewer)
-        ->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+        ->test(RecordShow::class, ['profile' => $profile, 'record' => $record])
         ->call('generateChargesNow')
         ->assertForbidden();
 
@@ -858,13 +858,13 @@ test('live charge preview rejects malformed and disallowed unsaved terms without
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Preview validation',
         'direction' => Direction::Payable->value,
         'amount' => '1000.00',
     ], 'MYR'));
     $obligation = $record->obligations()->firstOrFail();
-    $component = Livewire::actingAs($user)->test(PromiseShow::class, ['profile' => $profile, 'record' => $record])
+    $component = Livewire::actingAs($user)->test(RecordShow::class, ['profile' => $profile, 'record' => $record])
         ->set('chargeMode', 'auto_propose')
         ->set('chargeKind', 'interest')
         ->set('chargeBasis', 'flat')
@@ -894,7 +894,7 @@ test('balance breakdown nets reverse cash movements and signed reductions agains
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $date = today($profile->timezone)->toDateString();
-    $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $obligation = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Reversed balance breakdown',
         'direction' => Direction::Receivable->value,
         'amount' => '100.00',
@@ -922,7 +922,7 @@ test('balance breakdown preserves the outstanding principal when net settlement 
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $date = today($profile->timezone)->toDateString();
-    $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $obligation = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Additional net outflow',
         'direction' => Direction::Receivable->value,
         'amount' => '100.00',
@@ -942,7 +942,7 @@ test('automatic accrual and preview do not treat a refund balance as debt in the
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Overpaid original principal',
         'direction' => $direction->value,
         'amount' => '10.00',
@@ -982,7 +982,7 @@ test('confirmation rechecks the current interest-free guard for previously gener
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Guard changed after proposal',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1017,11 +1017,11 @@ test('confirmation rechecks the current interest-free guard for previously gener
         ->and(app(OutstandingBalance::class)->forObligation($obligation->fresh())['MYR'])->toBe(1100);
 });
 
-test('charge proposals cannot be confirmed after the promise becomes ineligible', function (string $change) {
+test('charge proposals cannot be confirmed after the record becomes ineligible', function (string $change) {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Charge eligibility',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1064,7 +1064,7 @@ test('changing the due date invalidates a pending penalty and permits a new elig
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Penalty due date',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1086,7 +1086,7 @@ test('changing the due date invalidates a pending penalty and permits a new elig
     app(GenerateCharges::class)->forObligation($obligation, $asOf);
     $oldPenalty = $obligation->moneyMovements()->where('entry', MoneyEntry::Penalty->value)->sole();
 
-    app(UpdatePromiseDetails::class)->handle($user, $record, UpdatePromiseDetailsData::fromInput([
+    app(UpdateRecordDetails::class)->handle($user, $record, UpdateRecordDetailsData::fromInput([
         'recordId' => $record->getKey(),
         'obligationId' => $obligation->getKey(),
         'title' => $record->title,
@@ -1118,7 +1118,7 @@ test('principal changes release stale accrual reservations and preserve dismissa
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Principal correction',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1156,10 +1156,10 @@ test('principal changes release stale accrual reservations and preserve dismissa
         ->and($obligation->moneyMovements()->where('status', MovementStatus::Proposed->value)->sole()->amount_minor)->toBe(150);
 });
 
-test('future dates and archived promises cannot mutate confirmed money history', function () {
+test('future dates and archived records cannot mutate confirmed money history', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Immutable history',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1177,7 +1177,7 @@ test('a dismissed penalty is not recreated unchanged but a material balance chan
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Dismissed penalty',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1215,7 +1215,7 @@ test('lifetime charge cap includes manual fees and generated penalties as well a
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Shared lifetime cap',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1253,7 +1253,7 @@ test('changing charge terms cannot create accruals over confirmed historical win
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Non-overlapping accruals',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1313,7 +1313,7 @@ test('a posted fixed total cannot be replaced with accrual terms', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Posted fixed total',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1364,7 +1364,7 @@ test('confirmed accrual charges cannot be replaced with fixed total terms', func
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
     $profile->forceFill(['interest_free_mode' => false])->save();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Confirmed accruals',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -1424,7 +1424,7 @@ test('manual charge generation stamps the authorized initiator while scheduled g
         'revoked_at' => null,
     ]);
     $make = function (string $partyName) use ($owner, $profile): Obligation {
-        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
             'partyName' => $partyName,
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -1483,7 +1483,7 @@ test('manual auto-apply stamps the initiator while scheduled auto-apply stays sy
         'revoked_at' => null,
     ]);
     $make = function (string $partyName) use ($owner, $profile): Obligation {
-        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
             'partyName' => $partyName,
             'direction' => Direction::Payable->value,
             'amount' => '10.00',

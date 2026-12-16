@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\FinancialProfile;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\FinancialProfile;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<BudgetPeriod> */

@@ -1,8 +1,8 @@
 <?php
 
 use AIArmada\CommerceSupport\Features\ReferenceData\Models\Currency as CatalogueCurrency;
-use App\Features\PromiseTracker\Domain\Money\Currency;
-use App\Features\PromiseTracker\Domain\Money\Money;
+use App\Features\Aqd\Domain\Money\Currency;
+use App\Features\Aqd\Domain\Money\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

@@ -1,28 +1,28 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AssignImportRowData;
-use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\VoidMovementData;
-use App\Features\PromiseTracker\Actions\Evidence\ReleaseEvidenceFromQuarantine;
-use App\Features\PromiseTracker\Actions\Imports\AssignImportRow;
-use App\Features\PromiseTracker\Actions\Imports\ConfirmImportRow;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureFromExtraction;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
-use App\Features\PromiseTracker\Actions\Imports\DismissImportRow;
-use App\Features\PromiseTracker\Actions\Money\VoidMovement;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\ImportRow;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AssignImportRowData;
+use App\Features\Aqd\Actions\Data\CaptureItemData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\VoidMovementData;
+use App\Features\Aqd\Actions\Evidence\ReleaseEvidenceFromQuarantine;
+use App\Features\Aqd\Actions\Imports\AssignImportRow;
+use App\Features\Aqd\Actions\Imports\ConfirmImportRow;
+use App\Features\Aqd\Actions\Imports\CreateCaptureFromExtraction;
+use App\Features\Aqd\Actions\Imports\CreateCaptureItem;
+use App\Features\Aqd\Actions\Imports\DismissImportRow;
+use App\Features\Aqd\Actions\Money\VoidMovement;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Attachments\EvidenceScanner;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\CaptureSource;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\ImportRowStatus;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\ImportRow;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -30,11 +30,11 @@ use Illuminate\Validation\ValidationException;
 
 pest()->use(RefreshDatabase::class);
 
-function securePromise(User $owner, string $currency = 'MYR', string $amount = '100.00'): Record
+function secureRecord(User $owner, string $currency = 'MYR', string $amount = '100.00'): Record
 {
     $profile = $owner->financialProfiles()->firstOrFail();
 
-    return app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    return app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Secure Counterparty',
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -43,7 +43,7 @@ function securePromise(User $owner, string $currency = 'MYR', string $amount = '
 
 test('assignment rejects currency mismatches and precision-corrupting currency-only edits', function () {
     $owner = User::factory()->create();
-    $record = securePromise($owner);
+    $record = secureRecord($owner);
     $obligation = $record->obligations()->sole();
     $profile = $record->profile;
 
@@ -75,7 +75,7 @@ test('assignment rejects currency mismatches and precision-corrupting currency-o
 
 test('confirmation enforces subject currency and only blocks genuinely required unknowns', function () {
     $owner = User::factory()->create();
-    $record = securePromise($owner);
+    $record = secureRecord($owner);
     $obligation = $record->obligations()->sole();
     $profile = $record->profile;
 
@@ -187,7 +187,7 @@ test('image extraction retains the original for owner-only manual review', funct
     expect($rows[0]->original_path)->not->toBeNull();
     Storage::disk('private')->assertExists($rows[0]->original_path);
 
-    config(['ipromise.av.enabled' => true]);
+    config(['aqd.av.enabled' => true]);
     app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
     {
         public function scan(string $path, ?string $mime): QuarantineStatus
@@ -202,7 +202,7 @@ test('image extraction retains the original for owner-only manual review', funct
 
 test('confirmed captures undo through void correction, never deletion', function () {
     $owner = User::factory()->create();
-    $record = securePromise($owner);
+    $record = secureRecord($owner);
     $obligation = $record->obligations()->sole();
     $profile = $record->profile;
 
@@ -228,7 +228,7 @@ test('confirmed captures undo through void correction, never deletion', function
 test('pending evidence release rescans and fails closed for unknown signatures', function () {
     Storage::fake('private');
     $owner = User::factory()->create();
-    $record = securePromise($owner);
+    $record = secureRecord($owner);
     $profile = $record->profile;
     Storage::disk('private')->put('attachments/unknown.bin', "\x00\x01\x02\x03\xff\xfe binary");
     Storage::disk('private')->put('attachments/known.pdf', "%PDF-1.4\nbytes");
@@ -250,7 +250,7 @@ test('pending evidence release rescans and fails closed for unknown signatures',
         ->toThrow(ValidationException::class);
     expect($unknown->fresh()->quarantine_status)->toBe(QuarantineStatus::Pending);
 
-    config(['ipromise.av.enabled' => true]);
+    config(['aqd.av.enabled' => true]);
     app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
     {
         public function scan(string $path, ?string $mime): QuarantineStatus

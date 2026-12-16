@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\Record;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\Record;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

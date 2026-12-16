@@ -1,9 +1,9 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Models\BillingEvent;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\EntitlementStatus;
+use App\Features\Aqd\Models\BillingEvent;
+use App\Features\Aqd\Models\ProfileEntitlement;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 
 pest()->use(DatabaseMigrations::class);
@@ -23,12 +23,12 @@ require $_SERVER['BILLING_BASE_PATH'].'/vendor/autoload.php';
 $app = require $_SERVER['BILLING_BASE_PATH'].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $event = json_decode(base64_decode($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-$profile = App\Features\PromiseTracker\Models\FinancialProfile::query()->whereKey($event['profile_id'])->firstOrFail();
-$result = app(App\Features\PromiseTracker\Actions\Billing\ApplyBillingWebhookEvent::class)->handle(
+$profile = App\Features\Aqd\Models\FinancialProfile::query()->whereKey($event['profile_id'])->firstOrFail();
+$result = app(App\Features\Aqd\Actions\Billing\ApplyBillingWebhookEvent::class)->handle(
     $profile,
     (string) $event['event_id'],
-    App\Features\PromiseTracker\Domain\Enums\EntitlementTier::from($event['tier']),
-    App\Features\PromiseTracker\Domain\Enums\EntitlementStatus::from($event['status']),
+    App\Features\Aqd\Domain\Enums\EntitlementTier::from($event['tier']),
+    App\Features\Aqd\Domain\Enums\EntitlementStatus::from($event['status']),
     isset($event['current_period_ends_at']) ? Illuminate\Support\Carbon::parse($event['current_period_ends_at']) : null,
     $event['provider_reference'] ?? null,
     (int) $event['sequence'],
@@ -86,12 +86,12 @@ require $_SERVER['BILLING_BASE_PATH'].'/vendor/autoload.php';
 $app = require $_SERVER['BILLING_BASE_PATH'].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $event = json_decode(base64_decode($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-$profile = App\Features\PromiseTracker\Models\FinancialProfile::query()->whereKey($event['profile_id'])->firstOrFail();
-$result = app(App\Features\PromiseTracker\Actions\Billing\ApplyBillingWebhookEvent::class)->handle(
+$profile = App\Features\Aqd\Models\FinancialProfile::query()->whereKey($event['profile_id'])->firstOrFail();
+$result = app(App\Features\Aqd\Actions\Billing\ApplyBillingWebhookEvent::class)->handle(
     $profile,
     (string) $event['event_id'],
-    App\Features\PromiseTracker\Domain\Enums\EntitlementTier::from($event['tier']),
-    App\Features\PromiseTracker\Domain\Enums\EntitlementStatus::from($event['status']),
+    App\Features\Aqd\Domain\Enums\EntitlementTier::from($event['tier']),
+    App\Features\Aqd\Domain\Enums\EntitlementStatus::from($event['status']),
     isset($event['current_period_ends_at']) ? Illuminate\Support\Carbon::parse($event['current_period_ends_at']) : null,
     $event['provider_reference'] ?? null,
     (int) $event['sequence'],

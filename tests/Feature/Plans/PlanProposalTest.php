@@ -1,17 +1,17 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
-use App\Features\PromiseTracker\Domain\Enums\ProposalStatus;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Plans\Show;
-use App\Features\PromiseTracker\Models\RecordProposal;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AddBudgetIncomeData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Plans\AddBudgetIncome;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\ProposalKind;
+use App\Features\Aqd\Domain\Enums\ProposalStatus;
+use App\Features\Aqd\EntryPoints\Livewire\Plans\Show;
+use App\Features\Aqd\Models\RecordProposal;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -23,7 +23,7 @@ test('recovery shortfall prepares an unsent draft pause proposal from the plan p
     $profile = $user->financialProfiles()->firstOrFail();
     $today = CarbonImmutable::today($profile->timezone);
 
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Landlord',
         'direction' => Direction::Payable->value,
         'amount' => '1000.00',
@@ -63,7 +63,7 @@ test('pause preparation is unavailable when the forecast is feasible', function 
     $profile = $user->financialProfiles()->firstOrFail();
     $today = CarbonImmutable::today($profile->timezone);
 
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Supplier',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',

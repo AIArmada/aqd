@@ -1,7 +1,7 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Auth\ResetUserPassword;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Auth\ResetUserPassword;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Features;
 

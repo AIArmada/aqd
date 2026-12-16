@@ -1,27 +1,27 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
-use App\Features\PromiseTracker\Domain\Queries\PreLendingAssessment;
-use App\Features\PromiseTracker\Domain\Queries\RecoveryAssessment;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Planning\CashFlowOptions;
+use App\Features\Aqd\Domain\Queries\PreLendingAssessment;
+use App\Features\Aqd\Domain\Queries\RecoveryAssessment;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function prPromise(User $user, string $party, string $amount, string $dueOn): array
+function prRecord(User $user, string $party, string $amount, string $dueOn): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $party,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -53,7 +53,7 @@ function prBudget(User $user): BudgetPeriod
 
 test('pre-lending check protects essentials and reports buffer arithmetic', function () {
     $user = User::factory()->create();
-    prPromise($user, 'Lender', '400.00', prToday($user)->addDays(5)->toDateString());
+    prRecord($user, 'Lender', '400.00', prToday($user)->addDays(5)->toDateString());
     $period = prBudget($user);
 
     $assessment = app(PreLendingAssessment::class)->assess($user, $period, 100000, 20000, 30);
@@ -78,7 +78,7 @@ test('pre-lending check rejects proposals that breach protected funds', function
 
 test('pre-lending check flags concentrated exposure', function () {
     $user = User::factory()->create();
-    prPromise($user, 'Lender', '100.00', prToday($user)->addDays(5)->toDateString());
+    prRecord($user, 'Lender', '100.00', prToday($user)->addDays(5)->toDateString());
     $period = prBudget($user);
 
     $assessment = app(PreLendingAssessment::class)->assess($user, $period, 200000, 100000, 30);
@@ -89,7 +89,7 @@ test('pre-lending check flags concentrated exposure', function () {
 
 test('recovery derives from infeasible forecasts with protected amounts intact', function () {
     $user = User::factory()->create();
-    prPromise($user, 'Lender', '900.00', prToday($user)->addDays(5)->toDateString());
+    prRecord($user, 'Lender', '900.00', prToday($user)->addDays(5)->toDateString());
     $period = prBudget($user);
 
     $recovery = app(RecoveryAssessment::class)->forPeriod($user, $period);

@@ -1,11 +1,11 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Profiles\UpdateUserProfile;
-use App\Features\PromiseTracker\Actions\Data\UpdateUserLocaleData;
-use App\Features\PromiseTracker\Actions\Profiles\UpdateUserLocale;
-use App\Features\PromiseTracker\Domain\Enums\NotificationType;
-use App\Features\PromiseTracker\Actions\Profiles\SetNotificationPreference;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Profiles\UpdateUserProfile;
+use App\Features\Aqd\Actions\Data\UpdateUserLocaleData;
+use App\Features\Aqd\Actions\Profiles\UpdateUserLocale;
+use App\Features\Aqd\Domain\Enums\NotificationType;
+use App\Features\Aqd\Actions\Profiles\SetNotificationPreference;
+use App\Features\Aqd\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -72,7 +72,7 @@ new #[Title('Profile settings')] class extends Component {
     {
         $profile = $this->legacyProfile();
 
-        return $profile === null ? [] : \App\Features\PromiseTracker\Models\TrustedContact::query()
+        return $profile === null ? [] : \App\Features\Aqd\Models\TrustedContact::query()
             ->where('financial_profile_id', $profile->getKey())
             ->latest('created_at')
             ->get()
@@ -91,7 +91,7 @@ new #[Title('Profile settings')] class extends Component {
     {
         $profile = $this->legacyProfile();
 
-        return $profile === null ? [] : \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()
+        return $profile === null ? [] : \App\Features\Aqd\Models\LegacyAccessRequest::query()
             ->where('financial_profile_id', $profile->getKey())
             ->with('trustedContact')
             ->latest('created_at')
@@ -105,7 +105,7 @@ new #[Title('Profile settings')] class extends Component {
             ])->all();
     }
 
-    private function legacyProfile(): ?\App\Features\PromiseTracker\Models\FinancialProfile
+    private function legacyProfile(): ?\App\Features\Aqd\Models\FinancialProfile
     {
         $user = Auth::user();
         if (! $user instanceof User) {
@@ -117,7 +117,7 @@ new #[Title('Profile settings')] class extends Component {
         }
 
         return $user->financialProfiles()
-            ->whereHas('members', fn ($query): mixed => $query->where('user_id', $user->getKey())->where('role', \App\Features\PromiseTracker\Domain\Enums\MemberRole::Editor->value)->whereNotNull('accepted_at')->whereNull('revoked_at'))
+            ->whereHas('members', fn ($query): mixed => $query->where('user_id', $user->getKey())->where('role', \App\Features\Aqd\Domain\Enums\MemberRole::Editor->value)->whereNotNull('accepted_at')->whereNull('revoked_at'))
             ->first();
     }
 
@@ -127,10 +127,10 @@ new #[Title('Profile settings')] class extends Component {
         abort_unless($user instanceof User, 401);
         $profile = $this->legacyProfile();
         abort_unless($profile !== null, 404);
-        app(\App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact::class)->handle(
+        app(\App\Features\Aqd\Actions\Continuity\NominateTrustedContact::class)->handle(
             $user,
             $profile,
-            \App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData::fromInput([
+            \App\Features\Aqd\Actions\Data\NominateTrustedContactData::fromInput([
                 'name' => $this->trustedName,
                 'email' => $this->trustedEmail,
             ]),
@@ -143,8 +143,8 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
-        app(\App\Features\PromiseTracker\Actions\Continuity\RevokeTrustedContact::class)->handle($user, $contact);
+        $contact = \App\Features\Aqd\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\Aqd\Actions\Continuity\RevokeTrustedContact::class)->handle($user, $contact);
         unset($this->trustedContacts);
     }
 
@@ -152,8 +152,8 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
-        app(\App\Features\PromiseTracker\Actions\Continuity\ResendTrustedContactVerification::class)->handle($user, $contact);
+        $contact = \App\Features\Aqd\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\Aqd\Actions\Continuity\ResendTrustedContactVerification::class)->handle($user, $contact);
         unset($this->trustedContacts);
     }
 
@@ -161,8 +161,8 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $contact = \App\Features\PromiseTracker\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
-        app(\App\Features\PromiseTracker\Actions\Continuity\ReviewTrustedContact::class)->handle($user, $contact);
+        $contact = \App\Features\Aqd\Models\TrustedContact::query()->whereKey($contactId)->firstOrFail();
+        app(\App\Features\Aqd\Actions\Continuity\ReviewTrustedContact::class)->handle($user, $contact);
         unset($this->trustedContacts);
     }
 
@@ -180,8 +180,8 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $request = \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
-        app(\App\Features\PromiseTracker\Actions\Continuity\RevokeLegacyAccessRequest::class)->handle($user, $request);
+        $request = \App\Features\Aqd\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
+        app(\App\Features\Aqd\Actions\Continuity\RevokeLegacyAccessRequest::class)->handle($user, $request);
         unset($this->legacyRequests);
     }
 
@@ -189,8 +189,8 @@ new #[Title('Profile settings')] class extends Component {
     {
         $user = Auth::user();
         abort_unless($user instanceof User, 401);
-        $request = \App\Features\PromiseTracker\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
-        app(\App\Features\PromiseTracker\Actions\Continuity\ReviewLegacyAccessRequest::class)->handle($user, $request, $decision);
+        $request = \App\Features\Aqd\Models\LegacyAccessRequest::query()->whereKey($requestId)->firstOrFail();
+        app(\App\Features\Aqd\Actions\Continuity\ReviewLegacyAccessRequest::class)->handle($user, $request, $decision);
         unset($this->legacyRequests);
     }
 

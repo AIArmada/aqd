@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\FeatureServiceProvider;
+use App\Features\Aqd\FeatureServiceProvider;
 use App\Platform\PlatformServiceProvider;
 use App\Providers\AppServiceProvider;
 use Spatie\MediaLibrary\MediaLibraryServiceProvider;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
-use App\Features\PromiseTracker\Models\ImportBatch;
-use App\Features\PromiseTracker\Models\ImportRow;
+use App\Features\Aqd\Domain\Enums\ImportRowStatus;
+use App\Features\Aqd\Models\ImportBatch;
+use App\Features\Aqd\Models\ImportRow;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<ImportRow> */

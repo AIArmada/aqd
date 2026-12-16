@@ -1,36 +1,36 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AddObligationData;
-use App\Features\PromiseTracker\Actions\Data\AllocateCaptureRowData;
-use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
-use App\Features\PromiseTracker\Actions\Imports\AllocateCaptureRow;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
-use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
-use App\Features\PromiseTracker\Actions\Money\ConfirmProposedMovement;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
-use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
-use App\Features\PromiseTracker\Domain\Queries\CashFlowForecast;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
-use App\Features\PromiseTracker\Domain\Queries\PaymentReconciliation;
-use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
-use App\Features\PromiseTracker\Domain\Queries\RemainingShareAmounts;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationShare;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AddObligationData;
+use App\Features\Aqd\Actions\Data\AllocateCaptureRowData;
+use App\Features\Aqd\Actions\Data\CaptureItemData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\ImportProfileExportData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Data\SetObligationSharesData;
+use App\Features\Aqd\Actions\Imports\AllocateCaptureRow;
+use App\Features\Aqd\Actions\Imports\CreateCaptureItem;
+use App\Features\Aqd\Actions\Imports\ImportProfileExport;
+use App\Features\Aqd\Actions\Money\ConfirmProposedMovement;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Obligations\AddObligation;
+use App\Features\Aqd\Actions\Obligations\SetObligationShares;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Planning\CashFlowOptions;
+use App\Features\Aqd\Domain\Queries\CashFlowForecast;
+use App\Features\Aqd\Domain\Queries\OutstandingBalance;
+use App\Features\Aqd\Domain\Queries\PaymentReconciliation;
+use App\Features\Aqd\Domain\Queries\ProfileExport;
+use App\Features\Aqd\Domain\Queries\RemainingShareAmounts;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationShare;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -38,15 +38,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use ZipArchive;
 
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function raPromise(User $user, string $party, string $amount): array
+function raRecord(User $user, string $party, string $amount): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $party,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -60,11 +59,11 @@ function raToday(User $user): CarbonImmutable
     return CarbonImmutable::today($user->financialProfiles()->firstOrFail()->timezone);
 }
 
-test('the same bank transaction cannot post twice across promises but distinct transfers keep their reference', function () {
+test('the same bank transaction cannot post twice across records but distinct transfers keep their reference', function () {
     $user = User::factory()->create();
-    [, $first] = raPromise($user, 'First lender', '100.00');
-    [, $second] = raPromise($user, 'Second lender', '100.00');
-    [, $otherTenant] = raPromise(User::factory()->create(), 'Other tenant lender', '100.00');
+    [, $first] = raRecord($user, 'First lender', '100.00');
+    [, $second] = raRecord($user, 'Second lender', '100.00');
+    [, $otherTenant] = raRecord(User::factory()->create(), 'Other tenant lender', '100.00');
     $today = raToday($user);
     $writer = app(RecordMoneyMovement::class);
     $payAs = (static fn (User $actor, Obligation $obligation, int $amount, string $reference, CarbonImmutable $date): MoneyMovement => $writer->handle($actor, $obligation, RecordMovementData::confirmed($amount, 'MYR', MoneyEntry::Payment, $date->toDateString(), null, null, 'money_movement_recorded', $reference)));
@@ -88,8 +87,8 @@ test('the same bank transaction cannot post twice across promises but distinct t
 
 test('confirmation rechecks bank-reference identity against confirmed movements', function () {
     $user = User::factory()->create();
-    [, $first] = raPromise($user, 'First lender', '100.00');
-    [, $second] = raPromise($user, 'Second lender', '100.00');
+    [, $first] = raRecord($user, 'First lender', '100.00');
+    [, $second] = raRecord($user, 'Second lender', '100.00');
     $today = raToday($user);
 
     $proposed = MoneyMovement::factory()->proposed()->create([
@@ -112,7 +111,7 @@ test('confirmation rechecks bank-reference identity against confirmed movements'
 test('equal split legs of one capture are one transaction not duplicates', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    [$record, $first] = raPromise($user, 'Split lender', '100.00');
+    [$record, $first] = raRecord($user, 'Split lender', '100.00');
     $second = app(AddObligation::class)->handle($user, $record, AddObligationData::fromInput([
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -144,8 +143,8 @@ test('equal split legs of one capture are one transaction not duplicates', funct
 test('reconciliation groups identical bank transactions and ignores distinct dates', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    [, $first] = raPromise($user, 'Recon lender', '100.00');
-    [, $second] = raPromise($user, 'Recon lender two', '100.00');
+    [, $first] = raRecord($user, 'Recon lender', '100.00');
+    [, $second] = raRecord($user, 'Recon lender two', '100.00');
     $today = raToday($user);
 
     foreach ([$first, $second] as $obligation) {
@@ -183,7 +182,7 @@ test('reconciliation groups identical bank transactions and ignores distinct dat
 
 test('share baselines are always stored and cannot be omitted', function () {
     $user = User::factory()->create();
-    [, $obligation] = raPromise($user, 'Baseline lender', '10.00');
+    [, $obligation] = raRecord($user, 'Baseline lender', '10.00');
     $party = $obligation->record->counterparties()->firstOrFail();
 
     expect(fn () => DB::transaction(static fn () => $obligation->shares()->create([
@@ -206,7 +205,7 @@ test('share baselines are always stored and cannot be omitted', function () {
 test('restore rejects shares without a baseline allocation', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    [$record, $obligation] = raPromise($user, 'Restore baseline lender', '20.00');
+    [$record, $obligation] = raRecord($user, 'Restore baseline lender', '20.00');
     $party = $record->counterparties()->firstOrFail();
     app(SetObligationShares::class)->handle($user, $obligation, SetObligationSharesData::fromInput([
         'shares' => [['partyId' => (string) $party->getKey(), 'shareBps' => 10000]],
@@ -236,7 +235,7 @@ test('restore rejects shares without a baseline allocation', function () {
 test('undated forecast carries one consistent assumption flag', function () {
     $user = User::factory()->create();
     $profile = $user->financialProfiles()->firstOrFail();
-    raPromise($user, 'Undated lender', '400.00');
+    raRecord($user, 'Undated lender', '400.00');
     $today = raToday($user);
     $period = app(CreateBudgetPeriod::class)->handle($user, $profile, CreateBudgetPeriodData::fromInput([
         'startsOn' => $today->toDateString(),

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\ShareMode;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationShare;
-use App\Features\PromiseTracker\Models\Party;
+use App\Features\Aqd\Domain\Enums\ShareMode;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationShare;
+use App\Features\Aqd\Models\Party;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

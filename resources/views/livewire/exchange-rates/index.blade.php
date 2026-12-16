@@ -1,6 +1,6 @@
 <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6">
     <div>
-        <a href="{{ route('promises.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('promises.back_to_promises') }}</a>
+        <a href="{{ route('records.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('records.back_to_records') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('app.fx_title') }}</flux:heading>
         <flux:text class="mt-2">{{ __('app.fx_intro') }}</flux:text>
@@ -18,16 +18,16 @@
                     <flux:heading>{{ $bucket === 'to_pay' ? __('app.fx_to_pay') : __('app.fx_to_receive') }}</flux:heading>
                     <div class="text-2xl font-semibold">
                         @if ($converted[$bucket]['amount_minor'] !== null)
-                            {{ \App\Features\PromiseTracker\Domain\Money\Money::display($converted[$bucket]['amount_minor'], $converted['target_currency']) }}
+                            {{ \App\Features\Aqd\Domain\Money\Money::display($converted[$bucket]['amount_minor'], $converted['target_currency']) }}
                         @else
                             <span class="text-base">{{ __('app.fx_incomplete') }}</span>
                         @endif
                     </div>
                     @foreach ($converted[$bucket]['sources'] as $source => $position)
                         <div class="border-t border-zinc-200 pt-2 text-sm dark:border-zinc-700">
-                            <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($position['native_amount_minor'], $source) }} ({{ $source }})</div>
+                            <div>{{ \App\Features\Aqd\Domain\Money\Money::display($position['native_amount_minor'], $source) }} ({{ $source }})</div>
                             @if ($position['amount_minor'] !== null)
-                                <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($position['amount_minor'], $converted['target_currency']) }}</div>
+                                <div>{{ \App\Features\Aqd\Domain\Money\Money::display($position['amount_minor'], $converted['target_currency']) }}</div>
                                 @if ($position['source'] === null && $position['rated_on'] === null)
                                     <flux:text>{{ __('app.fx_same_currency') }}</flux:text>
                                 @else

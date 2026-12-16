@@ -2,40 +2,40 @@
 
 namespace Tests\Feature;
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Data\GenerateInstalmentScheduleData;
-use App\Features\PromiseTracker\Actions\Data\ImportProfileExportData;
-use App\Features\PromiseTracker\Actions\Data\OffsetObligationsData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Data\RecordQuantityReturnData;
-use App\Features\PromiseTracker\Actions\Data\SetObligationSharesData;
-use App\Features\PromiseTracker\Actions\Imports\ImportProfileExport;
-use App\Features\PromiseTracker\Actions\Money\GenerateInstalmentSchedule;
-use App\Features\PromiseTracker\Actions\Money\OffsetObligations;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Obligations\SetObligationShares;
-use App\Features\PromiseTracker\Actions\Quantities\ReturnQuantity;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Domain\Attachments\EvidenceUploadIntent;
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
-use App\Features\PromiseTracker\Domain\Enums\PartyKind;
-use App\Features\PromiseTracker\Domain\Enums\PartyStatus;
-use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingBalance;
-use App\Features\PromiseTracker\Domain\Queries\OutstandingQuantity;
-use App\Features\PromiseTracker\Domain\Queries\ProfileArchiveLimits;
-use App\Features\PromiseTracker\Domain\Queries\ProfileExport;
-use App\Features\PromiseTracker\EntryPoints\Http\Controllers\ProfileExportController;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Data\GenerateInstalmentScheduleData;
+use App\Features\Aqd\Actions\Data\ImportProfileExportData;
+use App\Features\Aqd\Actions\Data\OffsetObligationsData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Data\RecordQuantityReturnData;
+use App\Features\Aqd\Actions\Data\SetObligationSharesData;
+use App\Features\Aqd\Actions\Imports\ImportProfileExport;
+use App\Features\Aqd\Actions\Money\GenerateInstalmentSchedule;
+use App\Features\Aqd\Actions\Money\OffsetObligations;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Obligations\SetObligationShares;
+use App\Features\Aqd\Actions\Quantities\ReturnQuantity;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Domain\Attachments\EvidenceUploadIntent;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\ObligationStatus;
+use App\Features\Aqd\Domain\Enums\PartyKind;
+use App\Features\Aqd\Domain\Enums\PartyStatus;
+use App\Features\Aqd\Domain\Enums\SubjectType;
+use App\Features\Aqd\Domain\Queries\AgreementSnapshot;
+use App\Features\Aqd\Domain\Queries\OutstandingBalance;
+use App\Features\Aqd\Domain\Queries\OutstandingQuantity;
+use App\Features\Aqd\Domain\Queries\ProfileArchiveLimits;
+use App\Features\Aqd\Domain\Queries\ProfileExport;
+use App\Features\Aqd\EntryPoints\Http\Controllers\ProfileExportController;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\ObligationChargeTerm;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -67,11 +67,11 @@ class RestoreZipTest extends TestCase
             'display_name' => 'Second split party',
             'status' => PartyStatus::Active,
         ]);
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => $firstParty->display_name,
             'partyId' => $firstParty->getKey(),
             'visibility' => 'shared',
-            'purpose' => 'Restorable promise',
+            'purpose' => 'Restorable record',
             'direction' => Direction::Payable->value,
             'amount' => '100.01',
         ], (string) $profile->base_currency));
@@ -148,10 +148,10 @@ class RestoreZipTest extends TestCase
         @unlink($archivePath);
 
         $restored = app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
-            'file' => UploadedFile::fake()->createWithContent('ipromise-profile.zip', $archiveBytes),
+            'file' => UploadedFile::fake()->createWithContent('aqd-profile.zip', $archiveBytes),
         ]));
         self::assertSame('SG', $restored->country_code);
-        $restoredRecord = $restored->records()->where('title', 'Restorable promise')->firstOrFail();
+        $restoredRecord = $restored->records()->where('title', 'Restorable record')->firstOrFail();
         $restoredObligation = $restoredRecord->obligations()->firstOrFail();
 
         self::assertTrue($restoredRecord->is_archived);
@@ -193,13 +193,13 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $payable = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $payable = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Offset counterparty',
             'purpose' => 'Payable',
             'direction' => Direction::Payable->value,
             'amount' => '100.00',
         ], 'MYR'))->obligations()->firstOrFail();
-        $receivable = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $receivable = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Offset counterparty',
             'purpose' => 'Receivable',
             'direction' => Direction::Receivable->value,
@@ -230,7 +230,7 @@ class RestoreZipTest extends TestCase
             $this->restorePayload($user, array_replace($payload, ['restorable' => false]));
             self::fail('A partial offset export must not be restored.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.restore_export_partial'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.restore_export_partial'), $exception->errors()['file'][0]);
             self::assertSame($profileCount, $user->financialProfiles()->count());
         }
 
@@ -259,7 +259,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $corrupted);
                 self::fail('A corrupted offset pair must not be restored.');
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
@@ -269,8 +269,8 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        foreach (['First restore promise', 'Second restore promise'] as $name) {
-            $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        foreach (['First restore record', 'Second restore record'] as $name) {
+            $obligation = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
                 'partyName' => $name,
                 'direction' => Direction::Payable->value,
                 'amount' => '100.00',
@@ -311,7 +311,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $corrupted);
                 self::fail('Invalid graph accepted: '.$mutation);
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
@@ -321,7 +321,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Restore charge validation',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -342,7 +342,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $corrupted);
                 self::fail('Invalid charge terms accepted: '.$field);
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame(1, $user->financialProfiles()->count());
             }
         }
@@ -353,7 +353,7 @@ class RestoreZipTest extends TestCase
         Storage::fake('private');
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Evidence rollback',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -388,7 +388,7 @@ class RestoreZipTest extends TestCase
             ]));
             self::fail('An invalid evidence category must roll back restoration.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
             self::assertSame(1, $user->financialProfiles()->count());
             self::assertSame(1, Attachment::query()->count());
             self::assertSame([], Storage::disk('private')->files(EvidenceUploadIntent::DIRECTORY));
@@ -414,7 +414,7 @@ class RestoreZipTest extends TestCase
             ]));
             self::fail('The expanded manifest limit must be enforced before parsing.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.restore_expanded_too_large'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.restore_expanded_too_large'), $exception->errors()['file'][0]);
             self::assertSame(1, $user->financialProfiles()->count());
         } finally {
             @unlink($zipPath);
@@ -425,7 +425,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Evidence link restore',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -450,7 +450,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $corrupted);
                 self::fail('Invalid evidence link accepted.');
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
@@ -460,7 +460,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Maximum restore',
             'direction' => Direction::Payable->value,
             'amount' => '92233720368547758.07',
@@ -476,7 +476,7 @@ class RestoreZipTest extends TestCase
             $this->restorePayload($user, $payload);
             self::fail('An out of range balance must not be restored.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.money_range_exceeded'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.money_range_exceeded'), $exception->errors()['file'][0]);
             self::assertSame(1, $user->financialProfiles()->count());
         }
     }
@@ -485,7 +485,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Schedule restore',
             'direction' => Direction::Payable->value,
             'amount' => '100.00',
@@ -507,7 +507,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $invalid);
                 self::fail('An invalid instalment schedule must not be restored.');
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.'.$message), $exception->errors()['file'][0]);
+                self::assertSame(__('records.'.$message), $exception->errors()['file'][0]);
                 self::assertSame(1, $user->financialProfiles()->count());
             }
         }
@@ -517,7 +517,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $obligation = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $obligation = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Quantity counterparty',
             'direction' => Direction::Payable->value,
             'subjectType' => SubjectType::Quantity->value,
@@ -541,7 +541,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $corrupt);
                 self::fail('An invalid quantity return must not be restored.');
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
@@ -570,7 +570,7 @@ class RestoreZipTest extends TestCase
     {
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Regional restore',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -586,7 +586,7 @@ class RestoreZipTest extends TestCase
                 $this->restorePayload($user, $invalid);
                 self::fail('Unsupported country accepted.');
             } catch (ValidationException $exception) {
-                self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+                self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
                 self::assertSame($profileCount, $user->financialProfiles()->count());
             }
         }
@@ -616,7 +616,7 @@ class RestoreZipTest extends TestCase
             ]));
             self::fail('Unsupported export versions must be rejected.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.restore_version_unsupported'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.restore_version_unsupported'), $exception->errors()['file'][0]);
         } finally {
             @unlink($zipPath);
         }
@@ -648,7 +648,7 @@ class RestoreZipTest extends TestCase
             ]));
             self::fail('A manifest must not refer to an absent attachment entry.');
         } catch (ValidationException $exception) {
-            self::assertSame(__('promises.restore_zip_invalid'), $exception->errors()['file'][0]);
+            self::assertSame(__('records.restore_zip_invalid'), $exception->errors()['file'][0]);
         } finally {
             @unlink($zipPath);
         }
@@ -659,7 +659,7 @@ class RestoreZipTest extends TestCase
         Storage::fake('private');
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Oversized archive',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -691,7 +691,7 @@ class RestoreZipTest extends TestCase
             self::fail('An oversized archive must not be returned as a downloadable ZIP.');
         } catch (HttpException $exception) {
             self::assertSame(422, $exception->getStatusCode());
-            self::assertSame(__('promises.export_zip_too_large'), $exception->getMessage());
+            self::assertSame(__('records.export_zip_too_large'), $exception->getMessage());
         }
     }
 
@@ -700,7 +700,7 @@ class RestoreZipTest extends TestCase
         Storage::fake('private');
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Measured attachment',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -754,7 +754,7 @@ class RestoreZipTest extends TestCase
         Storage::fake('private');
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Missing attachment',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -785,7 +785,7 @@ class RestoreZipTest extends TestCase
         Storage::fake('private');
         $user = User::factory()->create();
         $profile = $user->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Corrupt second file',
             'direction' => Direction::Payable->value,
             'amount' => '10.00',
@@ -814,12 +814,12 @@ class RestoreZipTest extends TestCase
         self::assertIsString($archiveBytes);
         @unlink($archivePath);
 
-        $sourcePath = tempnam(sys_get_temp_dir(), 'promise-restore-source-');
+        $sourcePath = tempnam(sys_get_temp_dir(), 'record-restore-source-');
         self::assertIsString($sourcePath);
         self::assertNotFalse(file_put_contents($sourcePath, $archiveBytes));
         $source = new ZipArchive;
         self::assertSame(true, $source->open($sourcePath));
-        $rebuiltPath = tempnam(sys_get_temp_dir(), 'promise-corrupt-restore-');
+        $rebuiltPath = tempnam(sys_get_temp_dir(), 'record-corrupt-restore-');
         self::assertIsString($rebuiltPath);
         $rebuilt = new ZipArchive;
         self::assertSame(true, $rebuilt->open($rebuiltPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
@@ -840,7 +840,7 @@ class RestoreZipTest extends TestCase
 
         try {
             app(ImportProfileExport::class)->handle($user, ImportProfileExportData::fromInput([
-                'file' => UploadedFile::fake()->createWithContent('ipromise-profile.zip', $rebuiltBytes),
+                'file' => UploadedFile::fake()->createWithContent('aqd-profile.zip', $rebuiltBytes),
             ]));
             self::fail('A corrupted second attachment must reject the restore.');
         } catch (ValidationException) {

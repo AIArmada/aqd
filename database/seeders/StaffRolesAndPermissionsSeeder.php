@@ -6,7 +6,7 @@ namespace Database\Seeders;
 
 use AIArmada\Authz\Features\Authorization\Api\RoleAdministrationApi;
 use AIArmada\CommerceSupport\Data\RecordReference;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\Seeder;
 
 class StaffRolesAndPermissionsSeeder extends Seeder

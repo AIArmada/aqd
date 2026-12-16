@@ -1,4 +1,4 @@
-# Promise Tracker — Complete Ship Specification
+# aqd — Complete Ship Specification
 
 Status: orchestrator plan for Luna implementation. This is the ship version.
 No backward compatibility, no legacy shims, no "future implementation" deferrals
@@ -8,10 +8,10 @@ migrations on top, except where a genuinely new table needs its own migration.
 
 ## Ground truth (verified by orchestrator, re-verify before trusting)
 
-- Baseline: `DB_USERNAME=postgres php artisan test tests/Feature/Promises/PromiseTrackerTest.php`
+- Baseline: `DB_USERNAME=postgres php artisan test tests/Feature/Records/AqdTest.php`
   → 15 passed. The suite only fails out of the box because `postgress` (misspelled)
   is the configured role; the working role is `postgres`, server on 127.0.0.1:5432.
-- Databases `promise` and `promise_test` have been created locally. `psql` CLI is absent; use PHP/PDO.
+- Databases `aqd` and `aqd_test` have been created locally. `psql` CLI is absent; use PHP/PDO.
 - Stack stays: Laravel 13, Livewire 4, Fortify, Postgres only. Migrations use PG
   features (jsonb, partial indexes, CASCADE drops) — keep PG-only, do not chase SQLite.
 - Project rule (`.ai/rules/views.md`): no backward-compatibility shims. Remove obsolete surfaces.
@@ -35,7 +35,7 @@ migrations on top, except where a genuinely new table needs its own migration.
 
 ## Product definition
 
-One sentence: two people remember the same promise the same way, settle it with
+One sentence: two people remember the same record the same way, settle it with
 dignity, and money stops damaging the relationship.
 
 Personas in scope at ship: solo debtor, solo creditor, both-at-once household
@@ -80,7 +80,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   ConfirmProposedMovement, DismissProposedMovement, GenerateCharges (service used by command + "generate now" UI),
   ChargeSchedulePreview query (next 6 periods assuming no payments).
 - Interest-free guard: `financial_profiles.interest_free_mode boolean default true` (new profiles start
-  interest-free; user opts into charges per promise and may turn the profile guard off in profile settings).
+  interest-free; user opts into charges per record and may turn the profile guard off in profile settings).
   When on, kind=interest and percent penalties are hidden in UI and rejected in actions; fee + fixed_total profit remain.
 - Balance breakdown query: principal vs unpaid charges per obligation/currency honouring allocation_order.
   Display everywhere a balance shows: "Borrowed / Charges / Paid" lines.
@@ -95,10 +95,10 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   settlement money fills charges portion first or principal first per allocation_order, then oldest instalments.
   Voiding a movement reverses its instalment allocations — store `instalment_allocations`
   (movement_id, instalment_id, amount_minor) to make reversal exact. Forgiveness/write-off allocate the same way.
-- UI: instalment list with progress, per-instalment due/paid, schedule builder on promise show + optional at create.
+- UI: instalment list with progress, per-instalment due/paid, schedule builder on record show + optional at create.
 - Reminders/DueSoon consider next unpaid instalment due date when instalments exist.
 
-### 4. Purpose-first promises + quick capture
+### 4. Purpose-first records + quick capture
 - Create flow gains Title/Purpose ("What is this for?", optional → defaults to party name).
   `records.title` = purpose; obligation title = purpose. Remove forced party-name title.
 - Create form stays one screen; schedule + charge terms are optional expandable sections on create, fully editable on show.
@@ -107,7 +107,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
 ### 5. Counterparty share / acknowledge / dispute (no account)
 - `record_shares`: hashed token, creator, mandatory expiry, revocation, immutable acknowledgement snapshot/hash/name/time, scoped dispute evidence.
 - Actions: CreateRecordShare (returns plain token once), RevokeRecordShare, AcknowledgeShare, DisputeShare.
-- Public routes (throttled, no auth): `GET /s/{token}` read-only promise view, `POST /s/{token}/acknowledge`, `POST /s/{token}/dispute`. No private evidence filenames or downloads. Guest acknowledgement requires current material hash, records evidence only; identity is unverified. Disputes affect selected eligible obligations and notify authorized recipients. Recipient-bound verification remains W03.
+- Public routes (throttled, no auth): `GET /s/{token}` read-only record view, `POST /s/{token}/acknowledge`, `POST /s/{token}/dispute`. No private evidence filenames or downloads. Guest acknowledgement requires current material hash, records evidence only; identity is unverified. Disputes affect selected eligible obligations and notify authorized recipients. Recipient-bound verification remains W03.
 - Hash tokens like API tokens/invites already do. Expired/revoked → 404. Tests for leakage: no other records, no downloads.
 
 ### 6. Communication kit
@@ -118,15 +118,15 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
   using the party primary contact when it looks like a phone; never auto-sends.
 - `ReminderChannel` gains `mail`. ReminderDue notification honours channel (database, mail, or both via two rows —
   keep single channel per reminder, UI select). Mail uses Laravel mail config; array driver in tests.
-- Hardship flow: from a payable promise, "Request pause" composes hardship_request message + optionally
-  creates a proposed new due date the recorder can apply (existing UpdatePromiseDetails lock is relaxed:
+- Hardship flow: from a payable record, "Request pause" composes hardship_request message + optionally
+  creates a proposed new due date the recorder can apply (existing UpdateRecordDetails lock is relaxed:
   due date and title become editable with activity log entry even after movements; amounts never edit — void only).
 
 ### 7. Split, groups and netting
 - New table `obligation_shares`: obligation_id, party_id, share_bps (int, 10000=100%) unique(obligation_id,party_id).
   Optional at create/add-part: split counterparty side among 2+ parties; balances per party scale by share for display
   in PartyExposure (money movements stay on the obligation; exposure multiplies by share, rounding to minor, documented).
-- Guarantor role wired: RecordParty may add guarantor parties from promise show UI (name + optional contact link);
+- Guarantor role wired: RecordParty may add guarantor parties from record show UI (name + optional contact link);
   shown on share page. If any PartyRole still has zero UI after this, delete it.
 - `NettingSuggestion` query: per profile + currency, net each party (to_receive − to_pay incl. shares),
   greedy debtor→creditor settlement list. UI page section on People index or Plans: suggestions are advisory;
@@ -137,15 +137,15 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
 - `GeneratePlan` gains strategy input: `due_date` (current), `snowball` (smallest balance first),
   `avalanche` (highest effective rate first; rate from charge terms, 0 when none — ties by due date).
   Store strategy on repayment_plans (edit migration). Plan may include a collect-first note listing largest receivables.
-- `PromiseFreeProjection` query: simulate monthly with current capacity + strategy, applying estimated reducing charges
+- `ObligationFreeProjection` query: simulate monthly with current capacity + strategy, applying estimated reducing charges
   when terms exist; output months-to-free + total charges estimate + "pay X extra → N months earlier" for X=10% capacity.
   Show on Plans show. Estimates labelled as estimates.
 - Instalment-aware cap: when instalments exist, a period allocation is capped at arrears + instalments due
   within the budget period (not merely total outstanding), so plans do not front-load far-future instalments.
 
 ### 9. i18n (en + ms) and dates
-- Create `lang/en/*.php` and `lang/ms/*.php` (app, promises, plans, charges, share, templates).
-  Convert user-facing strings in: sidebar, promises index/create/show, plans index/show, people index/show headings+actions,
+- Create `lang/en/*.php` and `lang/ms/*.php` (app, records, plans, charges, share, templates).
+  Convert user-facing strings in: sidebar, records index/create/show, plans index/show, people index/show headings+actions,
   share public page, notifications empty states, legal page titles. Enum labels via lang where shown.
 - `users.locale` (default `en`) + SetLocale middleware (user locale → session → config). Locale switcher in settings profile page.
   Share page locale from record profile owner locale, toggleable via `?lang=`.
@@ -154,7 +154,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
 
 ### 10. Privacy, safety, portability
 - `records.visibility` (`shared|private`) defaults to private. Private records are visible only to their creator within an accessible profile, not other members, owners or staff. Private counterparties and contact information occupy creator-owned namespaces; explicit publishing remaps participants without disclosing private contacts.
-- Help page `GET /help/promise-support` (auth): AKPK + generic guidance (talk early, get agreement in writing, pause before penalty),
+- Help page `GET /help/support` (auth): AKPK + generic guidance (talk early, get agreement in writing, pause before penalty),
   threats/coercion safety note, crisis signposting MY (Talian Kasih 15999, Befrienders KL) + "find local help" wording, no advice claims.
   Link from sidebar + overdue empty/alert areas. Content from lang files.
 - Exchange rates become per-profile: add `profile_id` (required) by editing migration; scope ConvertedView + UI + SetExchangeRate.
@@ -176,7 +176,7 @@ user (card/BNPL/financing). Languages at ship: English + Bahasa Melayu.
 Verification per batch (scoped, quote output):
 `vendor/bin/pint --dirty --format agent` · `vendor/bin/phpstan analyse <touched paths> --memory-limit=1G` ·
 `php artisan test --compact <touched test files>` · fresh migrate on scratch DB:
-`DB_DATABASE=promise_test php artisan migrate:fresh --seed` must pass from empty at ship.
+`DB_DATABASE=aqd_test php artisan migrate:fresh --seed` must pass from empty at ship.
 
 ## Luna self-audit before handover (required output)
 
@@ -239,7 +239,7 @@ Correction: reminder scheduling lives in `bootstrap/app.php` (`reminders:send-du
 - Under `interest_free_mode`, `fixed_total` profit and fees ARE allowed. Guard blocks interest, percentage
   penalties, and non-fixed profit bases — enforced in SaveChargeTerms AND GenerateCharges/command (covers terms
   saved before the guard was turned on).
-- Guarded fixed-total requires per-promise confirmation persisted as `fixed_total_agreed_upfront_at` +
+- Guarded fixed-total requires per-record confirmation persisted as `fixed_total_agreed_upfront_at` +
   `fixed_total_agreed_upfront_by` on `obligation_charge_terms`; changing principal/currency/total clears it.
   Required even when `is_formal=true` (attestation must also match the current terms hash).
 - Copy keys (en + ms): `charges.guard.label`, `charges.guard.disclaimer`, `charges.fixed_total.label`,

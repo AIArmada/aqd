@@ -1,22 +1,22 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\DecryptHandoverPackage;
-use App\Features\PromiseTracker\Actions\Continuity\ExportEncryptedHandover;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MovementStatus;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
-use App\Features\PromiseTracker\Domain\Enums\SubjectType;
-use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\Instalment;
-use App\Features\PromiseTracker\Models\MoneyMovement;
-use App\Features\PromiseTracker\Models\QuantityReturn;
-use App\Features\PromiseTracker\Models\Reminder;
-use App\Features\PromiseTracker\Models\TrustedContact;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Continuity\DecryptHandoverPackage;
+use App\Features\Aqd\Actions\Continuity\ExportEncryptedHandover;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Records\SetRecordHandoverDisclosure;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MovementStatus;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\Domain\Enums\SubjectType;
+use App\Features\Aqd\Domain\Enums\TrustedContactStatus;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\Instalment;
+use App\Features\Aqd\Models\MoneyMovement;
+use App\Features\Aqd\Models\QuantityReturn;
+use App\Features\Aqd\Models\Reminder;
+use App\Features\Aqd\Models\TrustedContact;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,7 +35,7 @@ test('handover package carries complete mixed records with proposed movements di
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
 
-    $marked = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $marked = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Mixed Handover Party',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -69,7 +69,7 @@ test('handover package carries complete mixed records with proposed movements di
     ]);
     Reminder::factory()->for($moneyObligation)->create(['created_by' => $owner->getKey()]);
 
-    $quantityRecord = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $quantityRecord = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Quantity Handover Party',
         'direction' => Direction::Payable->value,
         'subjectType' => SubjectType::Quantity->value,
@@ -91,7 +91,7 @@ test('handover package carries complete mixed records with proposed movements di
         'recorded_by' => $owner->getKey(),
     ]);
 
-    $commitmentRecord = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $commitmentRecord = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Commitment Handover Party',
         'direction' => Direction::Receivable->value,
         'subjectType' => SubjectType::Commitment->value,
@@ -104,7 +104,7 @@ test('handover package carries complete mixed records with proposed movements di
         'completion_note' => 'Delivered on time',
     ])->save();
 
-    $unmarked = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $unmarked = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Unmarked Handover Party',
         'direction' => Direction::Payable->value,
         'amount' => '999.00',
@@ -227,7 +227,7 @@ test('handover trusted contacts survive name-ordered lazy iteration beyond one c
 test('handover export omits everything when no record is marked', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
-    app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Nothing Marked',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',

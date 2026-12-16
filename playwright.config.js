@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-if (process.env.APP_ENV !== 'testing' || process.env.DB_CONNECTION !== 'pgsql' || process.env.DB_DATABASE !== 'promise_test' || process.env.DB_HOST !== '127.0.0.1') {
-    throw new Error('Browser tests require APP_ENV=testing and a disposable local PostgreSQL promise_test database.');
+if (process.env.APP_ENV !== 'testing' || process.env.DB_CONNECTION !== 'pgsql' || process.env.DB_DATABASE !== 'aqd_test' || process.env.DB_HOST !== '127.0.0.1') {
+    throw new Error('Browser tests require APP_ENV=testing and a disposable local PostgreSQL aqd_test database.');
 }
 
 export default defineConfig({

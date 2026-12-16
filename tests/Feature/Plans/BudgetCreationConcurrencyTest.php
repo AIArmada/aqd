@@ -1,8 +1,8 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;

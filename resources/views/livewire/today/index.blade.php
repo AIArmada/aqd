@@ -6,7 +6,7 @@
             <flux:text class="mt-2">{{ __('today.intro') }}</flux:text>
         </div>
         @can('createObligation', $profile)
-            <flux:button :href="route('promises.create', $profile)" wire:navigate variant="primary" icon="plus">{{ __('promises.new') }}</flux:button>
+            <flux:button :href="route('records.create', $profile)" wire:navigate variant="primary" icon="plus">{{ __('records.new') }}</flux:button>
         @endcan
     </div>
 
@@ -15,11 +15,11 @@
         @foreach ($attentionGroups as $filter => $items)
             <div wire:key="attention-{{ $filter }}" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
-                    <flux:heading>{{ __('promises.filters.'.$filter) }}</flux:heading>
-                    <a class="text-sm font-medium underline" href="{{ route('promises.index', ['profile' => $profile, 'statusFilter' => $filter]) }}" wire:navigate>{{ __('today.view_all') }}</a>
+                    <flux:heading>{{ __('records.filters.'.$filter) }}</flux:heading>
+                    <a class="text-sm font-medium underline" href="{{ route('records.index', ['profile' => $profile, 'statusFilter' => $filter]) }}" wire:navigate>{{ __('today.view_all') }}</a>
                 </div>
                 @foreach ($items as $record)
-                    <a wire:key="attention-{{ $filter }}-{{ $record->getKey() }}" href="{{ route('promises.show', [$profile, $record]) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $record->title }}</a>
+                    <a wire:key="attention-{{ $filter }}-{{ $record->getKey() }}" href="{{ route('records.show', [$profile, $record]) }}" wire:navigate class="block rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $record->title }}</a>
                 @endforeach
             </div>
         @endforeach
@@ -40,7 +40,7 @@
             <flux:text>{{ __('today.upcoming_note') }}</flux:text>
             <div class="space-y-2">
                 @foreach (array_slice($calendar, 0, 10) as $entry)
-                    <a wire:key="calendar-{{ $entry['obligation_id'] }}" href="{{ route('promises.show', [$profile, $entry['record_id']]) }}" wire:navigate class="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">
+                    <a wire:key="calendar-{{ $entry['obligation_id'] }}" href="{{ route('records.show', [$profile, $entry['record_id']]) }}" wire:navigate class="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">
                         <span>{{ $entry['title'] }}</span>
                         <span class="text-sm text-zinc-500">{{ $entry['date'] }}</span>
                     </a>
@@ -60,7 +60,7 @@
                     ['label' => __('today.goal_commitments'), 'direction' => 'payable', 'subjectType' => 'commitment', 'visibility' => 'private'],
                     ['label' => __('today.goal_shared'), 'direction' => 'payable', 'subjectType' => 'money', 'visibility' => 'shared'],
                 ] as $goal)
-                    <a href="{{ route('promises.create', ['profile' => $profile, 'direction' => $goal['direction'], 'subjectType' => $goal['subjectType'], 'visibility' => $goal['visibility']]) }}" wire:navigate class="rounded-xl border border-zinc-200 p-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $goal['label'] }}</a>
+                    <a href="{{ route('records.create', ['profile' => $profile, 'direction' => $goal['direction'], 'subjectType' => $goal['subjectType'], 'visibility' => $goal['visibility']]) }}" wire:navigate class="rounded-xl border border-zinc-200 p-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ $goal['label'] }}</a>
                 @endforeach
                 @can('manageMembers', $profile)
                     <a href="{{ route('members.index', $profile) }}" wire:navigate class="rounded-xl border border-zinc-200 p-3 font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{{ __('today.goal_family') }}</a>
@@ -77,13 +77,13 @@
         <div class="grid gap-4 sm:grid-cols-2">
             @foreach (['to_pay', 'to_receive'] as $bucket)
                 <div class="app-card rounded-2xl p-5">
-                    <flux:text>{{ __('promises.'.$bucket) }}</flux:text>
+                    <flux:text>{{ __('records.'.$bucket) }}</flux:text>
                     <div class="mt-3 space-y-1 text-2xl font-semibold tracking-tight">
                         @if ($totals === null)
                             <span aria-label="{{ __('today.hidden') }}">••••</span>
                         @else
                             @forelse ($totals['all'][$bucket] as $currency => $amount)
-                                <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>
+                                <div>{{ \App\Features\Aqd\Domain\Money\Money::display($amount, $currency) }}</div>
                             @empty
                                 <div>—</div>
                             @endforelse
@@ -95,7 +95,7 @@
                                 <div class="mt-3 space-y-1 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700">
                                     <flux:text>{{ $status === 'disputed' ? __('today.included_disputed') : __('today.included_paused') }}</flux:text>
                                     @foreach ($totals[$status][$bucket] as $currency => $amount)
-                                        <div>{{ \App\Features\PromiseTracker\Domain\Money\Money::display($amount, $currency) }}</div>
+                                        <div>{{ \App\Features\Aqd\Domain\Money\Money::display($amount, $currency) }}</div>
                                     @endforeach
                                 </div>
                             @endif
@@ -115,7 +115,7 @@
         @if ($period)
             <div class="text-xl font-semibold">
                 @if ($showBalances)
-                    {{ \App\Features\PromiseTracker\Domain\Money\Money::display($period->capacity(), $period->currency) }}
+                    {{ \App\Features\Aqd\Domain\Money\Money::display($period->capacity(), $period->currency) }}
                 @else
                     <span aria-label="{{ __('today.hidden') }}">••••</span>
                 @endif
@@ -130,8 +130,8 @@
     </section>
 
     <div class="flex flex-wrap gap-3">
-        <flux:button :href="route('promises.index', $profile)" wire:navigate variant="ghost">{{ __('promises.title') }}</flux:button>
+        <flux:button :href="route('records.index', $profile)" wire:navigate variant="ghost">{{ __('records.title') }}</flux:button>
         <flux:button :href="route('people.index', $profile)" wire:navigate variant="ghost">{{ __('app.people') }}</flux:button>
-        <flux:button :href="route('help.promise-support')" wire:navigate variant="ghost">{{ __('app.help') }}</flux:button>
+        <flux:button :href="route('help.support')" wire:navigate variant="ghost">{{ __('app.help') }}</flux:button>
     </div>
 </div>

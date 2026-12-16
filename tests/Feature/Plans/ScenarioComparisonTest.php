@@ -1,30 +1,30 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
-use App\Features\PromiseTracker\Domain\Planning\CashFlowOptions;
-use App\Features\PromiseTracker\Domain\Queries\ScenarioComparison;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\Obligation;
-use App\Features\PromiseTracker\Models\ObligationChargeTerm;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AddBudgetIncomeData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Plans\AddBudgetIncome;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\PlanStrategy;
+use App\Features\Aqd\Domain\Planning\CashFlowOptions;
+use App\Features\Aqd\Domain\Queries\ScenarioComparison;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\Obligation;
+use App\Features\Aqd\Models\ObligationChargeTerm;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 pest()->use(RefreshDatabase::class);
 
 /** @return array{0: Record, 1: Obligation} */
-function scPromise(User $user, string $party, string $amount, string $dueOn, Direction $direction = Direction::Payable): array
+function scRecord(User $user, string $party, string $amount, string $dueOn, Direction $direction = Direction::Payable): array
 {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => $party,
         'direction' => $direction->value,
         'amount' => $amount,
@@ -79,9 +79,9 @@ function scVariant(array $comparison, string $key): array
 test('payoff orders follow the canonical strategy ordering', function () {
     $user = User::factory()->create();
     $today = scToday($user);
-    [, $dueSoon] = scPromise($user, 'Due soon', '100.00', $today->addDay()->toDateString());
-    [, $small] = scPromise($user, 'Small', '20.00', $today->addDays(5)->toDateString());
-    [, $daily] = scPromise($user, 'Daily rate', '80.00', $today->addDays(10)->toDateString());
+    [, $dueSoon] = scRecord($user, 'Due soon', '100.00', $today->addDay()->toDateString());
+    [, $small] = scRecord($user, 'Small', '20.00', $today->addDays(5)->toDateString());
+    [, $daily] = scRecord($user, 'Daily rate', '80.00', $today->addDays(10)->toDateString());
     ObligationChargeTerm::factory()->create([
         'obligation_id' => $daily->getKey(),
         'kind' => 'interest',
@@ -98,10 +98,10 @@ test('payoff orders follow the canonical strategy ordering', function () {
         ->and(scStrategy($comparison, PlanStrategy::Avalanche)['payoff_order'][0]['obligation_id'])->toBe($daily->getKey());
 });
 
-test('strategy horizons reuse the promise-free projection', function () {
+test('strategy horizons reuse the obligation-free projection', function () {
     $user = User::factory()->create();
     $today = scToday($user);
-    scPromise($user, 'Lender', '600.00', $today->addDay()->toDateString());
+    scRecord($user, 'Lender', '600.00', $today->addDay()->toDateString());
     $period = scBudget($user);
 
     $comparison = app(ScenarioComparison::class)->forPeriod($user, $period, CashFlowOptions::defaults());
@@ -114,7 +114,7 @@ test('strategy horizons reuse the promise-free projection', function () {
 test('what-if variants compare income changes deterministically', function () {
     $user = User::factory()->create();
     $today = scToday($user);
-    scPromise($user, 'Lender', '500.00', $today->addDays(4)->toDateString());
+    scRecord($user, 'Lender', '500.00', $today->addDays(4)->toDateString());
     $period = scBudget($user);
     app(AddBudgetIncome::class)->handle($user, $period, AddBudgetIncomeData::fromInput([
         'occurredOn' => $today->addDays(6)->toDateString(),
@@ -142,8 +142,8 @@ test('what-if variants compare income changes deterministically', function () {
 test('expected receipts flip feasibility only when explicitly modelled', function () {
     $user = User::factory()->create();
     $today = scToday($user);
-    scPromise($user, 'Borrower', '500.00', $today->addDays(2)->toDateString(), Direction::Receivable);
-    scPromise($user, 'Lender', '400.00', $today->addDays(3)->toDateString());
+    scRecord($user, 'Borrower', '500.00', $today->addDays(2)->toDateString(), Direction::Receivable);
+    scRecord($user, 'Lender', '400.00', $today->addDays(3)->toDateString());
     $period = scBudget($user);
 
     $comparison = app(ScenarioComparison::class)->forPeriod($user, $period, CashFlowOptions::fromInput(['startingCashMinor' => 30000]));

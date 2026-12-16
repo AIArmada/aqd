@@ -1,16 +1,16 @@
 <?php
 
 use AIArmada\Authz\Features\Authorization\Models\Role;
-use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
-use App\Features\PromiseTracker\Actions\Staff\AssignStaffRole;
-use App\Features\PromiseTracker\Actions\Staff\RevokeStaffRole;
-use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
-use App\Features\PromiseTracker\EntryPoints\Filament\Resources\StaffUsers\Pages\ManageStaffUsers;
-use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\RecentSupportAuditEntries;
-use App\Features\PromiseTracker\EntryPoints\Filament\Widgets\SupportOverview;
-use App\Features\PromiseTracker\Models\SupportAuditEntry;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
+use App\Features\Aqd\Actions\Auth\DeleteUserAccount;
+use App\Features\Aqd\Actions\Staff\AssignStaffRole;
+use App\Features\Aqd\Actions\Staff\RevokeStaffRole;
+use App\Features\Aqd\Domain\Queries\AccountDeletionReadiness;
+use App\Features\Aqd\EntryPoints\Filament\Resources\StaffUsers\Pages\ManageStaffUsers;
+use App\Features\Aqd\EntryPoints\Filament\Widgets\RecentSupportAuditEntries;
+use App\Features\Aqd\EntryPoints\Filament\Widgets\SupportOverview;
+use App\Features\Aqd\Models\SupportAuditEntry;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Persistence\SupportAuditLogger;
 use Database\Seeders\StaffRolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\SessionGuard;

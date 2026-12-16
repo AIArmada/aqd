@@ -21,13 +21,13 @@ jobs:
       postgres:
         image: postgres:19
         env:
-          POSTGRES_DB: promise_test
+          POSTGRES_DB: aqd_test
           POSTGRES_USER: postgres
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d promise_test"
+          --health-cmd "pg_isready -U postgres -d aqd_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -39,7 +39,7 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
       DB_CONNECTION: pgsql
-      DB_DATABASE: promise_test
+      DB_DATABASE: aqd_test
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
       DB_USERNAME: postgres

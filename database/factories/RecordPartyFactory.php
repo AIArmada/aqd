@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
-use App\Features\PromiseTracker\Domain\Enums\PartyRole;
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\RecordParty;
+use App\Features\Aqd\Domain\Enums\PartyRole;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\RecordParty;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<RecordParty> */

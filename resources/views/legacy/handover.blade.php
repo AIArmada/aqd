@@ -12,22 +12,22 @@
 
         @forelse ($records as $record)
             <section class="app-card rounded-2xl p-6 sm:p-8">
-                <h2 class="text-lg font-semibold">{{ $record['title'] }}@if ($record['is_archived']) ({{ __('promises.filters.archived') }}) @endif</h2>
+                <h2 class="text-lg font-semibold">{{ $record['title'] }}@if ($record['is_archived']) ({{ __('records.filters.archived') }}) @endif</h2>
                 @foreach ($record['guarantors'] as $guarantor)
                     <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-300">{{ __('share.guaranteed_by') }}: {{ $guarantor }}</p>
                 @endforeach
                 <div class="mt-4 space-y-3">
                     @foreach ($record['obligations'] as $obligation)
                         <div class="rounded-xl bg-zinc-50 px-4 py-3 text-sm dark:bg-zinc-900">
-                            <div class="font-medium">{{ $obligation['title'] }} · {{ __('promises.statuses.'.$obligation['status']) }}@if ($obligation['due_on']) · {{ __('share.agreement_due', ['date' => $obligation['due_on']]) }} @endif</div>
+                            <div class="font-medium">{{ $obligation['title'] }} · {{ __('records.statuses.'.$obligation['status']) }}@if ($obligation['due_on']) · {{ __('share.agreement_due', ['date' => $obligation['due_on']]) }} @endif</div>
                             @foreach ($obligation['balance'] as $currency => $amount)
-                                <div class="mt-1">{{ __('promises.directions.'.$obligation['direction']) }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display(abs((int) $amount), (string) $currency) }}</div>
+                                <div class="mt-1">{{ __('records.directions.'.$obligation['direction']) }} · {{ \App\Features\Aqd\Domain\Money\Money::display(abs((int) $amount), (string) $currency) }}</div>
                             @endforeach
                             @if ($obligation['last_confirmed_on'])
                                 <div class="mt-1 text-xs text-zinc-500">{{ __('share.last_confirmed_on', ['date' => $obligation['last_confirmed_on']]) }}</div>
                             @endif
                             @foreach ($obligation['movements'] as $movement)
-                                <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ $movement['occurred_on'] }} · {{ __('share.money_entries.'.$movement['entry']) }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($movement['amount_minor'], $movement['currency']) }}</div>
+                                <div class="mt-1 text-zinc-600 dark:text-zinc-300">{{ $movement['occurred_on'] }} · {{ __('share.money_entries.'.$movement['entry']) }} · {{ \App\Features\Aqd\Domain\Money\Money::display($movement['amount_minor'], $movement['currency']) }}</div>
                             @endforeach
                         </div>
                     @endforeach
@@ -44,7 +44,7 @@
             <div class="mt-3 space-y-2 text-sm">
                 @forelse ($evidence as $file)
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <span>{{ __('promises.attachment_categories.'.$file['category']->value) }} · {{ $file['created_at'] }}</span>
+                        <span>{{ __('records.attachment_categories.'.$file['category']->value) }} · {{ $file['created_at'] }}</span>
                         <a class="underline" href="{{ route('legacy.evidence.download', ['request' => $request->getKey(), 'attachment' => $file['id']]) }}">{{ __('legacy.download') }}</a>
                     </div>
                 @empty

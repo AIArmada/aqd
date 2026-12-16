@@ -1,18 +1,18 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Enums\ReminderChannel;
-use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Notifications\NotificationCenter;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\Reminder;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ReminderDue;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Enums\ReminderChannel;
+use App\Features\Aqd\Domain\Enums\ReminderStatus;
+use App\Features\Aqd\EntryPoints\Livewire\Notifications\NotificationCenter;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\Reminder;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Notifications\ReminderDue;
 use Filament\Notifications\Livewire\Notifications as FilamentNotifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
@@ -23,7 +23,7 @@ pest()->use(RefreshDatabase::class);
 /** @return array{record:Record, reminder:Reminder, notification:DatabaseNotification} */
 $makeReminderNotification = function (User $user, string $title = 'Inbox reminder'): array {
     $profile = $user->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Inbox person',
         'direction' => Direction::Payable->value,
         'amount' => '12.34',
@@ -64,7 +64,7 @@ test('the layout bell shows the signed-in user unread count', function () use ($
     $read['notification']->markAsRead();
 
     $this->actingAs($user)
-        ->get(route('promises.index', $profile))
+        ->get(route('records.index', $profile))
         ->assertOk()
         ->assertSee('notification-bell')
         ->assertSee('1 unread notifications');
@@ -73,14 +73,14 @@ test('the layout bell shows the signed-in user unread count', function () use ($
 test('the inbox is global, shows snapshot context, and isolates users', function () use ($makeReminderNotification) {
     $user = User::factory()->create();
     $otherUser = User::factory()->create();
-    $mine = $makeReminderNotification($user, 'My promise reminder');
+    $mine = $makeReminderNotification($user, 'My record reminder');
     $makeReminderNotification($otherUser, 'Private other reminder');
 
-    $this->actingAs($user)->get(route('notifications.index'))->assertOk()->assertSee('My promise reminder')->assertDontSee('Private other reminder')->assertSee('RM12.34')->assertSee('Due 10 Sep 2026');
+    $this->actingAs($user)->get(route('notifications.index'))->assertOk()->assertSee('My record reminder')->assertDontSee('Private other reminder')->assertSee('RM12.34')->assertSee('Due 10 Sep 2026');
 
     $this->actingAs($user);
     Livewire::test(NotificationCenter::class)
-        ->assertSee('My promise reminder')
+        ->assertSee('My record reminder')
         ->assertDontSee('Private other reminder');
     expect($mine['notification']->fresh()->read_at)->toBeNull();
 });
@@ -176,7 +176,7 @@ test('malformed notification snapshots cannot open or mutate a different record'
 
     $first['notification']->update(['data' => array_replace($first['notification']->data, ['record_id' => ['invalid']])]);
     Livewire::actingAs($user)->test(NotificationCenter::class)
-        ->call('openPromise', $first['notification']->getKey())
+        ->call('openRecord', $first['notification']->getKey())
         ->assertNotFound();
     expect($first['notification']->fresh()->read_at)->toBeNull();
 });
@@ -201,10 +201,10 @@ test('the unread badge and mark-read actions exclude notifications that have los
     ]));
     $notification = $user->notifications()->where('data', 'like', '%Former shared title%')->firstOrFail();
 
-    $this->actingAs($user)->get(route('promises.index', $profile))->assertOk()->assertSee('2 unread notifications');
+    $this->actingAs($user)->get(route('records.index', $profile))->assertOk()->assertSee('2 unread notifications');
     $shared->forceFill(['visibility' => RecordVisibility::Private])->save();
 
-    $this->get(route('promises.index', $profile))->assertOk()->assertSee('1 unread notifications')->assertDontSee('2 unread notifications');
+    $this->get(route('records.index', $profile))->assertOk()->assertSee('1 unread notifications')->assertDontSee('2 unread notifications');
     $this->get(route('notifications.index'))->assertOk()->assertDontSee('Former shared title');
     Livewire::actingAs($user)->test(NotificationCenter::class)->call('markRead', $notification->getKey())->assertNotFound();
     Livewire::actingAs($user)->test(NotificationCenter::class)->call('markAllRead')->assertHasNoErrors();

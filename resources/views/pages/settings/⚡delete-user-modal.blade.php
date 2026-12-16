@@ -1,13 +1,13 @@
 <?php
 
-use App\Features\PromiseTracker\Concerns\PasswordValidationRules;
-use App\Features\PromiseTracker\Actions\Auth\CancelAccountDeletionReview;
-use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
-use App\Features\PromiseTracker\Actions\Auth\Logout;
-use App\Features\PromiseTracker\Actions\Auth\RequestAccountDeletionReview;
-use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
-use App\Features\PromiseTracker\Models\AccountDeletionReview;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Concerns\PasswordValidationRules;
+use App\Features\Aqd\Actions\Auth\CancelAccountDeletionReview;
+use App\Features\Aqd\Actions\Auth\DeleteUserAccount;
+use App\Features\Aqd\Actions\Auth\Logout;
+use App\Features\Aqd\Actions\Auth\RequestAccountDeletionReview;
+use App\Features\Aqd\Domain\Queries\AccountDeletionReadiness;
+use App\Features\Aqd\Models\AccountDeletionReview;
+use App\Features\Aqd\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;

@@ -1,11 +1,11 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Show;
-use App\Features\PromiseTracker\Models\Party;
-use App\Features\PromiseTracker\Models\PartyPrivateNote;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\EntryPoints\Livewire\Parties\Show;
+use App\Features\Aqd\Models\Party;
+use App\Features\Aqd\Models\PartyPrivateNote;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;

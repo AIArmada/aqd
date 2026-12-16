@@ -3,7 +3,7 @@
         <a href="{{ route('profile-settings.edit', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('app.token_back') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('app.token_title') }}</flux:heading>
-        <flux:text class="mt-2">{{ __('app.token_intro', ['days' => \App\Features\PromiseTracker\Models\ApiToken::LIFETIME_DAYS]) }}</flux:text>
+        <flux:text class="mt-2">{{ __('app.token_intro', ['days' => \App\Features\Aqd\Models\ApiToken::LIFETIME_DAYS]) }}</flux:text>
     </div>
 
     @if ($latestPlainToken)

@@ -1,6 +1,6 @@
 <div class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6">
     <div>
-        <a href="{{ route('promises.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('plans.back_promises') }}</a>
+        <a href="{{ route('records.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('plans.back_records') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('plans.title') }}</flux:heading>
         <flux:text class="mt-2">{{ __('plans.intro') }}</flux:text>
@@ -30,7 +30,7 @@
         <div class="divide-y divide-zinc-200/80 dark:divide-zinc-700/80">
             @forelse ($periods as $period)
                 <a href="{{ route('plans.show', ['profile' => $profile, 'budgetPeriod' => $period]) }}" wire:navigate class="flex items-center justify-between px-5 py-4 hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
-                    <span><span class="font-medium">{{ $period->starts_on->format('d M Y') }} – {{ $period->ends_on->format('d M Y') }}</span><span class="mt-1 block text-sm text-zinc-500">{{ $period->currency }} · {{ __('plans.capacity') }} {{ \App\Features\PromiseTracker\Domain\Money\Money::display($period->capacity(), $period->currency) }}</span></span>
+                    <span><span class="font-medium">{{ $period->starts_on->format('d M Y') }} – {{ $period->ends_on->format('d M Y') }}</span><span class="mt-1 block text-sm text-zinc-500">{{ $period->currency }} · {{ __('plans.capacity') }} {{ \App\Features\Aqd\Domain\Money\Money::display($period->capacity(), $period->currency) }}</span></span>
                     <span class="text-sm text-emerald-700">{{ __('plans.open') }}</span>
                 </a>
             @empty

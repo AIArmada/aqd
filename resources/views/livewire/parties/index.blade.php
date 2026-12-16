@@ -17,7 +17,7 @@
                         <div class="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{{ $currency }}</div>
                         @foreach ($suggestions as $suggestion)
                             <div wire:key="netting-{{ $currency }}-{{ $loop->index }}" class="rounded-xl bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-900">
-                                {{ $suggestion['from_party']->display_name }} → {{ $suggestion['to_party']->display_name }} · {{ \App\Features\PromiseTracker\Domain\Money\Money::display($suggestion['amount_minor'], $currency) }}
+                                {{ $suggestion['from_party']->display_name }} → {{ $suggestion['to_party']->display_name }} · {{ \App\Features\Aqd\Domain\Money\Money::display($suggestion['amount_minor'], $currency) }}
                             </div>
                         @endforeach
                     </div>
@@ -36,8 +36,8 @@
                 <flux:heading size="lg">{{ __('app.your_people') }}</flux:heading>
                 <flux:input class="mt-3" wire:model.live.debounce.250ms="search" :label="__('app.people_search')" />
                 <div class="mt-3 flex gap-2 text-sm">
-                    <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Active->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Active->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.active') }}</button>
-                    <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Archived->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\PromiseTracker\Domain\Enums\PartyStatus::Archived->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.archived') }}</button>
+                    <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\Aqd\Domain\Enums\PartyStatus::Active->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\Aqd\Domain\Enums\PartyStatus::Active->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.active') }}</button>
+                    <button type="button" wire:click="$set('statusFilter', '{{ \App\Features\Aqd\Domain\Enums\PartyStatus::Archived->value }}')" wire:loading.attr="disabled" class="{{ $statusFilter === \App\Features\Aqd\Domain\Enums\PartyStatus::Archived->value ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.archived') }}</button>
                     <button type="button" wire:click="$set('statusFilter', 'all')" wire:loading.attr="disabled" class="{{ $statusFilter === 'all' ? 'font-semibold text-emerald-700' : 'text-zinc-500' }}">{{ __('app.all') }}</button>
                 </div>
             </div>
@@ -62,13 +62,13 @@
         <section class="app-card rounded-2xl p-5">
             <flux:heading size="lg">{{ __('app.add_someone') }}</flux:heading>
             <form wire:submit="save" class="mt-5 space-y-4">
-                <flux:input wire:model="name" :label="__('app.name')" :placeholder="__('promises.person_placeholder')" required autofocus />
+                <flux:input wire:model="name" :label="__('app.name')" :placeholder="__('records.person_placeholder')" required autofocus />
                 <flux:select wire:model="kind" :label="__('app.type')">
                     <flux:select.option value="individual">{{ __('app.party_kinds.individual') }}</flux:select.option>
                     <flux:select.option value="organization">{{ __('app.party_kinds.organization') }}</flux:select.option>
                     <flux:select.option value="group">{{ __('app.party_kinds.group') }}</flux:select.option>
                 </flux:select>
-                <flux:select wire:model="visibility" :label="__('promises.visibility')">
+                <flux:select wire:model="visibility" :label="__('records.visibility')">
                     <flux:select.option value="private">{{ __('app.party_private') }}</flux:select.option>
                     <flux:select.option value="shared">{{ __('app.party_shared') }}</flux:select.option>
                 </flux:select>

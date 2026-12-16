@@ -1,15 +1,15 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Data\AddBudgetIncomeData;
-use App\Features\PromiseTracker\Actions\Data\CreateBudgetPeriodData;
-use App\Features\PromiseTracker\Actions\Plans\AddBudgetIncome;
-use App\Features\PromiseTracker\Actions\Plans\CreateBudgetPeriod;
-use App\Features\PromiseTracker\Actions\Plans\RemoveBudgetIncome;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Plans\Show;
-use App\Features\PromiseTracker\Models\BudgetPeriod;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\AddBudgetIncomeData;
+use App\Features\Aqd\Actions\Data\CreateBudgetPeriodData;
+use App\Features\Aqd\Actions\Plans\AddBudgetIncome;
+use App\Features\Aqd\Actions\Plans\CreateBudgetPeriod;
+use App\Features\Aqd\Actions\Plans\RemoveBudgetIncome;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\EntryPoints\Livewire\Plans\Show;
+use App\Features\Aqd\Models\BudgetPeriod;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;

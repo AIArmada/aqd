@@ -1,30 +1,30 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\DecryptHandoverPackage;
-use App\Features\PromiseTracker\Actions\Continuity\ExportEncryptedHandover;
-use App\Features\PromiseTracker\Actions\Data\AddObligationData;
-use App\Features\PromiseTracker\Actions\Data\AllocateCaptureRowData;
-use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Evidence\ReleaseEvidenceFromQuarantine;
-use App\Features\PromiseTracker\Actions\Imports\AllocateCaptureRow;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureFromExtraction;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
-use App\Features\PromiseTracker\Actions\Obligations\AddObligation;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Records\SetRecordHandoverDisclosure;
-use App\Features\PromiseTracker\Domain\Attachments\EvidenceScanner;
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\CaptureSource;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\ImportRowStatus;
-use App\Features\PromiseTracker\Domain\Enums\QuarantineStatus;
-use App\Features\PromiseTracker\Domain\Money\Currency;
-use App\Features\PromiseTracker\Domain\Money\Money;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Persistence\FileSignatureEvidenceScanner;
+use App\Features\Aqd\Actions\Continuity\DecryptHandoverPackage;
+use App\Features\Aqd\Actions\Continuity\ExportEncryptedHandover;
+use App\Features\Aqd\Actions\Data\AddObligationData;
+use App\Features\Aqd\Actions\Data\AllocateCaptureRowData;
+use App\Features\Aqd\Actions\Data\CaptureItemData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Evidence\ReleaseEvidenceFromQuarantine;
+use App\Features\Aqd\Actions\Imports\AllocateCaptureRow;
+use App\Features\Aqd\Actions\Imports\CreateCaptureFromExtraction;
+use App\Features\Aqd\Actions\Imports\CreateCaptureItem;
+use App\Features\Aqd\Actions\Obligations\AddObligation;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Records\SetRecordHandoverDisclosure;
+use App\Features\Aqd\Domain\Attachments\EvidenceScanner;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\CaptureSource;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\ImportRowStatus;
+use App\Features\Aqd\Domain\Enums\QuarantineStatus;
+use App\Features\Aqd\Domain\Money\Currency;
+use App\Features\Aqd\Domain\Money\Money;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Persistence\FileSignatureEvidenceScanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -32,11 +32,11 @@ use Illuminate\Validation\ValidationException;
 
 pest()->use(RefreshDatabase::class);
 
-function followupPromise(User $owner, string $partyName = 'Followup Counterparty', string $amount = '100.00'): Record
+function followupRecord(User $owner, string $partyName = 'Followup Counterparty', string $amount = '100.00'): Record
 {
     $profile = $owner->financialProfiles()->firstOrFail();
 
-    return app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    return app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => $partyName,
         'direction' => Direction::Payable->value,
         'amount' => $amount,
@@ -63,7 +63,7 @@ test('file signature scanner clears known formats, rejects mismatches and emptie
 test('pending evidence cannot be downloaded until an owner releases it', function () {
     Storage::fake('private');
     $owner = User::factory()->create();
-    $record = followupPromise($owner);
+    $record = followupRecord($owner);
     $profile = $record->profile;
     Storage::disk('private')->put('attachments/pending.pdf', "%PDF-1.4\nbytes");
 
@@ -82,7 +82,7 @@ test('pending evidence cannot be downloaded until an owner releases it', functio
     $url = URL::temporarySignedRoute('attachments.download', now()->addMinutes(5), ['profile' => $profile, 'attachment' => $attachment]);
     $this->actingAs($owner)->get($url)->assertNotFound();
 
-    config(['ipromise.av.enabled' => true]);
+    config(['aqd.av.enabled' => true]);
     app()->instance(EvidenceScanner::class, new class implements EvidenceScanner
     {
         public function scan(string $path, ?string $mime): QuarantineStatus
@@ -136,9 +136,9 @@ test('image extraction queues a manual-review capture with no invented values', 
         ->and($rows[0]->unknown_fields)->toContain('amount', 'date', 'direction', 'currency');
 });
 
-test('one capture row splits exactly across two promises and rejects inexact splits', function () {
+test('one capture row splits exactly across two records and rejects inexact splits', function () {
     $owner = User::factory()->create();
-    $record = followupPromise($owner);
+    $record = followupRecord($owner);
     $profile = $record->profile;
     $first = $record->obligations()->sole();
     $second = app(AddObligation::class)->handle($owner, $record, AddObligationData::fromInput([
@@ -178,10 +178,10 @@ test('one capture row splits exactly across two promises and rejects inexact spl
 test('encrypted handover package round-trips only marked records and rejects wrong passphrases', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
-    $marked = followupPromise($owner, 'Marked Handover');
+    $marked = followupRecord($owner, 'Marked Handover');
     app(SetRecordHandoverDisclosure::class)->handle($owner, $marked, true);
     $marked->forceFill(['note' => 'DO-NOT-EXPORT-NOTE'])->save();
-    followupPromise($owner, 'Unmarked Private');
+    followupRecord($owner, 'Unmarked Private');
 
     $result = app(ExportEncryptedHandover::class)->handle($owner, $profile, 'correct horse battery staple');
     expect($result['contents'])->not->toContain('Marked Handover');
@@ -196,7 +196,7 @@ test('encrypted handover package round-trips only marked records and rejects wro
 });
 
 test('billing webhook verifies signatures, applies idempotently and 503s when unconfigured', function () {
-    config(['ipromise.billing.webhook_secret' => 'test-billing-secret']);
+    config(['aqd.billing.webhook_secret' => 'test-billing-secret']);
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
 
@@ -221,7 +221,7 @@ test('billing webhook verifies signatures, applies idempotently and 503s when un
     $this->call('POST', '/webhooks/billing', [], [], [], ['HTTP_X_BILLING_SIGNATURE' => 'bad', 'CONTENT_TYPE' => 'application/json'], $payload)
         ->assertUnauthorized();
 
-    config(['ipromise.billing.webhook_secret' => null]);
+    config(['aqd.billing.webhook_secret' => null]);
     $this->call('POST', '/webhooks/billing', [], [], [], ['HTTP_X_BILLING_SIGNATURE' => $signature, 'CONTENT_TYPE' => 'application/json'], $payload)
         ->assertStatus(503);
 });

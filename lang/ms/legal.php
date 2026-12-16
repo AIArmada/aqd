@@ -5,27 +5,27 @@ return [
     'footer' => ['privacy' => 'Privasi', 'terms' => 'Terma', 'retention' => 'Penyimpanan', 'deletion' => 'Pemadaman'],
     'privacy' => [
         'eyebrow' => 'Privasi', 'title' => 'Dasar Privasi', 'updated' => '6 September 2026',
-        'intro' => 'iPromise menyimpan akaun, individu, janji, transaksi dan sejarah aktiviti yang anda pilih untuk direkodkan.',
+        'intro' => 'aqd menyimpan akaun, individu, rekod, transaksi dan sejarah aktiviti yang anda pilih untuk direkodkan.',
         'sections' => [
-            ['title' => 'Maklumat yang dikumpulkan', 'body' => 'Butiran akaun dan maklumat janji yang anda masukkan.', 'items' => []],
-            ['title' => 'Cara maklumat digunakan', 'body' => 'Maklumat digunakan untuk memaparkan janji, mengira baki dengan jelas dan melindungi akaun anda.', 'items' => []],
+            ['title' => 'Maklumat yang dikumpulkan', 'body' => 'Butiran akaun dan maklumat rekod yang anda masukkan.', 'items' => []],
+            ['title' => 'Cara maklumat digunakan', 'body' => 'Maklumat digunakan untuk memaparkan rekod, mengira baki dengan jelas dan melindungi akaun anda.', 'items' => []],
             ['title' => 'Pilihan anda', 'body' => 'Anda boleh membetulkan rekod, mengeksport data mengikut akses anda, mengurus nota peribadi dan memohon pemadaman akaun melalui Tetapan.', 'items' => []],
         ],
     ],
     'terms' => [
         'eyebrow' => 'Perjanjian', 'title' => 'Syarat Penggunaan', 'updated' => '6 September 2026',
-        'intro' => 'iPromise ialah alat untuk menyusun rekod peribadi. Semak catatan sebelum bergantung padanya.',
+        'intro' => 'aqd ialah alat untuk menyusun rekod peribadi. Semak catatan sebelum bergantung padanya.',
         'sections' => [
             ['title' => 'Akaun anda', 'body' => 'Lindungi kelayakan log masuk dan jangan akses profil orang lain.', 'items' => []],
-            ['title' => 'Rekod anda', 'body' => 'Anda bertanggungjawab mengesahkan janji, transaksi dan maklumat penyelesaian.', 'items' => []],
+            ['title' => 'Rekod anda', 'body' => 'Anda bertanggungjawab mengesahkan rekod, transaksi dan maklumat penyelesaian.', 'items' => []],
             ['title' => 'Bukan nasihat profesional', 'body' => 'Aplikasi ini tidak memberikan nasihat undang-undang, kewangan, cukai atau kredit.', 'items' => []],
         ],
     ],
     'retention' => [
         'eyebrow' => 'Kitar hayat data', 'title' => 'Dasar Penyimpanan', 'updated' => '6 September 2026',
-        'intro' => 'Sejarah janji disimpan selagi diperlukan oleh akaun anda supaya setiap baki dapat diterangkan melalui transaksinya.',
+        'intro' => 'Sejarah rekod disimpan selagi diperlukan oleh akaun anda supaya setiap baki dapat diterangkan melalui transaksinya.',
         'sections' => [
-            ['title' => 'Akaun aktif', 'body' => 'Profil, janji, transaksi dan sejarah aktiviti yang aktif kekal tersedia kepada anda.', 'items' => []],
+            ['title' => 'Akaun aktif', 'body' => 'Profil, rekod, transaksi dan sejarah aktiviti yang aktif kekal tersedia kepada anda.', 'items' => []],
             ['title' => 'Pemadaman', 'body' => 'Pemadaman akaun hanya dibenarkan apabila rekod dan bukti dapat diselesaikan dengan selamat. Sejarah kewangan dikongsi dan rekod audit sokongan mungkin memerlukan semakan.', 'items' => []],
         ],
     ],

@@ -1,11 +1,11 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
-use App\Features\PromiseTracker\Models\BillingEvent;
-use App\Features\PromiseTracker\Models\FinancialProfile;
-use App\Features\PromiseTracker\Models\ProfileEntitlement;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Domain\Enums\EntitlementStatus;
+use App\Features\Aqd\Domain\Enums\EntitlementTier;
+use App\Features\Aqd\Models\BillingEvent;
+use App\Features\Aqd\Models\FinancialProfile;
+use App\Features\Aqd\Models\ProfileEntitlement;
+use App\Features\Aqd\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -34,7 +34,7 @@ function postBillingEvent(string $payload): TestResponse
 }
 
 beforeEach(function (): void {
-    config(['ipromise.billing.webhook_secret' => 'test-billing-secret']);
+    config(['aqd.billing.webhook_secret' => 'test-billing-secret']);
 });
 
 test('signed old activation replay after cancellation is recorded stale and does not reapply', function () {

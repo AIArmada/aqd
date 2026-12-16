@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
-use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\Aqd\Domain\Enums\ClosureReason;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\ObligationKind;
+use App\Features\Aqd\Domain\Enums\ObligationStatus;
+use App\Features\Aqd\Domain\Enums\SubjectType;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;

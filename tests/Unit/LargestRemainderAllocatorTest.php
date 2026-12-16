@@ -1,6 +1,6 @@
 <?php
 
-use App\Features\PromiseTracker\Domain\Money\LargestRemainderAllocator;
+use App\Features\Aqd\Domain\Money\LargestRemainderAllocator;
 
 test('largest remainder allocation rejects duplicate parties rather than losing minor units', function () {
     expect(fn () => app(LargestRemainderAllocator::class)->allocate(10001, [

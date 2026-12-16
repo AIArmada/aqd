@@ -1,6 +1,6 @@
 <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6">
     <div>
-        <a href="{{ route('promises.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('promises.back_to_promises') }}</a>
+        <a href="{{ route('records.index', $profile) }}" wire:navigate class="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">{{ __('records.back_to_records') }}</a>
         <div class="app-eyebrow mt-6">{{ $profile->name }}</div>
         <flux:heading size="xl" class="mt-2 text-3xl tracking-tight">{{ __('app.profile_settings_title') }}</flux:heading>
         <flux:text class="mt-2">{{ __('app.profile_settings_intro') }}</flux:text>
@@ -49,7 +49,7 @@
                     <a href="{{ route('members.index', $profile) }}" wire:navigate class="font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('app.members_title') }}</a>
                     <a href="{{ route('profile.exports.csv', $profile) }}" class="font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('app.profile_export_csv') }}</a>
                     <a href="{{ route('profile.exports.json', $profile) }}" class="font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('app.profile_export_json') }}</a>
-                    <a href="{{ route('profile.exports.zip', $profile) }}" class="font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('promises.export_zip') }}</a>
+                    <a href="{{ route('profile.exports.zip', $profile) }}" class="font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">{{ __('records.export_zip') }}</a>
                 </div>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('app.profile_save_settings') }}</flux:button>
             </div>

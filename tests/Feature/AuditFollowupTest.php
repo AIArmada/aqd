@@ -1,27 +1,27 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Continuity\NominateTrustedContact;
-use App\Features\PromiseTracker\Actions\Continuity\ResendTrustedContactVerification;
-use App\Features\PromiseTracker\Actions\Continuity\VerifyTrustedContact;
-use App\Features\PromiseTracker\Actions\Data\AssignImportRowData;
-use App\Features\PromiseTracker\Actions\Data\AttachEvidenceData;
-use App\Features\PromiseTracker\Actions\Data\CaptureItemData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\ImportCsvData;
-use App\Features\PromiseTracker\Actions\Data\NominateTrustedContactData;
-use App\Features\PromiseTracker\Actions\Data\ShareVerificationData;
-use App\Features\PromiseTracker\Actions\Evidence\AttachEvidence;
-use App\Features\PromiseTracker\Actions\Imports\AssignImportRow;
-use App\Features\PromiseTracker\Actions\Imports\CreateCaptureItem;
-use App\Features\PromiseTracker\Actions\Imports\ImportCsv;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\TrustedContactStatus;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Notifications\ContinuityVerificationCode;
+use App\Features\Aqd\Actions\Continuity\NominateTrustedContact;
+use App\Features\Aqd\Actions\Continuity\ResendTrustedContactVerification;
+use App\Features\Aqd\Actions\Continuity\VerifyTrustedContact;
+use App\Features\Aqd\Actions\Data\AssignImportRowData;
+use App\Features\Aqd\Actions\Data\AttachEvidenceData;
+use App\Features\Aqd\Actions\Data\CaptureItemData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\ImportCsvData;
+use App\Features\Aqd\Actions\Data\NominateTrustedContactData;
+use App\Features\Aqd\Actions\Data\ShareVerificationData;
+use App\Features\Aqd\Actions\Evidence\AttachEvidence;
+use App\Features\Aqd\Actions\Imports\AssignImportRow;
+use App\Features\Aqd\Actions\Imports\CreateCaptureItem;
+use App\Features\Aqd\Actions\Imports\ImportCsv;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\TrustedContactStatus;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Notifications\ContinuityVerificationCode;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -121,7 +121,7 @@ test('csv duplicate rows are scoped to the uploading user, not the whole profile
 test('amount without currency is preserved and becomes minor units only when currency arrives', function () {
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Amount Preservation',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -149,7 +149,7 @@ test('attaching identical evidence bytes reuses content instead of dead-ending',
     Storage::fake('private');
     $owner = User::factory()->create();
     $profile = $owner->financialProfiles()->firstOrFail();
-    $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Duplicate Evidence',
         'direction' => Direction::Payable->value,
         'amount' => '10.00',
@@ -166,7 +166,7 @@ test('attaching identical evidence bytes reuses content instead of dead-ending',
     ));
     expect($again->getKey())->toBe($first->getKey());
 
-    $secondRecord = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+    $secondRecord = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
         'partyName' => 'Other Record',
         'direction' => Direction::Payable->value,
         'amount' => '5.00',

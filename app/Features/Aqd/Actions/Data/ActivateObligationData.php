@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Features\Aqd\Actions\Data;
+
+use App\Features\Aqd\Domain\StringNormalizer;
+use Illuminate\Support\Facades\Validator;
+
+final readonly class ActivateObligationData
+{
+    private function __construct(public ?string $note) {}
+
+    /** @return array<string, array<int, string>> */
+    public static function rules(): array
+    {
+        return ['note' => ['nullable', 'string', 'max:4000']];
+    }
+
+    /** @param array<string, mixed> $input */
+    public static function fromInput(array $input): self
+    {
+        /** @var array{note?: string|null} $validated */
+        $validated = Validator::make($input, self::rules())->validate();
+
+        return new self(StringNormalizer::optionalTrimmed($validated['note'] ?? null));
+    }
+}

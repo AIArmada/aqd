@@ -14,7 +14,7 @@ return [
     'firm_reminder' => 'Hi :name, my records show :amount outstanding from you for :purpose, with a final due date of :due. Please let me know when we can resolve this.',
     'receipt_thanks' => 'Thank you, :name. I recorded receiving :amount on :date for :purpose.',
     'forgiveness_notice' => 'Hi :name, my records for :purpose show a forgiveness entry of :amount dated :date. Could we confirm the updated position?',
-    'share_invite' => 'Hi :name, please review the promise record for :purpose: :share_url',
+    'share_invite' => 'Hi :name, please review the record for :purpose: :share_url',
     'zero_balance' => 'no outstanding balance',
     'payable_balance' => 'I owe you :amount',
     'receivable_balance' => 'you owe me :amount',

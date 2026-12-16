@@ -1,31 +1,31 @@
 <?php
 
-use App\Features\PromiseTracker\Actions\Auth\DeleteUserAccount;
-use App\Features\PromiseTracker\Actions\Data\AcknowledgeShareData;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Data\RecordMovementData;
-use App\Features\PromiseTracker\Actions\Money\RecordMoneyMovement;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Shares\AcknowledgeShare;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\MemberRole;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Enums\SupportAccessGrantStatus;
-use App\Features\PromiseTracker\Domain\Enums\SupportCaseStatus;
-use App\Features\PromiseTracker\Domain\Queries\AccountDeletionReadiness;
-use App\Features\PromiseTracker\Domain\Queries\AgreementSnapshot;
-use App\Features\PromiseTracker\Models\ActivityEntry;
-use App\Features\PromiseTracker\Models\ApiToken;
-use App\Features\PromiseTracker\Models\Attachment;
-use App\Features\PromiseTracker\Models\ProfileInvite;
-use App\Features\PromiseTracker\Models\ProfileMember;
-use App\Features\PromiseTracker\Models\Record;
-use App\Features\PromiseTracker\Models\SupportAccessGrant;
-use App\Features\PromiseTracker\Models\SupportCase;
-use App\Features\PromiseTracker\Models\User;
-use App\Features\PromiseTracker\Persistence\SupportAuditLogger;
+use App\Features\Aqd\Actions\Auth\DeleteUserAccount;
+use App\Features\Aqd\Actions\Data\AcknowledgeShareData;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Data\RecordMovementData;
+use App\Features\Aqd\Actions\Money\RecordMoneyMovement;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Shares\AcknowledgeShare;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\MemberRole;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Enums\SupportAccessGrantStatus;
+use App\Features\Aqd\Domain\Enums\SupportCaseStatus;
+use App\Features\Aqd\Domain\Queries\AccountDeletionReadiness;
+use App\Features\Aqd\Domain\Queries\AgreementSnapshot;
+use App\Features\Aqd\Models\ActivityEntry;
+use App\Features\Aqd\Models\ApiToken;
+use App\Features\Aqd\Models\Attachment;
+use App\Features\Aqd\Models\ProfileInvite;
+use App\Features\Aqd\Models\ProfileMember;
+use App\Features\Aqd\Models\Record;
+use App\Features\Aqd\Models\SupportAccessGrant;
+use App\Features\Aqd\Models\SupportCase;
+use App\Features\Aqd\Models\User;
+use App\Features\Aqd\Persistence\SupportAuditLogger;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -44,7 +44,7 @@ test('explicitly reviewed deletion removes the account and credentials while pre
         'accepted_at' => now(),
         'revoked_at' => null,
     ]);
-    $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+    $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
         'partyName' => 'Retained financial facts',
         'direction' => Direction::Payable->value,
         'amount' => '100.00',
@@ -123,12 +123,12 @@ test('explicitly reviewed deletion removes the account and credentials while pre
         ->and(fn () => app(SupportAuditLogger::class)->record($user, 'stale_actor'))->toThrow(ModelNotFoundException::class);
 
     $this->get(route('shares.show', ['token' => $share['token']]))->assertNotFound();
-    $this->actingAs($owner)->get(route('promises.show', [$profile, $record]))->assertOk()
+    $this->actingAs($owner)->get(route('records.show', [$profile, $record]))->assertOk()
         ->assertSee(__('app.deleted_account'));
 
     $replacement = User::factory()->create(['email' => $email]);
     expect($replacement->getKey())->not->toBe($actorId);
-    $this->actingAs($replacement)->get(route('promises.show', [$profile, $record]))->assertNotFound();
+    $this->actingAs($replacement)->get(route('records.show', [$profile, $record]))->assertNotFound();
 });
 
 test('retention consent cannot override private ownership or live support access', function () {

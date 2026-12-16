@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use App\Features\PromiseTracker\Actions\Auth\SeedDemoAccount;
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
+use App\Features\Aqd\Actions\Auth\SeedDemoAccount;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Domain\Enums\Direction;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -30,16 +30,16 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        $createPromise = app(CreatePromise::class);
-        $createPromise->handle($user, $profile, CreatePromiseData::fromInput([
+        $createRecord = app(CreateRecord::class);
+        $createRecord->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Home financing',
             'partyId' => null,
             'direction' => Direction::Payable->value,
             'amount' => '4280.00',
             'dueOn' => today()->addDays(9)->toDateString(),
-            'note' => 'A manual promise tracked from confirmed movements.',
+            'note' => 'A manual record tracked from confirmed movements.',
         ], (string) $profile->base_currency));
-        $createPromise->handle($user, $profile, CreatePromiseData::fromInput([
+        $createRecord->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Family support',
             'partyId' => null,
             'direction' => Direction::Receivable->value,

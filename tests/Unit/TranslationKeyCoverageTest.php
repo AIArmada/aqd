@@ -2,27 +2,27 @@
 
 namespace Tests\Unit;
 
-use App\Features\PromiseTracker\Domain\Enums\AttachmentCategory;
-use App\Features\PromiseTracker\Domain\Enums\ClosureReason;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Enums\DueAdjustment;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementStatus;
-use App\Features\PromiseTracker\Domain\Enums\EntitlementTier;
-use App\Features\PromiseTracker\Domain\Enums\InstalmentStatus;
-use App\Features\PromiseTracker\Domain\Enums\LegacyAccessStatus;
-use App\Features\PromiseTracker\Domain\Enums\MoneyEntry;
-use App\Features\PromiseTracker\Domain\Enums\ObligationKind;
-use App\Features\PromiseTracker\Domain\Enums\ObligationStatus;
-use App\Features\PromiseTracker\Domain\Enums\PartyKind;
-use App\Features\PromiseTracker\Domain\Enums\PartyRelationshipKind;
-use App\Features\PromiseTracker\Domain\Enums\PaymentDestinationKind;
-use App\Features\PromiseTracker\Domain\Enums\PlanStrategy;
-use App\Features\PromiseTracker\Domain\Enums\ProposalKind;
-use App\Features\PromiseTracker\Domain\Enums\RecordArchiveFilter;
-use App\Features\PromiseTracker\Domain\Enums\RecordVisibility;
-use App\Features\PromiseTracker\Domain\Enums\RecurrenceFrequency;
-use App\Features\PromiseTracker\Domain\Enums\ReminderStatus;
-use App\Features\PromiseTracker\Domain\Enums\SubjectType;
+use App\Features\Aqd\Domain\Enums\AttachmentCategory;
+use App\Features\Aqd\Domain\Enums\ClosureReason;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Enums\DueAdjustment;
+use App\Features\Aqd\Domain\Enums\EntitlementStatus;
+use App\Features\Aqd\Domain\Enums\EntitlementTier;
+use App\Features\Aqd\Domain\Enums\InstalmentStatus;
+use App\Features\Aqd\Domain\Enums\LegacyAccessStatus;
+use App\Features\Aqd\Domain\Enums\MoneyEntry;
+use App\Features\Aqd\Domain\Enums\ObligationKind;
+use App\Features\Aqd\Domain\Enums\ObligationStatus;
+use App\Features\Aqd\Domain\Enums\PartyKind;
+use App\Features\Aqd\Domain\Enums\PartyRelationshipKind;
+use App\Features\Aqd\Domain\Enums\PaymentDestinationKind;
+use App\Features\Aqd\Domain\Enums\PlanStrategy;
+use App\Features\Aqd\Domain\Enums\ProposalKind;
+use App\Features\Aqd\Domain\Enums\RecordArchiveFilter;
+use App\Features\Aqd\Domain\Enums\RecordVisibility;
+use App\Features\Aqd\Domain\Enums\RecurrenceFrequency;
+use App\Features\Aqd\Domain\Enums\ReminderStatus;
+use App\Features\Aqd\Domain\Enums\SubjectType;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -73,7 +73,7 @@ class TranslationKeyCoverageTest extends TestCase
         foreach ([
             'share.acknowledgement_recorded',
             'share.dispute_recorded',
-            'promises.export_zip',
+            'records.export_zip',
         ] as $requiredKey) {
             self::assertContains($requiredKey, $keys);
         }
@@ -83,23 +83,23 @@ class TranslationKeyCoverageTest extends TestCase
     {
         $projectRoot = dirname(__DIR__, 2);
         $families = [
-            'promises.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
+            'records.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
             'share.instalment_statuses' => array_map(static fn (InstalmentStatus $status): string => $status->value, InstalmentStatus::cases()),
-            'promises.statuses' => array_map(static fn (ObligationStatus $status): string => $status->value, ObligationStatus::cases()),
+            'records.statuses' => array_map(static fn (ObligationStatus $status): string => $status->value, ObligationStatus::cases()),
             'legacy.statuses' => array_map(static fn (LegacyAccessStatus $status): string => $status->value, LegacyAccessStatus::cases()),
-            'promises.filters' => array_map(static fn (RecordArchiveFilter $filter): string => $filter->value, RecordArchiveFilter::cases()),
-            'promises.directions' => array_map(static fn (Direction $direction): string => $direction->value, Direction::cases()),
-            'promises.direction_descriptions.payable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
-            'promises.direction_descriptions.receivable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
-            'promises.visibility_labels' => array_map(static fn (RecordVisibility $visibility): string => $visibility->value, RecordVisibility::cases()),
-            'promises.closure_reasons' => array_map(static fn (ClosureReason $reason): string => $reason->value, ClosureReason::cases()),
-            'promises.attachment_categories' => array_map(static fn (AttachmentCategory $category): string => $category->value, AttachmentCategory::cases()),
-            'promises.reminder_statuses' => array_map(static fn (ReminderStatus $status): string => $status->value, ReminderStatus::cases()),
-            'promises.subjects' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
-            'promises.schedule_kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
-            'promises.recurrence_frequency' => array_map(static fn (RecurrenceFrequency $frequency): string => $frequency->value, RecurrenceFrequency::cases()),
-            'promises.recurrence_adjustments' => array_map(static fn (DueAdjustment $adjustment): string => $adjustment->value, DueAdjustment::cases()),
-            'promises.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
+            'records.filters' => array_map(static fn (RecordArchiveFilter $filter): string => $filter->value, RecordArchiveFilter::cases()),
+            'records.directions' => array_map(static fn (Direction $direction): string => $direction->value, Direction::cases()),
+            'records.direction_descriptions.payable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
+            'records.direction_descriptions.receivable' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
+            'records.visibility_labels' => array_map(static fn (RecordVisibility $visibility): string => $visibility->value, RecordVisibility::cases()),
+            'records.closure_reasons' => array_map(static fn (ClosureReason $reason): string => $reason->value, ClosureReason::cases()),
+            'records.attachment_categories' => array_map(static fn (AttachmentCategory $category): string => $category->value, AttachmentCategory::cases()),
+            'records.reminder_statuses' => array_map(static fn (ReminderStatus $status): string => $status->value, ReminderStatus::cases()),
+            'records.subjects' => array_map(static fn (SubjectType $subjectType): string => $subjectType->value, SubjectType::cases()),
+            'records.schedule_kind' => array_map(static fn (ObligationKind $kind): string => $kind->value, ObligationKind::cases()),
+            'records.recurrence_frequency' => array_map(static fn (RecurrenceFrequency $frequency): string => $frequency->value, RecurrenceFrequency::cases()),
+            'records.recurrence_adjustments' => array_map(static fn (DueAdjustment $adjustment): string => $adjustment->value, DueAdjustment::cases()),
+            'records.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'share.money_entries' => array_map(static fn (MoneyEntry $entry): string => $entry->value, MoneyEntry::cases()),
             'app.party_kinds' => array_map(static fn (PartyKind $kind): string => $kind->value, PartyKind::cases()),
             'app.destination_kinds' => array_map(static fn (PaymentDestinationKind $kind): string => $kind->value, PaymentDestinationKind::cases()),
@@ -109,14 +109,14 @@ class TranslationKeyCoverageTest extends TestCase
             'plans.strategies' => array_map(static fn (PlanStrategy $strategy): string => $strategy->value, PlanStrategy::cases()),
             'proposals.kinds' => array_map(static fn (ProposalKind $kind): string => $kind->value, ProposalKind::cases()),
             'proposals.charge.kind_values' => ['none', 'interest', 'profit'],
-            'promises.share_history.verification' => ['claimed', 'verified'],
+            'records.share_history.verification' => ['claimed', 'verified'],
             'templates' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
             'templates.labels' => ['balance_update', 'gentle_reminder', 'firm_reminder', 'receipt_thanks', 'forgiveness_notice', 'share_invite'],
-            'promises.allocation_values' => ['charges_first', 'principal_first'],
-            'promises.charge_mode_values' => ['none', 'manual', 'auto_propose', 'auto_apply'],
-            'promises.charge_kind_values' => ['none', 'interest', 'profit'],
-            'promises.charge_basis_values' => ['flat', 'reducing_simple', 'fixed_total'],
-            'promises.charge_period_values' => ['daily', 'weekly', 'monthly', 'yearly'],
+            'records.allocation_values' => ['charges_first', 'principal_first'],
+            'records.charge_mode_values' => ['none', 'manual', 'auto_propose', 'auto_apply'],
+            'records.charge_kind_values' => ['none', 'interest', 'profit'],
+            'records.charge_basis_values' => ['flat', 'reducing_simple', 'fixed_total'],
+            'records.charge_period_values' => ['daily', 'weekly', 'monthly', 'yearly'],
             'share.charge_modes' => ['none', 'manual', 'auto_propose', 'auto_apply'],
             'share.charge_kinds' => ['none', 'interest', 'profit'],
             'share.charge_bases' => ['flat', 'reducing_simple', 'fixed_total'],

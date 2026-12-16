@@ -2,15 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Features\PromiseTracker\Actions\Data\CreatePromiseData;
-use App\Features\PromiseTracker\Actions\Data\CreateRecordShareData;
-use App\Features\PromiseTracker\Actions\Records\CreatePromise;
-use App\Features\PromiseTracker\Actions\Shares\CreateRecordShare;
-use App\Features\PromiseTracker\Domain\Enums\Direction;
-use App\Features\PromiseTracker\Domain\Presenters\HijriDatePresenter;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Parties\Index as PeopleIndex;
-use App\Features\PromiseTracker\EntryPoints\Livewire\Profiles\Settings as ProfileSettings;
-use App\Features\PromiseTracker\Models\User;
+use App\Features\Aqd\Actions\Data\CreateRecordData;
+use App\Features\Aqd\Actions\Data\CreateRecordShareData;
+use App\Features\Aqd\Actions\Records\CreateRecord;
+use App\Features\Aqd\Actions\Shares\CreateRecordShare;
+use App\Features\Aqd\Domain\Enums\Direction;
+use App\Features\Aqd\Domain\Presenters\HijriDatePresenter;
+use App\Features\Aqd\EntryPoints\Livewire\Parties\Index as PeopleIndex;
+use App\Features\Aqd\EntryPoints\Livewire\Profiles\Settings as ProfileSettings;
+use App\Features\Aqd\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use IntlCalendar;
@@ -26,17 +26,17 @@ class I18nTest extends TestCase
     {
         $user = User::factory()->create(['locale' => 'ms', 'email_verified_at' => now()]);
         $profile = $user->financialProfiles()->firstOrFail();
-        app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Bahasa counterparty',
             'direction' => Direction::Payable->value,
             'amount' => '12.00',
         ], (string) $profile->base_currency));
 
         $this->actingAs($user)
-            ->get(route('promises.index', $profile))
+            ->get(route('records.index', $profile))
             ->assertOk()
             ->assertSee('Individu')
-            ->assertSee('Janji baharu');
+            ->assertSee('Rekod baharu');
 
         Livewire::actingAs($user)
             ->test(PeopleIndex::class, ['profile' => $profile])
@@ -52,17 +52,17 @@ class I18nTest extends TestCase
 
         self::assertSame('en', $user->fresh()->locale);
         $this->actingAs($user->fresh())
-            ->get(route('promises.index', $profile))
+            ->get(route('records.index', $profile))
             ->assertOk()
             ->assertSee('People')
-            ->assertSee('New promise');
+            ->assertSee('New record');
     }
 
     public function test_share_locale_override_and_guest_legal_locale_are_applied(): void
     {
         $owner = User::factory()->create(['locale' => 'ms']);
         $profile = $owner->financialProfiles()->firstOrFail();
-        $record = app(CreatePromise::class)->handle($owner, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($owner, $profile, CreateRecordData::fromInput([
             'partyName' => 'Shared counterparty',
             'direction' => Direction::Payable->value,
             'amount' => '8.00',
@@ -71,11 +71,11 @@ class I18nTest extends TestCase
 
         $this->get(route('shares.show', ['token' => $share['token']]))
             ->assertOk()
-            ->assertSee('Janji dikongsi')
+            ->assertSee('Rekod dikongsi')
             ->assertSee('Baki');
         $this->get(route('shares.show', ['token' => $share['token'], 'lang' => 'en']))
             ->assertOk()
-            ->assertSee('Shared promise')
+            ->assertSee('Shared record')
             ->assertSee('Balance');
 
         $this->from(route('legal.privacy'))->get(route('locale.switch', ['locale' => 'ms']))->assertRedirect();
@@ -117,13 +117,13 @@ class I18nTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
         $profile->refresh();
-        $record = app(CreatePromise::class)->handle($user, $profile, CreatePromiseData::fromInput([
+        $record = app(CreateRecord::class)->handle($user, $profile, CreateRecordData::fromInput([
             'partyName' => 'Hijri date counterparty',
             'direction' => Direction::Payable->value,
             'amount' => '5.00',
             'dueOn' => $date->toDateString(),
         ], (string) $profile->base_currency));
-        $response = $this->actingAs($user)->get(route('promises.show', [$profile, $record]));
+        $response = $this->actingAs($user)->get(route('records.show', [$profile, $record]));
         $response->assertOk();
         $hijriDate = $presenter->format($date);
         if (is_string($hijriDate)) {
