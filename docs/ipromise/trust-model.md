@@ -1,6 +1,6 @@
 # iPromise trust, privacy and financial-integrity model
 
-Status: living trust contract reconciled with merged waves W00–W11 (PRs #20–#24) and follow-ups through #51 at main `644c723d`. Controls listed as open are release blockers, not shipped capabilities. See master-plan.md and the per-wave documents for execution state.
+Status: living trust contract reconciled with merged waves W00–W11 (PRs #20–#24) and follow-ups through #56 at main `00346c17`. Controls listed as open are release blockers, not shipped capabilities. See master-plan.md and the per-wave documents for execution state.
 
 ## Assets and actors
 

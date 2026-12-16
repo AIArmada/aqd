@@ -33,7 +33,7 @@ final readonly class RecurrenceSchedule
         for ($iteration = 0; $iteration < self::MAX_ITERATIONS; $iteration++) {
             $sequence++;
             $dueOn = $this->dueOn($rule, $sequence, $timezone);
-            if ($rule->end_on !== null && $dueOn->gt(CarbonImmutable::instance($rule->end_on)->setTimezone($timezone)->startOfDay())) {
+            if ($rule->end_on !== null && $dueOn->gt($this->localDate($rule->end_on, $timezone))) {
                 break;
             }
             if ($dueOn->toDateString() > $windowEnd) {
@@ -51,12 +51,28 @@ final readonly class RecurrenceSchedule
 
     public function dueOn(ObligationRecurrence $rule, int $sequence, string $timezone): CarbonImmutable
     {
-        $base = CarbonImmutable::instance($rule->start_on)->setTimezone($timezone)->startOfDay();
+        $base = $this->localDate($rule->start_on, $timezone);
         $due = $rule->frequency === RecurrenceFrequency::Weekly
             ? $base->addWeeks(($sequence - 1) * $rule->interval_count)
             : $base->addMonthsNoOverflow(($sequence - 1) * $rule->interval_count);
 
         return $this->adjustForWeekend($due, $rule->due_adjustment);
+    }
+
+    /**
+     * A stored date-only value denotes that calendar date in the profile
+     * timezone. Extract the Y-m-d value first; converting the stored
+     * midnight instant into the profile timezone would shift the day for
+     * negative offsets.
+     */
+    public function localDate(\DateTimeInterface $date, string $timezone): CarbonImmutable
+    {
+        $parsed = CarbonImmutable::createFromFormat('Y-m-d', CarbonImmutable::instance($date)->toDateString(), $timezone);
+        if ($parsed === null) {
+            throw new \InvalidArgumentException('Recurrence dates must be valid calendar dates.');
+        }
+
+        return $parsed->startOfDay();
     }
 
     private function adjustForWeekend(CarbonImmutable $due, DueAdjustment $adjustment): CarbonImmutable

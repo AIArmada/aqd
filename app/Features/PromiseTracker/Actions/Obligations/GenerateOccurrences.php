@@ -61,10 +61,13 @@ final readonly class GenerateOccurrences
             $timezone = $lockedRecord->profile->timezone;
             $rule = $locked->recurrence;
             $today = CarbonImmutable::today($timezone);
-            $start = CarbonImmutable::instance($rule->start_on)->setTimezone($timezone)->startOfDay();
+            $start = $this->recurrenceSchedule->localDate($rule->start_on, $timezone);
             $horizonEnd = ($today->greaterThan($start) ? $today : $start)->addMonthsNoOverflow(self::HORIZON_MONTHS);
-            if ($rule->end_on !== null && CarbonImmutable::instance($rule->end_on)->lt($horizonEnd)) {
-                $horizonEnd = CarbonImmutable::instance($rule->end_on);
+            if ($rule->end_on !== null) {
+                $endDate = $this->recurrenceSchedule->localDate($rule->end_on, $timezone);
+                if ($endDate->lt($horizonEnd)) {
+                    $horizonEnd = $endDate;
+                }
             }
 
             return $this->generate($locked, $lockedRecord, $horizonEnd,
@@ -110,8 +113,11 @@ final readonly class GenerateOccurrences
             assert($rule instanceof ObligationRecurrence);
             $timezone = $lockedRecord->profile->timezone;
             $horizonEnd = CarbonImmutable::today($timezone);
-            if ($rule->end_on !== null && CarbonImmutable::instance($rule->end_on)->setTimezone($timezone)->startOfDay()->lt($horizonEnd)) {
-                $horizonEnd = CarbonImmutable::instance($rule->end_on)->setTimezone($timezone)->startOfDay();
+            if ($rule->end_on !== null) {
+                $endDate = $this->recurrenceSchedule->localDate($rule->end_on, $timezone);
+                if ($endDate->lt($horizonEnd)) {
+                    $horizonEnd = $endDate;
+                }
             }
 
             return $this->generate($locked, $lockedRecord, $horizonEnd,

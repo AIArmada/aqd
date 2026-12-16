@@ -236,3 +236,44 @@ test('handover export omits everything when no record is marked', function () {
     $payload = handoverExportPayload($owner);
     expect($payload['records'])->toBe([]);
 });
+
+test('handover package exposes trusted contact email only while verification review is current', function () {
+    $owner = User::factory()->create();
+    $profile = $owner->financialProfiles()->firstOrFail();
+
+    TrustedContact::factory()->create([
+        'financial_profile_id' => $profile->getKey(),
+        'name' => 'Verified Current',
+        'email' => 'verified-current@example.test',
+        'status' => TrustedContactStatus::Verified,
+        'verified_at' => now()->subDay(),
+        'last_reviewed_at' => now()->subDay(),
+        'review_due_at' => now()->addDays(180),
+    ]);
+    TrustedContact::factory()->create([
+        'financial_profile_id' => $profile->getKey(),
+        'name' => 'Verified Expired Review',
+        'email' => 'verified-expired@example.test',
+        'status' => TrustedContactStatus::Verified,
+        'verified_at' => now()->subYear(),
+        'last_reviewed_at' => now()->subYear(),
+        'review_due_at' => now()->subDay(),
+    ]);
+    TrustedContact::factory()->create([
+        'financial_profile_id' => $profile->getKey(),
+        'name' => 'Nominated Only',
+        'email' => 'nominated-only@example.test',
+        'status' => TrustedContactStatus::Nominated,
+        'review_due_at' => now()->addDays(30),
+    ]);
+
+    $payload = handoverExportPayload($owner);
+    $contacts = collect($payload['trusted_contacts'])->keyBy('name');
+    $encoded = (string) json_encode($payload, JSON_THROW_ON_ERROR);
+
+    expect($contacts->get('Verified Current')['email'])->toBe('verified-current@example.test')
+        ->and($contacts->get('Verified Expired Review')['email'])->toBeNull()
+        ->and($contacts->get('Nominated Only')['email'])->toBeNull()
+        ->and($encoded)->not->toContain('verified-expired@example.test')
+        ->and($encoded)->not->toContain('nominated-only@example.test');
+});
