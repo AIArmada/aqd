@@ -46,7 +46,7 @@ final class CommerceNativeContractTest extends TestCase
         $converter = new CurrencyConverter(new ConfigExchangeRateProvider);
         $asOf = new DateTimeImmutable('2026-01-15');
 
-        self::assertFalse((new ReflectionMethod(CurrencyConverter::class, 'conversionDisclosure'))->isPublic());
+        self::assertFalse(new ReflectionMethod(CurrencyConverter::class, 'conversionDisclosure')->isPublic());
         self::assertSame(
             ['amount_minor' => 2500, 'failure' => null, 'conversion' => ['currency' => 'USD', 'as_of' => '2026-01-15', 'source' => 'ConfigExchangeRateProvider', 'rate_dates' => ['MYR' => '2026-01-01']]],
             $converter->convertMinorResult(10000, 'MYR', 'USD', $asOf),
