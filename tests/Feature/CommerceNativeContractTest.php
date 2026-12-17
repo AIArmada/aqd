@@ -6,10 +6,14 @@ namespace Tests\Feature;
 
 use AIArmada\Authz\Features\Authorization\Models\Permission;
 use AIArmada\Authz\Features\Authorization\Models\Role;
+use AIArmada\CommerceSupport\Support\ConfigExchangeRateProvider;
+use AIArmada\CommerceSupport\Support\CurrencyConverter;
 use Composer\Autoload\ClassLoader;
+use DateTimeImmutable;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use ReflectionMethod;
 use Tests\TestCase;
 
 final class CommerceNativeContractTest extends TestCase
@@ -29,6 +33,33 @@ final class CommerceNativeContractTest extends TestCase
         self::assertFalse(config('permission.teams'));
         self::assertFalse(config('permission.enable_wildcard_permission'));
         self::assertFileDoesNotExist(config_path('permission.php'));
+    }
+
+    public function test_commerce_support_fx_disclosure_is_bound_to_result_provenance(): void
+    {
+        config(['commerce-support.currency.exchange_rates' => [
+            'base' => 'USD',
+            'rates' => [],
+            'history' => ['2026-01-01' => ['JPY' => 150.0, 'MYR' => 4.0]],
+        ]]);
+
+        $converter = new CurrencyConverter(new ConfigExchangeRateProvider);
+        $asOf = new DateTimeImmutable('2026-01-15');
+
+        self::assertFalse((new ReflectionMethod(CurrencyConverter::class, 'conversionDisclosure'))->isPublic());
+        self::assertSame(
+            ['amount_minor' => 2500, 'failure' => null, 'conversion' => ['currency' => 'USD', 'as_of' => '2026-01-15', 'source' => 'ConfigExchangeRateProvider', 'rate_dates' => ['MYR' => '2026-01-01']]],
+            $converter->convertMinorResult(10000, 'MYR', 'USD', $asOf),
+        );
+        self::assertSame(10000, $converter->convertMinorResult(15000, 'JPY', 'USD', $asOf)['amount_minor']);
+        self::assertSame(
+            ['amount_minor' => 500, 'failure' => null, 'conversion' => null],
+            $converter->convertMinorResult(500, 'USD', 'USD', $asOf),
+        );
+        self::assertSame(
+            ['amount_minor' => 3000, 'failure' => null, 'conversion' => ['currency' => 'USD', 'as_of' => '2026-01-15', 'source' => 'ConfigExchangeRateProvider', 'rate_dates' => ['MYR' => '2026-01-01']]],
+            $converter->totalMinorResult(['MYR' => 10000, 'USD' => 500], 'USD', $asOf),
+        );
     }
 
     public function test_explicit_commerce_source_references_resolve_to_installed_packages(): void

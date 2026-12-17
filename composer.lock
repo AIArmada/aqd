@@ -37,8 +37,8 @@
             "autoload": {
                 "psr-4": {
                     "AIArmada\\Addressing\\": "src/",
-                    "AIArmada\\Addressing\\Database\\Factories\\": "database/factories",
-                    "AIArmada\\Addressing\\Database\\Seeders\\": "database/seeders"
+                    "AIArmada\\Addressing\\Database\\Seeders\\": "database/seeders",
+                    "AIArmada\\Addressing\\Database\\Factories\\": "database/factories"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
@@ -53,18 +53,18 @@
             ],
             "description": "Reusable Laravel address handling package with country reference data, area import contracts, polymorphic address attachment, address snapshots, formatting and normalization",
             "keywords": [
-                "laravel",
-                "addressing",
                 "address",
-                "countries",
+                "addressing",
                 "areas",
+                "countries",
+                "laravel",
                 "normalization"
             ],
             "support": {
-                "issues": "https://github.com/AIArmada/addressing/issues",
                 "source": "https://github.com/AIArmada/addressing/tree/main"
             },
-            "time": "2026-12-12T21:12:59+00:00"
+            "time": "2026-12-12T21:12:59+00:00",
+            "published-time": "2026-12-12T21:13:04+00:00"
         },
         {
             "name": "aiarmada/authz",
@@ -72,12 +72,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/AIArmada/authz.git",
-                "reference": "2e46ba99f51900b173ff6d190891df0b26c56b0f"
+                "reference": "117e34f385a70d592b2afec4642c71d32bf525e1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AIArmada/authz/zipball/2e46ba99f51900b173ff6d190891df0b26c56b0f",
-                "reference": "2e46ba99f51900b173ff6d190891df0b26c56b0f",
+                "url": "https://api.github.com/repos/AIArmada/authz/zipball/117e34f385a70d592b2afec4642c71d32bf525e1",
+                "reference": "117e34f385a70d592b2afec4642c71d32bf525e1",
                 "shasum": ""
             },
             "require": {
@@ -85,9 +85,6 @@
                 "php": "^8.6",
                 "spatie/laravel-package-tools": "^1.93.3",
                 "spatie/laravel-permission": "^8.5.2"
-            },
-            "require-dev": {
-                "nikic/php-parser": "^5.10.0"
             },
             "suggest": {
                 "aiarmada/filament-authz": "Optional integration"
@@ -118,7 +115,8 @@
                 "issues": "https://github.com/AIArmada/authz/issues",
                 "source": "https://github.com/AIArmada/authz/tree/main"
             },
-            "time": "2026-12-07T13:44:27+00:00"
+            "time": "2026-12-12T21:11:00+00:00",
+            "published-time": "2026-12-12T21:11:05+00:00"
         },
         {
             "name": "aiarmada/commerce-support",
@@ -126,12 +124,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/AIArmada/commerce-support.git",
-                "reference": "19081caaf07225dd6273b8947585e5536c06b540"
+                "reference": "995a63a11688a5f27fc3bd2275bf1fdebf9648c3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AIArmada/commerce-support/zipball/19081caaf07225dd6273b8947585e5536c06b540",
-                "reference": "19081caaf07225dd6273b8947585e5536c06b540",
+                "url": "https://api.github.com/repos/AIArmada/commerce-support/zipball/995a63a11688a5f27fc3bd2275bf1fdebf9648c3",
+                "reference": "995a63a11688a5f27fc3bd2275bf1fdebf9648c3",
                 "shasum": ""
             },
             "require": {
@@ -159,10 +157,8 @@
                 "spatie/laravel-translatable": "^6.15.0",
                 "spatie/laravel-webhook-client": "^3.7.0"
             },
-            "require-dev": {
-                "nikic/php-parser": "^5.10.0"
-            },
             "suggest": {
+                "aiarmada/authz": "Optional integration for super-admin role checks in FilamentPermission.",
                 "filament/filament": "Required to use the optional Commerce Navigation Filament plugin.",
                 "laravel/octane": "Required for high-performance Octane support"
             },
@@ -194,7 +190,8 @@
                 "issues": "https://github.com/aiarmada/commerce/issues",
                 "source": "https://github.com/aiarmada/commerce"
             },
-            "time": "2026-12-07T13:38:45+00:00"
+            "time": "2026-12-17T19:02:15+00:00",
+            "published-time": "2026-12-17T19:02:20+00:00"
         },
         {
             "name": "aiarmada/filament-authz",
@@ -202,12 +199,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/AIArmada/filament-authz.git",
-                "reference": "6dcba4104320b7ac817282dedabae1511057f241"
+                "reference": "696d87b610057b1dd7a08528c6d73c607c1a3a47"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/AIArmada/filament-authz/zipball/6dcba4104320b7ac817282dedabae1511057f241",
-                "reference": "6dcba4104320b7ac817282dedabae1511057f241",
+                "url": "https://api.github.com/repos/AIArmada/filament-authz/zipball/696d87b610057b1dd7a08528c6d73c607c1a3a47",
+                "reference": "696d87b610057b1dd7a08528c6d73c607c1a3a47",
                 "shasum": ""
             },
             "require": {
@@ -217,9 +214,6 @@
                 "php": "^8.6",
                 "spatie/laravel-package-tools": "^1.93.3",
                 "spatie/laravel-permission": "^8.5.2"
-            },
-            "require-dev": {
-                "nikic/php-parser": "^5.10.0"
             },
             "suggest": {
                 "aiarmada/affiliates": "Optional integration",
@@ -248,7 +242,8 @@
                 "issues": "https://github.com/AIArmada/filament-authz/issues",
                 "source": "https://github.com/AIArmada/filament-authz/tree/main"
             },
-            "time": "2026-12-07T13:40:37+00:00"
+            "time": "2026-12-12T21:15:25+00:00",
+            "published-time": "2026-12-12T21:15:30+00:00"
         },
         {
             "name": "akaunting/laravel-money",
@@ -12516,7 +12511,7 @@
                 "source": "https://github.com/AIArmada/dune/tree/main",
                 "issues": "https://github.com/AIArmada/dune/issues"
             },
-            "time": "2026-12-12T19:33:25Z"
+            "time": "2026-12-12T19:33:25+00:00"
         },
         {
             "name": "brianium/paratest",
@@ -16815,5 +16810,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
