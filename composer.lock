@@ -63,8 +63,7 @@
             "support": {
                 "source": "https://github.com/AIArmada/addressing/tree/main"
             },
-            "time": "2026-12-12T21:12:59+00:00",
-            "published-time": "2026-12-12T21:13:04+00:00"
+            "time": "2026-12-12T21:12:59+00:00"
         },
         {
             "name": "aiarmada/authz",
@@ -115,8 +114,7 @@
                 "issues": "https://github.com/AIArmada/authz/issues",
                 "source": "https://github.com/AIArmada/authz/tree/main"
             },
-            "time": "2026-12-12T21:11:00+00:00",
-            "published-time": "2026-12-12T21:11:05+00:00"
+            "time": "2026-12-12T21:11:00+00:00"
         },
         {
             "name": "aiarmada/commerce-support",
@@ -190,8 +188,7 @@
                 "issues": "https://github.com/aiarmada/commerce/issues",
                 "source": "https://github.com/aiarmada/commerce"
             },
-            "time": "2026-12-17T19:02:15+00:00",
-            "published-time": "2026-12-17T19:02:20+00:00"
+            "time": "2026-12-17T19:02:15+00:00"
         },
         {
             "name": "aiarmada/filament-authz",
@@ -242,8 +239,7 @@
                 "issues": "https://github.com/AIArmada/filament-authz/issues",
                 "source": "https://github.com/AIArmada/filament-authz/tree/main"
             },
-            "time": "2026-12-12T21:15:25+00:00",
-            "published-time": "2026-12-12T21:15:30+00:00"
+            "time": "2026-12-12T21:15:25+00:00"
         },
         {
             "name": "akaunting/laravel-money",
@@ -15364,16 +15360,16 @@
         },
         {
             "name": "rector/rector",
-            "version": "2.9.4",
+            "version": "2.9.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/rectorphp/rector.git",
-                "reference": "7c28bf98472657d5ab645fcaeea680917727fd28"
+                "reference": "ae2faa542579ec7945a22272b4c6d17104bcb3da"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/rectorphp/rector/zipball/7c28bf98472657d5ab645fcaeea680917727fd28",
-                "reference": "7c28bf98472657d5ab645fcaeea680917727fd28",
+                "url": "https://api.github.com/repos/rectorphp/rector/zipball/ae2faa542579ec7945a22272b4c6d17104bcb3da",
+                "reference": "ae2faa542579ec7945a22272b4c6d17104bcb3da",
                 "shasum": ""
             },
             "require": {
@@ -15381,6 +15377,7 @@
                 "phpstan/phpstan": "^2.4"
             },
             "conflict": {
+                "driftingly/rector-laravel": "*",
                 "rector/rector-doctrine": "*",
                 "rector/rector-downgrade-php": "*",
                 "rector/rector-pest": "*",
@@ -15410,7 +15407,7 @@
             ],
             "support": {
                 "issues": "https://github.com/rectorphp/rector/issues",
-                "source": "https://github.com/rectorphp/rector/tree/2.9.4"
+                "source": "https://github.com/rectorphp/rector/tree/2.9.5"
             },
             "funding": [
                 {
@@ -15418,7 +15415,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-07T22:25:11+00:00"
+            "time": "2026-12-13T21:12:58+00:00"
         },
         {
             "name": "sebastian/cli-parser",
@@ -16810,5 +16807,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
