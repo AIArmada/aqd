@@ -63,8 +63,7 @@
             "support": {
                 "source": "https://github.com/AIArmada/addressing/tree/main"
             },
-            "time": "2026-12-12T21:12:59+00:00",
-            "published-time": "2026-12-12T21:13:04+00:00"
+            "time": "2026-12-12T21:12:59+00:00"
         },
         {
             "name": "aiarmada/authz",
@@ -115,8 +114,7 @@
                 "issues": "https://github.com/AIArmada/authz/issues",
                 "source": "https://github.com/AIArmada/authz/tree/main"
             },
-            "time": "2026-12-12T21:11:00+00:00",
-            "published-time": "2026-12-12T21:11:05+00:00"
+            "time": "2026-12-12T21:11:00+00:00"
         },
         {
             "name": "aiarmada/commerce-support",
@@ -190,8 +188,7 @@
                 "issues": "https://github.com/aiarmada/commerce/issues",
                 "source": "https://github.com/aiarmada/commerce"
             },
-            "time": "2026-12-17T19:02:15+00:00",
-            "published-time": "2026-12-17T19:02:20+00:00"
+            "time": "2026-12-17T19:02:15+00:00"
         },
         {
             "name": "aiarmada/filament-authz",
@@ -242,8 +239,7 @@
                 "issues": "https://github.com/AIArmada/filament-authz/issues",
                 "source": "https://github.com/AIArmada/filament-authz/tree/main"
             },
-            "time": "2026-12-12T21:15:25+00:00",
-            "published-time": "2026-12-12T21:15:30+00:00"
+            "time": "2026-12-12T21:15:25+00:00"
         },
         {
             "name": "akaunting/laravel-money",
@@ -13421,16 +13417,16 @@
         },
         {
             "name": "laravel/pint",
-            "version": "v1.32.3",
+            "version": "v1.32.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/pint.git",
-                "reference": "1cf8e0320bed4b3c6e51df92039a5636c3887728"
+                "reference": "a7a7150d8bad0bb8e8b15abd1e33ee27e234de3f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/pint/zipball/1cf8e0320bed4b3c6e51df92039a5636c3887728",
-                "reference": "1cf8e0320bed4b3c6e51df92039a5636c3887728",
+                "url": "https://api.github.com/repos/laravel/pint/zipball/a7a7150d8bad0bb8e8b15abd1e33ee27e234de3f",
+                "reference": "a7a7150d8bad0bb8e8b15abd1e33ee27e234de3f",
                 "shasum": ""
             },
             "require": {
@@ -13441,13 +13437,13 @@
                 "php": "^8.3.0"
             },
             "require-dev": {
-                "composer/semver": "^3.6.0",
-                "friendsofphp/php-cs-fixer": "^3.95.30",
-                "illuminate/view": "^13.42.0",
-                "larastan/larastan": "^3.15.0",
-                "laravel-zero/framework": "^13.0.0",
+                "composer/semver": "^3.6.1",
+                "friendsofphp/php-cs-fixer": "^3.95.33",
+                "illuminate/view": "^13.46.0",
+                "larastan/larastan": "^3.16.0",
+                "laravel-zero/framework": "^13.1.0",
                 "laravel/agent-detector": "^2.0.5",
-                "laravel/prompts": "^0.3.27",
+                "laravel/prompts": "^0.3.29",
                 "mockery/mockery": "^1.6.15",
                 "nunomaduro/termwind": "^2.4.1",
                 "pestphp/pest": "^4.7.8"
@@ -13487,7 +13483,7 @@
                 "issues": "https://github.com/laravel/pint/issues",
                 "source": "https://github.com/laravel/pint"
             },
-            "time": "2026-11-11T16:45:13+00:00"
+            "time": "2026-12-14T18:13:18+00:00"
         },
         {
             "name": "laravel/roster",
@@ -16810,5 +16806,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }
