@@ -9,7 +9,7 @@
         "test:browser": "playwright test"
     },
     "dependencies": {
-        "@laravel/passkeys": "^0.4.1",
+        "@laravel/passkeys": "^0.4.2",
         "@tailwindcss/vite": "^4.3.5",
         "concurrently": "^10.1.0",
         "laravel-vite-plugin": "^3.2",
